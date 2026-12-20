@@ -19,6 +19,7 @@ from core.guardrails import PromotionGateError, RiskGuardrailViolation
 from core.learning_engine import LearningEngine
 from core.live_desks import LiveDesksService
 from core.market_screen import MarketScreenService, build_desk_telemetry
+from core.meeting_notes import MeetingNoteLog, build_meeting_note
 from core.orchestrator import TradingOrchestrator
 
 logger = logging.getLogger("trading_desk.dashboard")
@@ -62,6 +63,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     settings = _settings_from(orchestrator)
     market_screen = MarketScreenService(settings)
     live_desks = LiveDesksService(settings)
+    meeting_notes = MeetingNoteLog()
     learning = orchestrator.learning if orchestrator is not None else LearningEngine(settings)
     event_bus.set_learning_summary(learning.summary())
     event_bus.set_market_screen(_decorate_snapshot(market_screen, event_bus))
@@ -163,6 +165,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     app.state.market_screen = market_screen
     app.state.live_desks = live_desks
     app.state.learning = learning
+    app.state.meeting_notes = meeting_notes
 
     def _sync_learning() -> dict[str, Any]:
         summary = learning.summary()
@@ -385,6 +388,32 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     @app.get("/api/learning/lab")
     async def learning_lab() -> JSONResponse:
         return JSONResponse(content=learning.dashboard_payload())
+
+    @app.get("/api/meetings/notes")
+    async def get_meeting_notes() -> JSONResponse:
+        return JSONResponse(
+            content={
+                "notes": meeting_notes.list_notes(),
+                "auto_applied": False,
+                "requires_eli_approval": True,
+            }
+        )
+
+    @app.post("/api/meetings/notes")
+    async def post_meeting_note(payload: dict[str, Any] | None = None) -> JSONResponse:
+        body = payload or {}
+        weekly = learning.latest_weekly_report() or {}
+        note = build_meeting_note(
+            live_desks=live_desks.get_snapshot(),
+            learning_stats=learning.stats(),
+            weekly_report=weekly,
+            recent_trades=learning.journal_rows()[:8],
+            pending_proposals=learning.list_proposals("pending_approval"),
+            shared=body.get("shared") or body.get("speeches"),
+            trigger=str(body.get("trigger") or "manual"),
+        )
+        stored = meeting_notes.append(note)
+        return JSONResponse(content=stored)
 
     @app.get("/api/departments")
     async def departments() -> JSONResponse:

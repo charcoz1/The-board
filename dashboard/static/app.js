@@ -22,6 +22,9 @@ const state = {
 
 window.deskState = state;
 window.floorReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (window.floorReducedMotion) {
+  document.body.classList.add("reduced-motion");
+}
 
 function fmtMoney(v) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "$0.00";
@@ -117,12 +120,17 @@ function freshnessFor(cardId, desk) {
 }
 
 const activityLines = [];
-window.pushActivity = function (line) {
+window.pushActivity = function (line, opts) {
   const now = new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
-  activityLines.unshift(now + ", " + line);
-  if (activityLines.length > 40) activityLines.pop();
+  const row = now + ", " + line;
+  if (opts && opts.bottom) activityLines.push(row);
+  else activityLines.unshift(row);
+  if (activityLines.length > 40) {
+    if (opts && opts.bottom) activityLines.shift();
+    else activityLines.pop();
+  }
   const box = document.getElementById("activity-log");
-  if (box) box.innerHTML = activityLines.map((row) => `<div>${row}</div>`).join("");
+  if (box) box.innerHTML = activityLines.map((item) => `<div>${item}</div>`).join("");
 };
 
 let soundMuted = true;
@@ -281,6 +289,7 @@ function drawEquityChart() {
   const canvas = document.getElementById("equity-canvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
   const dpr = window.devicePixelRatio || 1;
   const cssW = canvas.clientWidth || 320;
   const cssH = canvas.clientHeight || 88;
@@ -487,7 +496,13 @@ document.getElementById("motion-btn").addEventListener("click", () => {
   document.body.classList.toggle("reduced-motion", window.floorReducedMotion);
   const btn = document.getElementById("motion-btn");
   btn.setAttribute("aria-pressed", window.floorReducedMotion ? "true" : "false");
+  btn.textContent = window.floorReducedMotion ? "REDUCED MOTION ON" : "REDUCED MOTION";
 });
+if (window.floorReducedMotion) {
+  const motionBtn = document.getElementById("motion-btn");
+  motionBtn.setAttribute("aria-pressed", "true");
+  motionBtn.textContent = "REDUCED MOTION ON";
+}
 
 document.querySelectorAll(".bot-card").forEach((card) => {
   const open = () => {
