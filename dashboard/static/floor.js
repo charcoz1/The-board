@@ -19,12 +19,12 @@
     chief: { name: "Elijah", role: "CHIEF", neon: "DECISION", num: "06", color: "#ff8c24", plate: "DECISION" },
   };
   const COCKPIT_ART = {
-    size: "/static/art/cockpit-01-scout.jpg?v=19",
-    news: "/static/art/cockpit-02-news.jpg?v=19",
-    social: "/static/art/cockpit-03-sentiment.jpg?v=19",
-    chart: "/static/art/cockpit-04-charts.jpg?v=19",
-    vet: "/static/art/cockpit-05-risk.jpg?v=19",
-    chief: "/static/art/cockpit-06-decision.jpg?v=19",
+    size: "/static/art/cockpit-01-scout.jpg?v=20",
+    news: "/static/art/cockpit-02-news.jpg?v=20",
+    social: "/static/art/cockpit-03-sentiment.jpg?v=20",
+    chart: "/static/art/cockpit-04-charts.jpg?v=20",
+    vet: "/static/art/cockpit-05-risk.jpg?v=20",
+    chief: "/static/art/cockpit-06-decision.jpg?v=20",
   };
   const ROOM_BLOBS = [
     { id: "size", file: "room-scout.png", left: 29.141, top: 45.556, width: 5.469, height: 7.778, dur: "2.2s", delay: "0s" },
@@ -162,10 +162,11 @@
 
   function sizeCanvas(cv) {
     const dpr = window.devicePixelRatio || 1;
-    const cssW = Math.max(2, cv.clientWidth || cv.width || 320);
-    const cssH = Math.max(2, cv.clientHeight || cv.height || 160);
-    const nextW = Math.floor(cssW * dpr);
-    const nextH = Math.floor(cssH * dpr);
+    const rect = cv.getBoundingClientRect();
+    const cssW = Math.max(2, rect.width || cv.clientWidth || 320);
+    const cssH = Math.max(2, rect.height || cv.clientHeight || 160);
+    const nextW = Math.max(2, Math.floor(cssW * dpr));
+    const nextH = Math.max(2, Math.floor(cssH * dpr));
     if (cv.width !== nextW || cv.height !== nextH) {
       cv.width = nextW;
       cv.height = nextH;
@@ -653,7 +654,7 @@
   function blobMarkup(spec, deskId) {
     if (!spec) return "";
     const cls = "pixel-blob" + (spec.head ? " robot-head" : "");
-    return `<img class="${cls}" data-blob="${deskId}" src="/static/art/blobs/${spec.file}?v=19" alt="" style="left:${spec.left}%;top:${spec.top}%;width:${spec.width}%;height:${spec.height}%;animation-duration:${spec.dur};animation-delay:${spec.delay}">`;
+    return `<img class="${cls}" data-blob="${deskId}" src="/static/art/blobs/${spec.file}?v=20" alt="" style="left:${spec.left}%;top:${spec.top}%;width:${spec.width}%;height:${spec.height}%;animation-duration:${spec.dur};animation-delay:${spec.delay}">`;
   }
 
   function mountRoomBlobs() {
@@ -1139,16 +1140,28 @@
   });
   const meetBtn = document.getElementById("call-meeting-btn");
   if (meetBtn) meetBtn.addEventListener("click", startMeeting);
-  window.addEventListener("resize", () => {
+  let stageResizeTick = 0;
+  function onStageResize() {
     fitAllStages();
     renderRoom();
     if (zoomDesk) withPreservedScroll(() => updateZoomLive(zoomDesk));
-  });
+  }
+  window.addEventListener("resize", onStageResize);
   if (window.ResizeObserver) {
-    const ro = new ResizeObserver(() => fitAllStages());
+    const ro = new ResizeObserver(() => {
+      if (stageResizeTick) return;
+      stageResizeTick = window.requestAnimationFrame(() => {
+        stageResizeTick = 0;
+        onStageResize();
+      });
+    });
     const roomFit = document.getElementById("room-stage-fit");
     if (roomFit) ro.observe(roomFit);
     if (zoomBody) ro.observe(zoomBody);
+    const wallMonitor = document.getElementById("wall-monitor");
+    if (wallMonitor) ro.observe(wallMonitor);
+    const wallChart = document.getElementById("wall-chart");
+    if (wallChart) ro.observe(wallChart);
   }
 
   window.floorOnState = function (st) {
