@@ -1,4 +1,4 @@
-/* Autonomous 4-Agent Trading Desk — Real-Time Orbital UI */
+/* Autonomous 4-Agent Trading Desk — Real-Time City HQ UI */
 
 const state = {
   mode: "DEMO",
@@ -18,20 +18,6 @@ const state = {
 };
 
 window.deskState = state;
-window.deskView = "city";
-
-// Orbital animation state
-const orbital = {
-  t: 0,
-  beams: [],
-  nodes: [
-    { id: "volume_scanner", label: "SCANNER", color: "#22d3ee", orbit: 0, phase: 0.2, speed: 0.55 },
-    { id: "news_catalyst", label: "CATALYST", color: "#a855f7", orbit: 1, phase: 2.3, speed: 0.48 },
-    { id: "tactician", label: "TACTICIAN", color: "#fbbf24", orbit: 2, phase: 4.1, speed: 0.52 },
-    { id: "risk_guard", label: "RISK GUARD", color: "#00f59b", orbit: 0, phase: 3.35, speed: 0.55 },
-    { id: "alpaca_exec", label: "ALPACA EXEC", color: "#3b82f6", orbit: 1, phase: 5.45, speed: 0.48 },
-  ],
-};
 
 function fmtMoney(v) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "$0.00";
@@ -179,79 +165,10 @@ function renderVolumeFeed() {
 
 function renderPipeline() {
   const p = state.active_pipeline || {};
-  document.getElementById("core-active-sym").textContent = p.symbol || "---";
-  document.getElementById("core-stage").textContent = p.stage || "IDLE";
   const citySym = document.getElementById("city-active-sym");
   const cityStage = document.getElementById("city-stage");
   if (citySym) citySym.textContent = p.symbol || "---";
   if (cityStage) cityStage.textContent = p.stage || "IDLE";
-  document.getElementById("core-counts").textContent =
-    (state.stats?.buy_count || 0) + " / " + (state.stats?.sell_count || 0) + " / " + (state.stats?.skip_count || 0);
-
-  // Highlight active stage card
-  const stageMap = {
-    VOLUME_SCANNER: "stage-scanner",
-    NEWS_CATALYST: "stage-catalyst",
-    TACTICIAN: "stage-tactician",
-    SKEPTIC_VERDICT: "stage-risk",
-  };
-  for (const id of Object.values(stageMap)) {
-    document.getElementById(id)?.classList.remove("active-glow");
-  }
-  if (stageMap[p.stage]) {
-    document.getElementById(stageMap[p.stage])?.classList.add("active-glow");
-  }
-
-  if (p.anomaly) {
-    const a = p.anomaly;
-    document.getElementById("sc-score").textContent = a.anomaly_score + "/100";
-    document.getElementById("sc-metrics").textContent =
-      "RVOL " + Number(a.relative_volume).toFixed(1) + "x | VWAP " + fmtSigned(a.vwap_deviation_pct, "", "%") + " | Sprd " + Number(a.bid_ask_spread_pct).toFixed(2) + "%";
-    document.getElementById("sc-summary").textContent = a.scanner_summary;
-  }
-
-  if (p.catalyst) {
-    const c = p.catalyst;
-    document.getElementById("cat-sent").textContent = "SENT " + fmtSigned(c.sentiment_score);
-    document.getElementById("cat-metrics").textContent =
-      "Cat: " + c.catalyst_category + " | Verified: " + (c.is_verified_catalyst ? "YES" : "NO") + (c.dilution_or_offering_risk ? " | DILUTION!" : "");
-    document.getElementById("cat-summary").textContent = c.catalyst_summary;
-  }
-
-  if (p.plan) {
-    const pl = p.plan;
-    document.getElementById("tac-rr").textContent = "R:R " + Number(pl.risk_reward_ratio).toFixed(2);
-    document.getElementById("tac-metrics").textContent =
-      pl.direction + " " + pl.position_size + "sh @ $" + pl.entry_price + " | SL $" + pl.stop_loss + " | TP $" + pl.take_profit;
-    document.getElementById("tac-summary").textContent =
-      "Risk $" + Number(pl.dollar_risk).toFixed(2) + " (" + Number(pl.risk_pct_of_equity).toFixed(2) + "% eq) — " + pl.tactician_notes;
-  }
-
-  if (p.risk_check) {
-    const rk = p.risk_check;
-    const ex = p.execution;
-    document.getElementById("rk-status").textContent = ex && ex.executed ? "EXECUTED" : rk.approved ? "GATE PASS" : "GATE BLOCK";
-    document.getElementById("rk-metrics").textContent =
-      "Open " + rk.open_positions_count + "/5 | Loss " + Number(rk.daily_loss_pct).toFixed(2) + "% | " + (ex ? ex.status : "waiting");
-    document.getElementById("rk-summary").textContent =
-      rk.reasons && rk.reasons.length ? rk.reasons.join("; ") : (ex && ex.order_id ? "Alpaca Bracket Order ID: " + ex.order_id : "All deterministic risk rules satisfied.");
-  }
-
-  // Update central Skeptic Nucleus overlay
-  const nucSym = document.getElementById("nuc-symbol");
-  const nucCmd = document.getElementById("nuc-cmd");
-  const nucConf = document.getElementById("nuc-conf");
-  nucSym.textContent = p.symbol || "---";
-  if (p.verdict) {
-    const cmd = p.verdict.command;
-    nucCmd.textContent = cmd;
-    nucCmd.className = "nuc-cmd " + (cmd === "BUY" ? "pill-buy" : cmd === "SELL" ? "pill-sell" : "pill-skip");
-    nucConf.textContent = p.verdict.confidence + "% CONF";
-  } else {
-    nucCmd.textContent = p.stage === "IDLE" ? "IDLE" : "AUDIT";
-    nucCmd.className = "nuc-cmd pill-skip";
-    nucConf.textContent = "SKEPTIC";
-  }
 }
 
 function renderAuditLog() {
@@ -456,181 +373,6 @@ function drawTapeChart() {
   });
 }
 
-/* === CANVAS 3: ORBITAL AGENT CORE (INSPIRED BY SCREENSHOT) === */
-function triggerBeam(fromId) {
-  const node = orbital.nodes.find((n) => n.id === fromId);
-  if (!node) return;
-  orbital.beams.push({ nodeId: fromId, color: node.color, progress: 0 });
-}
-
-function drawOrbitalCore() {
-  const canvas = document.getElementById("orbital-canvas");
-  if (!canvas) return;
-  const rect = canvas.getBoundingClientRect();
-  if (rect.width < 20 || rect.height < 20) return;
-  const dpr = window.devicePixelRatio || 1;
-  if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
-    canvas.width = Math.round(rect.width * dpr);
-    canvas.height = Math.round(rect.height * dpr);
-  }
-  const ctx = canvas.getContext("2d");
-  ctx.save();
-  ctx.scale(dpr, dpr);
-
-  const W = rect.width, H = rect.height;
-  const cx = W / 2, cy = H / 2;
-  ctx.clearRect(0, 0, W, H);
-
-  orbital.t += 0.016;
-
-  // Emerald (top) & Coral (bottom) plasma lobes like the reference screenshot
-  const lobeDist = Math.min(W, H) * 0.21;
-  const topGrad = ctx.createRadialGradient(cx, cy - lobeDist, 4, cx, cy - lobeDist, lobeDist * 1.15);
-  topGrad.addColorStop(0, "rgba(0, 245, 155, 0.42)");
-  topGrad.addColorStop(0.55, "rgba(0, 245, 155, 0.14)");
-  topGrad.addColorStop(1, "rgba(0, 245, 155, 0)");
-  ctx.fillStyle = topGrad;
-  ctx.beginPath();
-  ctx.arc(cx, cy - lobeDist, lobeDist * 1.15, 0, Math.PI * 2);
-  ctx.fill();
-
-  const botGrad = ctx.createRadialGradient(cx, cy + lobeDist, 4, cx, cy + lobeDist, lobeDist * 1.15);
-  botGrad.addColorStop(0, "rgba(255, 77, 109, 0.40)");
-  botGrad.addColorStop(0.55, "rgba(168, 85, 247, 0.14)");
-  botGrad.addColorStop(1, "rgba(255, 77, 109, 0)");
-  ctx.fillStyle = botGrad;
-  ctx.beginPath();
-  ctx.arc(cx, cy + lobeDist, lobeDist * 1.15, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 3 Intersecting glowing elliptical orbital rings (bounded cleanly inside canvas)
-  const rx = Math.min(W * 0.37, 200);
-  const ry = Math.min(H * 0.24, 68);
-  const rxVert = Math.min(H * 0.36, 96);
-  const ryVert = Math.min(W * 0.14, 68);
-  const orbits = [
-    { rot: -0.42, rx, ry, color: "rgba(34, 211, 238, 0.44)" },
-    { rot: 0.42, rx, ry, color: "rgba(168, 85, 247, 0.44)" },
-    { rot: 1.50, rx: rxVert, ry: ryVert, color: "rgba(0, 245, 155, 0.36)" },
-  ];
-
-  orbits.forEach((o) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(o.rot);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, o.rx, o.ry, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = o.color;
-    ctx.lineWidth = 1.6;
-    ctx.shadowColor = o.color;
-    ctx.shadowBlur = 10;
-    ctx.stroke();
-    ctx.restore();
-  });
-
-  // Compute orbiting node positions
-  const nodePos = {};
-  orbital.nodes.forEach((n) => {
-    const o = orbits[n.orbit];
-    const angle = n.phase + orbital.t * n.speed;
-    const lx = Math.cos(angle) * o.rx;
-    const ly = Math.sin(angle) * o.ry;
-    const cosR = Math.cos(o.rot), sinR = Math.sin(o.rot);
-    const x = cx + lx * cosR - ly * sinR;
-    const y = cy + lx * sinR + ly * cosR;
-    nodePos[n.id] = { x, y };
-
-    // Faint tether to nucleus
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(cx, cy);
-    ctx.strokeStyle = "rgba(180, 210, 255, 0.08)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Glowing node orb
-    ctx.beginPath();
-    ctx.arc(x, y, 13, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(8, 14, 32, 0.92)";
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = n.color;
-    ctx.shadowColor = n.color;
-    ctx.shadowBlur = 14;
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-
-    // Inner bright core dot
-    ctx.beginPath();
-    ctx.arc(x, y, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = n.color;
-    ctx.fill();
-
-    // Label pill
-    ctx.font = "700 9px JetBrains Mono, monospace";
-    ctx.fillStyle = "#e6eefc";
-    ctx.textAlign = "center";
-    ctx.fillText(n.label, x, y + 24);
-  });
-
-  // Active energy beams firing into Skeptic nucleus
-  for (let i = orbital.beams.length - 1; i >= 0; i--) {
-    const b = orbital.beams[i];
-    b.progress += 0.035;
-    if (b.progress >= 1) {
-      orbital.beams.splice(i, 1);
-      continue;
-    }
-    const pos = nodePos[b.nodeId];
-    if (!pos) continue;
-    const px = pos.x + (cx - pos.x) * b.progress;
-    const py = pos.y + (cy - pos.y) * b.progress;
-
-    ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y);
-    ctx.lineTo(px, py);
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = 2.6;
-    ctx.shadowColor = b.color;
-    ctx.shadowBlur = 14;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(px, py, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-    ctx.shadowBlur = 0;
-  }
-
-  // Central Skeptic Nucleus
-  const verdict = state.active_pipeline?.verdict?.command;
-  const nucGlow =
-    verdict === "BUY" ? "rgba(0, 245, 155, 0.85)"
-    : verdict === "SELL" ? "rgba(255, 77, 109, 0.85)"
-    : "rgba(34, 211, 238, 0.80)";
-
-  const pulseR = 44 + Math.sin(orbital.t * 3.2) * 2.5;
-  const halo = ctx.createRadialGradient(cx, cy, 24, cx, cy, pulseR + 28);
-  halo.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-  halo.addColorStop(0.55, nucGlow);
-  halo.addColorStop(1, "rgba(5, 8, 20, 0)");
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(cx, cy, pulseR + 28, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(240, 248, 255, 0.95)";
-  ctx.shadowColor = nucGlow;
-  ctx.shadowBlur = 24;
-  ctx.fill();
-  ctx.shadowBlur = 0;
-
-  ctx.restore();
-  requestAnimationFrame(drawOrbitalCore);
-}
-
 /* === DATA SYNC & WEBSOCKET === */
 function applySnapshot(snap) {
   Object.assign(state, snap);
@@ -676,11 +418,6 @@ function handleEvent(msg) {
     delete pipeline.department_health;
     delete pipeline.earnings;
     state.active_pipeline = pipeline;
-    if (pipeline.beam_from) triggerBeam(pipeline.beam_from);
-    if (pipeline.stage === "SKEPTIC_VERDICT") {
-      triggerBeam("risk_guard");
-      if (pipeline.execution && pipeline.execution.executed) triggerBeam("alpaca_exec");
-    }
     if (typeof window.cityOnPipeline === "function") window.cityOnPipeline(pipeline);
     renderPipeline();
     renderCalibration();
@@ -724,49 +461,15 @@ document.getElementById("kill-switch-btn").addEventListener("click", async () =>
   renderHeader();
 });
 
-function setDeskView(view) {
-  const next = view === "orbital" ? "orbital" : "city";
-  window.deskView = next;
-  document.body.classList.toggle("view-city", next === "city");
-  document.body.classList.toggle("view-orbital", next === "orbital");
-  const cityBtn = document.getElementById("view-city-btn");
-  const orbitalBtn = document.getElementById("view-orbital-btn");
-  cityBtn.classList.toggle("active", next === "city");
-  orbitalBtn.classList.toggle("active", next === "orbital");
-  cityBtn.setAttribute("aria-selected", next === "city" ? "true" : "false");
-  orbitalBtn.setAttribute("aria-selected", next === "orbital" ? "true" : "false");
-  const sub = document.getElementById("brand-sub");
-  if (sub) sub.textContent = next === "city" ? "4-AGENT CITY HQ" : "4-AGENT ALPACA CORE";
-  try { localStorage.setItem("desk-view", next); } catch (e) {}
-  requestAnimationFrame(() => {
-    drawEquityChart();
-    drawTapeChart();
-  });
-}
-
-document.getElementById("view-city-btn").addEventListener("click", () => setDeskView("city"));
-document.getElementById("view-orbital-btn").addEventListener("click", () => setDeskView("orbital"));
-
-try {
-  const params = new URLSearchParams(location.search);
-  const requested = params.get("view");
-  const saved = localStorage.getItem("desk-view");
-  if (requested === "orbital" || requested === "city") setDeskView(requested);
-  else setDeskView(saved === "orbital" ? "orbital" : "city");
-} catch (e) {
-  setDeskView("city");
-}
-
 window.addEventListener("resize", () => {
   drawEquityChart();
   drawTapeChart();
 });
 
-// Boot: load REST state immediately, then connect WebSocket & start orbital animation
+// Boot: load REST state immediately, then connect WebSocket
 fetch("/api/state", { cache: "no-store" })
   .then((r) => r.json())
   .then((snap) => applySnapshot(snap))
   .catch(() => {});
 
 connectWS();
-requestAnimationFrame(drawOrbitalCore);
