@@ -13,9 +13,10 @@ def test_pixel_floor_assets_are_cache_busted_v12_and_accessible():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=13" in html
-    assert "/static/app.js?v=13" in html
-    assert "/static/floor.js?v=13" in html
+    assert "/static/styles.css?v=14" in html
+    assert "/static/app.js?v=14" in html
+    assert "/static/floor.js?v=14" in html
+    assert "?v=13" not in html
     assert "?v=12" not in html
     assert "?v=11" not in html
     assert "?v=10" not in html

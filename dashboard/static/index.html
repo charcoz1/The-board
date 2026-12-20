@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=13" />
+  <link rel="stylesheet" href="/static/styles.css?v=14" />
   <style>
     .floor-canvas-wrap { position: relative; width: 100%; min-height: 620px; background: #050a14; }
     .floor-canvas-wrap canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
@@ -71,7 +71,7 @@
           </div>
         </div>
         <div class="floor-canvas-wrap" id="floor-canvas-wrap">
-          <canvas id="floor-canvas" width="1440" height="780" tabindex="0" role="application" aria-label="Cyber-pixel command room. Click 01 SCOUT, 02 NEWS, 03 SENTIMENT, 04 CHARTS, 05 RISK, or 06 DECISION to zoom live monitors. Crew: Aiden, Cray, Alex, AJ, Tim, Elijah."></canvas>
+          <canvas id="floor-canvas" width="1440" height="900" tabindex="0" role="application" aria-label="Cyber-pixel command room. Click 01 SCOUT, 02 NEWS, 03 SENTIMENT, 04 CHARTS, 05 RISK, or 06 DECISION to zoom live monitors. Crew: Aiden, Cray, Alex, AJ, Tim, Elijah."></canvas>
           <div id="floor-tooltip" class="floor-tooltip" hidden></div>
           <div class="floor-hint">Click a glowing bot desk or dock slot to open its command station</div>
           <aside id="review-inspector" class="review-inspector" hidden role="dialog" aria-modal="false" aria-labelledby="inspector-title">
@@ -84,34 +84,34 @@
         </div>
         <div id="bot-dock" class="bot-dock" role="toolbar" aria-label="Six bot command dock">
           <button type="button" class="dock-slot" data-desk="size" data-bot-num="01">
+            <span class="dock-head"><strong>01 · SCOUT</strong><span class="dock-led" data-role="led"></span></span>
             <span class="dock-blob blob-scout" aria-hidden="true"></span>
-            <span class="dock-copy"><strong>01 · SCOUT</strong><em>Aiden</em></span>
-            <span class="dock-led" data-role="led"></span>
+            <em>Aiden</em>
           </button>
           <button type="button" class="dock-slot" data-desk="news" data-bot-num="02">
+            <span class="dock-head"><strong>02 · NEWS</strong><span class="dock-led" data-role="led"></span></span>
             <span class="dock-blob blob-news" aria-hidden="true"></span>
-            <span class="dock-copy"><strong>02 · NEWS</strong><em>Cray</em></span>
-            <span class="dock-led" data-role="led"></span>
+            <em>Cray</em>
           </button>
           <button type="button" class="dock-slot" data-desk="social" data-bot-num="03">
+            <span class="dock-head"><strong>03 · SENTIMENT</strong><span class="dock-led" data-role="led"></span></span>
             <span class="dock-blob blob-sentiment" aria-hidden="true"></span>
-            <span class="dock-copy"><strong>03 · SENTIMENT</strong><em>Alex</em></span>
-            <span class="dock-led" data-role="led"></span>
+            <em>Alex</em>
           </button>
           <button type="button" class="dock-slot" data-desk="chart" data-bot-num="04">
+            <span class="dock-head"><strong>04 · CHARTS</strong><span class="dock-led" data-role="led"></span></span>
             <span class="dock-blob blob-charts" aria-hidden="true"></span>
-            <span class="dock-copy"><strong>04 · CHARTS</strong><em>AJ</em></span>
-            <span class="dock-led" data-role="led"></span>
+            <em>AJ</em>
           </button>
           <button type="button" class="dock-slot" data-desk="vet" data-bot-num="05">
+            <span class="dock-head"><strong>05 · RISK</strong><span class="dock-led" data-role="led"></span></span>
             <span class="dock-blob blob-risk" aria-hidden="true"></span>
-            <span class="dock-copy"><strong>05 · RISK</strong><em>Tim</em></span>
-            <span class="dock-led" data-role="led"></span>
+            <em>Tim</em>
           </button>
           <button type="button" class="dock-slot" data-desk="chief" data-bot-num="06">
+            <span class="dock-head"><strong>06 · DECISION</strong><span class="dock-led" data-role="led"></span></span>
             <span class="dock-blob blob-decision" aria-hidden="true"></span>
-            <span class="dock-copy"><strong>06 · DECISION</strong><em>Elijah</em></span>
-            <span class="dock-led" data-role="led"></span>
+            <em>Elijah</em>
           </button>
         </div>
         <div id="floor-mobile-labels" class="floor-mobile-labels" aria-hidden="true"></div>
@@ -277,7 +277,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=13"></script>
-  <script src="/static/floor.js?v=13"></script>
+  <script src="/static/app.js?v=14"></script>
+  <script src="/static/floor.js?v=14"></script>
 </body>
 </html>
