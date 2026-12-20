@@ -5,7 +5,7 @@ from dashboard.server import create_app
 from fastapi.testclient import TestClient
 
 
-def test_pixel_floor_assets_are_cache_busted_v9_and_accessible():
+def test_pixel_floor_assets_are_cache_busted_v12_and_accessible():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     index = client.get("/")
@@ -13,9 +13,12 @@ def test_pixel_floor_assets_are_cache_busted_v9_and_accessible():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=9" in html
-    assert "/static/app.js?v=9" in html
-    assert "/static/floor.js?v=9" in html
+    assert "/static/styles.css?v=12" in html
+    assert "/static/app.js?v=12" in html
+    assert "/static/floor.js?v=12" in html
+    assert "?v=11" not in html
+    assert "?v=10" not in html
+    assert "?v=9" not in html
     assert "?v=8" not in html
     assert "?v=7" not in html
     assert "?v=6" not in html
@@ -39,6 +42,7 @@ def test_pixel_floor_assets_are_cache_busted_v9_and_accessible():
     css = client.get("/static/styles.css").text
     assert ":focus-visible" in css
     assert "prefers-reduced-motion" in css
+    assert "image-rendering: pixelated" in css
     assert "ticker-tape" in css
     assert "desk-zoom" in css
 

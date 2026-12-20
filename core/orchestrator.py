@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from datetime import datetime, timezone
 
@@ -24,6 +25,7 @@ from agents.volume_scanner import VolumeScannerAgent
 from config import Settings
 from core.broker import AlpacaPaperBroker
 from core.demo_feed import DemoMarketFeed
+from core.desk_cognition import DeskCognition
 from core.event_bus import EventBus
 from core.learning_engine import LearningEngine
 from core.risk_manager import RiskManager
@@ -54,6 +56,9 @@ class TradingOrchestrator:
         self.broker = broker or AlpacaPaperBroker(settings)
         self.telegram = TelegramNotifier(settings)
         self.learning = LearningEngine(settings)
+        self.cognition = DeskCognition(settings, db_path=self.learning.db_path)
+        if settings.demo_mode:
+            self.cognition.seed_demo_similar_trades()
         self._last_position_prices: dict[str, float] = {}
 
         # Strictly 4 specialized AI agents
@@ -112,6 +117,10 @@ class TradingOrchestrator:
         while not self._stop_event.is_set():
             try:
                 await self._maybe_weekly_review()
+                try:
+                    self.cognition.maybe_eod()
+                except Exception as exc:
+                    logger.warning("EOD deep reflection skipped: %s", exc)
                 if self.settings.demo_mode:
                     await self.run_demo_cycle()
                     await self._sleep_interruptible(min(self.settings.scan_interval_seconds, 6))
@@ -261,6 +270,7 @@ class TradingOrchestrator:
         is_demo: bool = False,
     ) -> DecisionRecord:
         """Run Agents 2 -> 3 -> RiskGate -> Agent 4 (Skeptic) -> Broker Execution."""
+        decision_started = time.perf_counter()
         account = self.bus.account
 
         # Stage 2: News & Catalyst Reader Agent
@@ -422,6 +432,7 @@ class TradingOrchestrator:
                     mode="paper",
                     fees=0.0,
                     slippage=0.0,
+                    prompt_versions=self.cognition.prompt_versions(),
                 )
                 self._sync_learning_runtime()
                 await self.bus.push_learning_summary(self.learning.summary())
@@ -432,6 +443,7 @@ class TradingOrchestrator:
                 status="skipped_by_skeptic",
             )
 
+        decision_latency_ms = (time.perf_counter() - decision_started) * 1000.0
         record = DecisionRecord(
             id=uuid.uuid4().hex[:10],
             symbol=anomaly.symbol,
@@ -441,6 +453,8 @@ class TradingOrchestrator:
             verdict=verdict,
             risk_check=risk_check,
             execution=execution,
+            decision_latency_ms=decision_latency_ms,
+            prompt_versions=self.cognition.prompt_versions(),
         )
 
         await self.bus.update_pipeline(
@@ -453,7 +467,7 @@ class TradingOrchestrator:
         await self.bus.push_decision(record)
 
         audit_logger.info(
-            "VERDICT=%s | SYM=%s | CONF=%d%% | RR=%.2f | QTY=%d | RISK=%.2f%% | OVERRIDE=%s | EXEC=%s | FLAWS=%s",
+            "VERDICT=%s | SYM=%s | CONF=%d%% | RR=%.2f | QTY=%d | RISK=%.2f%% | OVERRIDE=%s | EXEC=%s | decision_latency_ms=%.3f | FLAWS=%s",
             verdict.command,
             anomaly.symbol,
             verdict.confidence,
@@ -462,6 +476,7 @@ class TradingOrchestrator:
             plan.risk_pct_of_equity,
             verdict.guardrail_override,
             execution.status,
+            decision_latency_ms,
             verdict.flaws_identified,
         )
 
@@ -493,7 +508,7 @@ class TradingOrchestrator:
             self.bus.stats["win_rate_pct"] = float(summary.get("rolling_win_rate_pct") or 0.0)
 
     def _journal_closed_snapshot(self, snapshot: dict, catalyst_category: str = "none") -> None:
-        self.learning.record_closed_outcome(
+        closed = self.learning.record_closed_outcome(
             symbol=str(snapshot["symbol"]),
             exit_price=float(snapshot["exit_price"]),
             side=str(snapshot.get("side") or "buy"),
@@ -502,6 +517,11 @@ class TradingOrchestrator:
             catalyst_category=catalyst_category,
             exit_reason="time",
         )
+        try:
+            if closed:
+                self.cognition.on_trade_closed(closed)
+        except Exception as exc:
+            logger.warning("Quick reflection skipped: %s", exc)
 
     async def _maybe_weekly_review(self) -> None:
         report = self.learning.maybe_generate_weekly_report()
@@ -545,6 +565,13 @@ class TradingOrchestrator:
             open_symbols=[p.symbol for p in live_account.open_positions],
             price_by_symbol=prices,
         )
+        if closed:
+            for row in closed if isinstance(closed, list) else [closed]:
+                try:
+                    if isinstance(row, dict):
+                        self.cognition.on_trade_closed(row)
+                except Exception as exc:
+                    logger.warning("Quick reflection skipped: %s", exc)
         self._last_position_prices = {
             p.symbol.upper(): float(p.current_price) for p in live_account.open_positions
         }

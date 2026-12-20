@@ -14,11 +14,13 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from config import Settings
+from core.desk_cognition import DeskCognition
 from core.event_bus import EventBus
 from core.guardrails import PromotionGateError, RiskGuardrailViolation
 from core.learning_engine import LearningEngine
 from core.live_desks import LiveDesksService
 from core.market_screen import MarketScreenService, build_desk_telemetry
+from core.meeting_notes import MeetingNoteLog, build_meeting_note
 from core.orchestrator import TradingOrchestrator
 
 logger = logging.getLogger("trading_desk.dashboard")
@@ -62,7 +64,14 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     settings = _settings_from(orchestrator)
     market_screen = MarketScreenService(settings)
     live_desks = LiveDesksService(settings)
+    meeting_notes = MeetingNoteLog()
     learning = orchestrator.learning if orchestrator is not None else LearningEngine(settings)
+    cognition = orchestrator.cognition if orchestrator is not None else DeskCognition(settings, db_path=learning.db_path)
+    if orchestrator is None and settings.demo_mode:
+        try:
+            cognition.seed_demo_similar_trades()
+        except Exception as exc:
+            logger.warning("Demo similar-trade seed skipped: %s", exc)
     event_bus.set_learning_summary(learning.summary())
     event_bus.set_market_screen(_decorate_snapshot(market_screen, event_bus))
     event_bus.set_live_desks(live_desks.get_snapshot())
@@ -95,6 +104,16 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         except Exception as exc:
             logger.warning("Live desks refresh failed; keeping last snapshot: %s", exc)
             snapshot = live_desks.get_snapshot()
+        try:
+            cycle = cognition.evaluate_snapshot(
+                snapshot,
+                ticker=str((snapshot.get("size") or {}).get("symbol") or market_screen.active_symbol or "NVDA"),
+                market_snapshot=_decorate_snapshot(market_screen, event_bus),
+                allow_llm=False if not settings.llm_configured else None,
+            )
+            snapshot = cognition.attach_to_snapshot(snapshot, cycle)
+        except Exception as exc:
+            logger.warning("Desk cognition refresh failed; keeping live desks: %s", exc)
         event_bus.set_live_desks(snapshot)
         try:
             await event_bus.push_live_desks(snapshot)
@@ -163,6 +182,8 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     app.state.market_screen = market_screen
     app.state.live_desks = live_desks
     app.state.learning = learning
+    app.state.cognition = cognition
+    app.state.meeting_notes = meeting_notes
 
     def _sync_learning() -> dict[str, Any]:
         summary = learning.summary()
@@ -188,7 +209,15 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     async def get_state() -> JSONResponse:
         payload = event_bus.get_full_state()
         payload["market_screen"] = _decorate_snapshot(market_screen, event_bus)
-        payload["live_desks"] = live_desks.get_snapshot()
+        desks = live_desks.get_snapshot()
+        if "cognition" not in desks:
+            try:
+                cycle = cognition.evaluate_snapshot(desks, market_snapshot=payload.get("market_screen") or {}, allow_llm=False)
+                desks = cognition.attach_to_snapshot(desks, cycle)
+            except Exception as exc:
+                logger.warning("/api/state cognition attach failed: %s", exc)
+        payload["live_desks"] = desks
+        payload["cognition"] = desks.get("cognition") or cognition.last_cycle
         return JSONResponse(content=payload)
 
     @app.get("/api/live-desks")
@@ -201,6 +230,16 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             except Exception as exc:
                 logger.warning("/api/live-desks refresh error: %s", exc)
             snapshot = live_desks.get_snapshot()
+        if "cognition" not in snapshot:
+            try:
+                cycle = cognition.evaluate_snapshot(
+                    snapshot,
+                    market_snapshot=_decorate_snapshot(market_screen, event_bus),
+                    allow_llm=False,
+                )
+                snapshot = cognition.attach_to_snapshot(snapshot, cycle)
+            except Exception as exc:
+                logger.warning("/api/live-desks cognition attach failed: %s", exc)
         event_bus.set_live_desks(snapshot)
         return JSONResponse(content=snapshot)
 
@@ -382,9 +421,118 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         raise HTTPException(status_code=403, detail="Bots never change their own rules")
 
+    @app.get("/api/charts/{ticker}/{timeframe}.png")
+    async def chart_png(ticker: str, timeframe: str) -> Response:
+        tf = timeframe.lower().replace(".png", "")
+        if tf not in {"1m", "5m", "15m"}:
+            raise HTTPException(status_code=400, detail="timeframe must be 1m, 5m, or 15m")
+        bars: list[Any] = []
+        try:
+            await market_screen.ensure_symbol_bars(ticker.upper())
+        except Exception as exc:
+            logger.warning("Chart symbol refresh failed for %s: %s", ticker, exc)
+        try:
+            desks = live_desks.get_snapshot()
+            screen = market_screen.get_snapshot()
+            bars = cognition._bars_for(desks, ticker.upper(), tf, screen)
+            if not bars:
+                bars = ((screen.get("bars") or {}).get(ticker.upper()) or [])
+                if not bars and str(screen.get("active_symbol") or "").upper() == ticker.upper():
+                    bars = screen.get("active_bars") or []
+        except Exception as exc:
+            logger.warning("Chart bar lookup failed for %s %s: %s", ticker, tf, exc)
+        png = cognition.render_chart(ticker.upper(), tf, bars)
+        return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-cache, must-revalidate"})
+
     @app.get("/api/learning/lab")
     async def learning_lab() -> JSONResponse:
-        return JSONResponse(content=learning.dashboard_payload())
+        payload = learning.dashboard_payload()
+        payload.update(cognition.learning_payload())
+        return JSONResponse(content=payload)
+
+    @app.get("/api/learning/reflections")
+    async def learning_reflections() -> JSONResponse:
+        return JSONResponse(
+            content={
+                "short_term": cognition.reflections.list_short(limit=50),
+                "mid_term": cognition.reflections.list_deep(limit=20),
+                "latest_deep": cognition.reflections.latest_deep(),
+            }
+        )
+
+    @app.post("/api/learning/reflections/deep")
+    async def learning_reflections_deep() -> JSONResponse:
+        stored = cognition.run_deep_reflection()
+        return JSONResponse(content=stored)
+
+    @app.get("/api/learning/prompt-optimization")
+    async def prompt_optimization_state() -> JSONResponse:
+        return JSONResponse(content=cognition.optimizer.comparison())
+
+    @app.post("/api/learning/prompt-optimization/run")
+    async def prompt_optimization_run() -> JSONResponse:
+        result = cognition.optimizer.generate_candidates()
+        result["comparison"] = cognition.optimizer.comparison()
+        result["auto_promoted"] = False
+        return JSONResponse(content=result)
+
+    @app.post("/api/learning/prompt-optimization/{candidate_id}/promote")
+    async def prompt_optimization_promote(candidate_id: str) -> JSONResponse:
+        try:
+            result = cognition.optimizer.promote(candidate_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return JSONResponse(content=result)
+
+    @app.get("/api/learning/models")
+    async def learning_models() -> JSONResponse:
+        return JSONResponse(content=cognition.models.dashboard_payload())
+
+    @app.post("/api/learning/models/{seat}")
+    async def learning_models_set(seat: str, payload: dict[str, Any] | None = None) -> JSONResponse:
+        body = payload or {}
+        if seat not in {"cray", "alex", "aj", "aiden", "tim", "elijah"}:
+            raise HTTPException(status_code=404, detail="unknown seat")
+        result = cognition.models.set_seat(
+            seat,
+            live_model=body.get("live_model"),
+            shadow_model=body.get("shadow_model") if "shadow_model" in body else None,
+        )
+        return JSONResponse(content=result)
+
+    @app.post("/api/learning/models/{seat}/promote-shadow")
+    async def learning_models_promote_shadow(seat: str) -> JSONResponse:
+        try:
+            result = cognition.models.promote_shadow(seat)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(content=result)
+
+    @app.get("/api/meetings/notes")
+    async def get_meeting_notes() -> JSONResponse:
+        return JSONResponse(
+            content={
+                "notes": meeting_notes.list_notes(),
+                "auto_applied": False,
+                "requires_eli_approval": True,
+            }
+        )
+
+    @app.post("/api/meetings/notes")
+    async def post_meeting_note(payload: dict[str, Any] | None = None) -> JSONResponse:
+        body = payload or {}
+        weekly = learning.latest_weekly_report() or {}
+        note = build_meeting_note(
+            live_desks=live_desks.get_snapshot(),
+            learning_stats=learning.stats(),
+            weekly_report=weekly,
+            recent_trades=learning.journal_rows()[:8],
+            pending_proposals=learning.list_proposals("pending_approval"),
+            shared=body.get("shared") or body.get("speeches"),
+            trigger=str(body.get("trigger") or "manual"),
+        )
+        stored = meeting_notes.append(note)
+        return JSONResponse(content=stored)
 
     @app.get("/api/departments")
     async def departments() -> JSONResponse:

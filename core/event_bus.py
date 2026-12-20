@@ -37,8 +37,8 @@ class EventBus:
             day_pnl_pct=0.0,
             daily_risk_used_pct=0.0,
             open_positions=[],
-            market_open=mode == "DEMO",
-            market_session="DEMO_SIM" if mode == "DEMO" else "STANDBY",
+            market_open=False,
+            market_session="CLOSED" if mode == "DEMO" else "STANDBY",
         )
 
         self.agents: dict[AgentName, AgentStatus] = {

@@ -213,3 +213,5 @@ class DecisionRecord(BaseModel):
     verdict: SkepticVerdict
     risk_check: RiskCheckResult
     execution: OrderExecutionResult | None = None
+    decision_latency_ms: float | None = None
+    prompt_versions: dict[str, str] | None = None
