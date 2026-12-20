@@ -1310,6 +1310,7 @@ body.reduced-motion .ticker-tape-track { animation: none; padding-left: 12px; tr
   flex-direction: column;
   background: rgba(5, 10, 20, 0.28);
   overflow: hidden;
+  z-index: 4;
 }
 .wall-monitor-hud {
   display: flex;
@@ -1374,6 +1375,262 @@ body.reduced-motion .ticker-tape-track { animation: none; padding-left: 12px; tr
   50% { opacity: 0.35; }
 }
 .reduced-motion .hotspot-led { animation: none; }
+
+.fx-layer, .fx-canvas, .crt-scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.fx-canvas { width: 100%; height: 100%; z-index: 3; }
+.wall-monitor, .desk-hotspot, .cockpit-live { z-index: 4; }
+.crt-scanlines {
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(255,255,255,0.00) 0 2px,
+    rgba(34, 211, 238, 0.045) 2px 3px
+  );
+  mix-blend-mode: screen;
+  animation: crt-shimmer 3.6s linear infinite;
+  opacity: 0.55;
+}
+@keyframes crt-shimmer {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, 6px, 0); }
+}
+.rack-leds {
+  position: absolute;
+  top: 8%;
+  width: 11%;
+  height: 62%;
+  display: grid;
+  grid-template-columns: repeat(3, 6px);
+  grid-auto-rows: 6px;
+  gap: 10px 14px;
+  justify-content: center;
+  align-content: space-evenly;
+}
+.rack-left { left: 1.2%; }
+.rack-right { right: 1.2%; }
+.rack-led {
+  width: 5px;
+  height: 5px;
+  display: block;
+  animation: rack-blink 1.2s steps(2, end) infinite;
+  will-change: opacity, transform;
+}
+.rack-led.emerald { background: #34f5a8; box-shadow: 0 0 6px #34f5a8; }
+.rack-led.cyan { background: #22d3ee; box-shadow: 0 0 6px #22d3ee; }
+.rack-led.amber { background: #ff9f1c; box-shadow: 0 0 6px #ff9f1c; }
+@keyframes rack-blink {
+  0%, 100% { opacity: 0.2; transform: scale(0.85); }
+  40% { opacity: 1; transform: scale(1); }
+  70% { opacity: 0.45; }
+}
+.bot-aura {
+  position: absolute;
+  width: 7.2%;
+  height: 10%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(77,255,184,0.28), transparent 70%);
+  animation: bot-breathe 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.aura-size { left: 27.4%; top: 44.6%; }
+.aura-news { left: 46.4%; top: 44.6%; }
+.aura-social { left: 65.4%; top: 44.6%; }
+.aura-chart { left: 26.8%; top: 65.6%; animation-delay: 0.3s; }
+.aura-vet { left: 46.4%; top: 65.6%; animation-delay: 0.6s; }
+.aura-chief { left: 65.8%; top: 65.6%; animation-delay: 0.9s; }
+@keyframes bot-breathe {
+  0%, 100% { transform: scale(0.92); opacity: 0.35; }
+  50% { transform: scale(1.12); opacity: 0.8; }
+}
+.ohlc-readout {
+  position: absolute;
+  left: 8px;
+  bottom: 4px;
+  background: rgba(5, 10, 20, 0.86);
+  color: #e8eefc;
+  font-size: 10px;
+  padding: 2px 6px;
+  pointer-events: none;
+  z-index: 5;
+}
+.wall-monitor { position: absolute; }
+.chart-main { position: absolute; }
+.radar-rings {
+  position: absolute;
+  left: 18.5%;
+  top: 48%;
+  width: 9%;
+  height: 14%;
+}
+.radar-rings i {
+  position: absolute;
+  inset: 30%;
+  border: 2px solid rgba(52, 245, 168, 0.85);
+  border-radius: 50%;
+  animation: radar-expand 2.2s ease-out infinite;
+}
+.radar-rings i:nth-child(2) { animation-delay: 0.7s; }
+.radar-rings i:nth-child(3) { animation-delay: 1.4s; }
+@keyframes radar-expand {
+  0% { transform: scale(0.3); opacity: 0.9; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+.scan-sweep {
+  position: absolute;
+  left: 17.03%;
+  top: 38.89%;
+  width: 19.22%;
+  height: 20.10%;
+  overflow: hidden;
+}
+.scan-sweep::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: #4dffb8;
+  box-shadow: 0 0 8px #4dffb8;
+  animation: scan-bar 2.4s linear infinite;
+}
+@keyframes scan-bar {
+  0% { top: 12%; }
+  100% { top: 88%; }
+}
+.breaking-beacon {
+  position: absolute;
+  right: 16%;
+  bottom: 28%;
+  color: #ff4d5a;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  animation: breaking-blink 0.9s steps(2, end) infinite;
+}
+@keyframes breaking-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.15; }
+}
+.headline-row.ticker-pulse { animation: ticker-highlight 1.4s ease-in-out infinite; }
+@keyframes ticker-highlight {
+  0%, 100% { background: transparent; }
+  50% { background: rgba(255, 77, 90, 0.18); }
+}
+.eq-pulse {
+  position: absolute;
+  right: 18%;
+  top: 42%;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 28px;
+}
+.eq-pulse i {
+  width: 4px;
+  background: #c04bff;
+  animation: eq-bar 0.8s ease-in-out infinite;
+}
+.eq-pulse i:nth-child(1) { height: 40%; }
+.eq-pulse i:nth-child(2) { height: 70%; animation-delay: 0.1s; }
+.eq-pulse i:nth-child(3) { height: 100%; animation-delay: 0.2s; }
+.eq-pulse i:nth-child(4) { height: 55%; animation-delay: 0.3s; }
+.eq-pulse i:nth-child(5) { height: 80%; animation-delay: 0.4s; }
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1); }
+}
+.chart-scan-indicator {
+  position: absolute;
+  left: 16%;
+  top: 8%;
+  color: #2b9cff;
+  font-size: 9px;
+  animation: breaking-blink 1.1s steps(2, end) infinite;
+}
+.vault-glow {
+  position: absolute;
+  left: 42%;
+  top: 16%;
+  width: 16%;
+  height: 24%;
+  border-radius: 50%;
+  box-shadow: 0 0 24px rgba(24, 242, 122, 0.55);
+  animation: bot-breathe 2.8s ease-in-out infinite;
+}
+.cockpit-kill { animation: kill-ring 1.6s ease-in-out infinite; }
+@keyframes kill-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 59, 92, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(255, 59, 92, 0.0); }
+}
+.cable-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cable-path { fill: none; stroke-width: 0.6; opacity: 0.0; }
+.cable-orb {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: cable-run 1.8s linear infinite;
+  will-change: transform, left, top, opacity;
+}
+.cable-orb.o1 { background: #34f5a8; box-shadow: 0 0 8px #34f5a8; animation-name: cable-run-1; }
+.cable-orb.o2 { background: #2b9cff; box-shadow: 0 0 8px #2b9cff; animation-name: cable-run-2; animation-delay: 0.2s; }
+.cable-orb.o3 { background: #c04bff; box-shadow: 0 0 8px #c04bff; animation-name: cable-run-3; animation-delay: 0.4s; }
+.cable-orb.o4 { background: #22d3ee; box-shadow: 0 0 8px #22d3ee; animation-name: cable-run-4; animation-delay: 0.6s; }
+.cable-orb.o5 { background: #ff6b81; box-shadow: 0 0 8px #ff6b81; animation-name: cable-run-5; animation-delay: 0.8s; }
+@keyframes cable-run-1 {
+  0% { left: 27%; top: 12%; opacity: 0.25; }
+  100% { left: 49.4%; top: 33%; opacity: 1; }
+}
+@keyframes cable-run-2 {
+  0% { left: 40%; top: 12%; opacity: 0.25; }
+  100% { left: 49.4%; top: 33%; opacity: 1; }
+}
+@keyframes cable-run-3 {
+  0% { left: 49.4%; top: 12%; opacity: 0.25; }
+  100% { left: 49.4%; top: 33%; opacity: 1; }
+}
+@keyframes cable-run-4 {
+  0% { left: 60%; top: 12%; opacity: 0.25; }
+  100% { left: 49.4%; top: 33%; opacity: 1; }
+}
+@keyframes cable-run-5 {
+  0% { left: 71%; top: 12%; opacity: 0.25; }
+  100% { left: 49.4%; top: 33%; opacity: 1; }
+}
+.robot-eye-pulse {
+  position: absolute;
+  left: 46.5%;
+  top: 28%;
+  width: 7%;
+  height: 8%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 159, 28, 0.55), transparent 70%);
+  animation: bot-breathe 1.5s ease-in-out infinite;
+}
+.scan-table tr[data-symbol], .opp-card[data-symbol] { cursor: pointer; }
+.reduced-motion .rack-led,
+.reduced-motion .bot-aura,
+.reduced-motion .crt-scanlines,
+.reduced-motion .radar-rings i,
+.reduced-motion .scan-sweep::after,
+.reduced-motion .breaking-beacon,
+.reduced-motion .headline-row.ticker-pulse,
+.reduced-motion .eq-pulse i,
+.reduced-motion .chart-scan-indicator,
+.reduced-motion .vault-glow,
+.reduced-motion .cockpit-kill,
+.reduced-motion .cable-orb,
+.reduced-motion .robot-eye-pulse {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rack-led, .bot-aura, .crt-scanlines, .radar-rings i, .scan-sweep::after,
+  .breaking-beacon, .headline-row.ticker-pulse, .eq-pulse i, .chart-scan-indicator,
+  .vault-glow, .cockpit-kill, .cable-orb, .robot-eye-pulse { animation: none !important; }
+}
 .command-shell > .bot-dock { margin-top: 8px; }
 .desk-zoom-body.cockpit-body {
   display: block;
@@ -1440,7 +1697,7 @@ body.reduced-motion .ticker-tape-track { animation: none; padding-left: 12px; tr
 }
 .chart-main { left: 15%; top: 6%; width: 48%; height: 40%; }
 .chart-side { left: 64%; top: 6%; width: 21%; height: 40%; }
-.chart-main .zoom-chart, .chart-main canvas.zoom-chart { width: 100%; height: calc(100% - 52px); display: block; background: #070d18; }
+.chart-main .zoom-chart, .chart-main canvas.zoom-chart { width: 100%; height: calc(100% - 78px); display: block; background: #070d18; }
 .chart-main h3, .chart-side h3 { font-size: 8px; padding: 6px 8px; }
 .chart-side .zoom-scroll { font-size: 12px; }
 .gauge-wrap, .social-gauge .gauge-wrap { background: rgba(6, 12, 22, 0.96); }

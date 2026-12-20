@@ -19,21 +19,47 @@
     chief: { name: "Elijah", role: "CHIEF", neon: "DECISION", num: "06", color: "#ff8c24", plate: "DECISION" },
   };
   const COCKPIT_ART = {
-    size: "/static/art/cockpit-01-scout.jpg?v=16",
-    news: "/static/art/cockpit-02-news.jpg?v=16",
-    social: "/static/art/cockpit-03-sentiment.jpg?v=16",
-    chart: "/static/art/cockpit-04-charts.jpg?v=16",
-    vet: "/static/art/cockpit-05-risk.jpg?v=16",
-    chief: "/static/art/cockpit-06-decision.jpg?v=16",
+    size: "/static/art/cockpit-01-scout.jpg?v=17",
+    news: "/static/art/cockpit-02-news.jpg?v=17",
+    social: "/static/art/cockpit-03-sentiment.jpg?v=17",
+    chart: "/static/art/cockpit-04-charts.jpg?v=17",
+    vet: "/static/art/cockpit-05-risk.jpg?v=17",
+    chief: "/static/art/cockpit-06-decision.jpg?v=17",
   };
   const PACE_MARKERS = { news: 3700, social: 2900, chart: 5300 };
+  const TIMEFRAMES = ["1m", "5m", "15m", "1h"];
+  const DESK_POS = {
+    size: { x: 0.31, y: 0.50 },
+    news: { x: 0.50, y: 0.50 },
+    social: { x: 0.69, y: 0.50 },
+    chart: { x: 0.305, y: 0.71 },
+    vet: { x: 0.50, y: 0.71 },
+    chief: { x: 0.695, y: 0.71 },
+  };
+  const PACKET_PATHS = [
+    ["size", "news"],
+    ["size", "social"],
+    ["size", "chart"],
+    ["news", "vet"],
+    ["social", "vet"],
+    ["chart", "vet"],
+    ["vet", "chief"],
+  ];
 
   let latest = window.deskState || {};
   let zoomDesk = null;
   let zoomBuiltFor = null;
+  let activeTf = "5m";
   let chartTf = "5m";
   let roomTf = "5m";
   let meeting = { active: false };
+  let tfCache = {};
+  let tfFetchKey = "";
+  let hoverState = { wall: null, chart: null };
+  let packetBurstUntil = 0;
+  let lastFingerprint = "";
+  let gaugeScoreShown = 50;
+  let fxBuilt = false;
 
   function live() { return (latest && latest.live_desks) || {}; }
   function screenState() { return (latest && latest.market_screen) || {}; }
@@ -65,7 +91,12 @@
     if (!Number.isFinite(low)) low = Math.min(open, close);
     high = Math.max(high, open, close);
     low = Math.min(low, open, close);
-    return { open, high, low, close, volume: num(src.volume || src.v) };
+    return {
+      open, high, low, close,
+      volume: num(src.volume || src.v),
+      time: String(src.time || ""),
+      ts: num(src.ts),
+    };
   }
 
   function usableBars(bars) {
@@ -73,9 +104,13 @@
   }
 
   function chartTicker() {
-    return String(cognition().ticker || screenState().active_symbol || (live().size || {}).symbol || "QQQ").toUpperCase();
+    return String(screenState().active_symbol || cognition().ticker || (live().size || {}).symbol || "QQQ").toUpperCase();
   }
+  function cacheKey(ticker, tf) { return String(ticker || "").toUpperCase() + "|" + tf; }
   function barsForTicker(ticker) {
+    const tf = activeTf;
+    const cached = tfCache[cacheKey(ticker, tf)];
+    if (cached && cached.bars && cached.bars.length) return cached.bars;
     const screen = screenState();
     const mapped = (screen.bars || {})[ticker];
     if (mapped && mapped.length) return mapped;
@@ -125,6 +160,10 @@
     return { ctx, cssW, cssH, dpr };
   }
 
+  function fingerprintBars(bars) {
+    return usableBars(bars).map((b) => [b.ts, b.open, b.high, b.low, b.close].join(":")).join("|");
+  }
+
   function drawCandles(cv, bars, opts) {
     if (!cv) return;
     opts = opts || {};
@@ -132,6 +171,7 @@
     const ctx = sized.ctx;
     const w = sized.cssW;
     const h = sized.cssH;
+    const dpr = sized.dpr;
     ctx.fillStyle = "#050a14";
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = "#102033";
@@ -143,46 +183,53 @@
       ctx.fillStyle = "#ff9f1c";
       ctx.font = "12px monospace";
       ctx.fillText("OFFLINE / STALE", 10, 22);
+      cv._chartView = null;
       return;
     }
 
-    let minP = Math.min.apply(null, view.map((b) => b.low));
-    let maxP = Math.max.apply(null, view.map((b) => b.high));
+    const padTop = Math.max(28, 28);
+    const padBottom = Math.max(20, 20);
+    const padRight = Math.max(58, 58);
+    const padLeft = Math.max(10, 10);
+    let yMin = Math.min.apply(null, view.map((c) => c.low));
+    let yMax = Math.max.apply(null, view.map((c) => c.high));
+    const candleSpan = Math.max(0.01, yMax - yMin);
     const levels = opts.levels || {};
     ["support", "resistance", "vwap", "entry", "stop", "target"].forEach((k) => {
       const n = num(levels[k]);
-      if (n > 0) {
-        minP = Math.min(minP, n);
-        maxP = Math.max(maxP, n);
+      if (n > 0 && n >= yMin - candleSpan * 0.35 && n <= yMax + candleSpan * 0.35) {
+        yMin = Math.min(yMin, n);
+        yMax = Math.max(yMax, n);
       }
     });
-    const rawSpan = Math.max(0.01, maxP - minP);
-    const pad = rawSpan * 0.08;
-    minP -= pad;
-    maxP += pad;
-    const span = Math.max(0.01, maxP - minP);
-    const topPad = 10;
-    const botPad = 10;
-    const plotH = Math.max(8, h - topPad - botPad);
-    const yOf = (price) => topPad + (1 - (num(price) - minP) / span) * plotH;
-    const step = w / Math.max(view.length, 1);
-    const wickW = Math.max(1.5, 1.5);
+    const rawSpan = Math.max(0.01, yMax - yMin);
+    const pad = rawSpan * 0.12;
+    yMin -= pad;
+    yMax += pad;
+    const span = Math.max(0.01, yMax - yMin);
+    const plotW = Math.max(8, w - padLeft - padRight);
+    const plotH = Math.max(8, h - padTop - padBottom);
+    const yOf = (price) => padTop + (1 - (num(price) - yMin) / span) * plotH;
+    const step = plotW / Math.max(view.length, 1);
+    const wickCss = 2;
+    const wickDevice = 2 * dpr;
+    void wickDevice;
 
     view.forEach((b, i) => {
-      const cx = Math.floor(i * step + step / 2) + 0.5;
+      const cx = Math.floor(padLeft + i * step + step / 2) + 0.5;
       const up = b.close >= b.open;
-      const color = up ? "#34f5a8" : "#ff5b73";
+      const color = up ? "#4dffb8" : "#ff6b81";
       ctx.strokeStyle = color;
-      ctx.lineWidth = wickW;
+      ctx.lineWidth = 2 * dpr / dpr;
       ctx.beginPath();
       ctx.moveTo(cx, yOf(b.high));
       ctx.lineTo(cx, yOf(b.low));
       ctx.stroke();
     });
     view.forEach((b, i) => {
-      const cx = i * step + step / 2;
+      const cx = padLeft + i * step + step / 2;
       const up = b.close >= b.open;
-      const color = up ? "#34f5a8" : "#ff5b73";
+      const color = up ? "#4dffb8" : "#ff6b81";
       const bodyW = Math.max(3, step * 0.58);
       const yOpen = yOf(b.open);
       const yClose = yOf(b.close);
@@ -192,24 +239,96 @@
       ctx.fillRect(cx - bodyW / 2, top, bodyW, bodyH);
     });
 
+    const last = view[view.length - 1];
+    if (last && !reduced()) {
+      const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(performance.now() / 280));
+      const cx = padLeft + (view.length - 1) * step + step / 2;
+      ctx.fillStyle = last.close >= last.open ? "rgba(77,255,184," + pulse.toFixed(3) + ")" : "rgba(255,107,129," + pulse.toFixed(3) + ")";
+      ctx.fillRect(cx - 2, yOf(last.close) - 2, 4, 4);
+    }
+
     const dash = (price, color) => {
       if (!price) return;
       const yy = yOf(price);
       ctx.fillStyle = color;
-      for (let dx = 2; dx < w - 2; dx += 6) ctx.fillRect(dx, yy, 3, 1);
+      for (let dx = padLeft; dx < w - padRight; dx += 6) ctx.fillRect(dx, yy, 3, 1);
     };
-    dash(levels.support, "#34f5a8");
-    dash(levels.resistance, "#ff5b73");
+    dash(levels.support, "#4dffb8");
+    dash(levels.resistance, "#ff6b81");
     dash(levels.vwap, "#ff9f1c");
     dash(levels.entry, "#22d3ee");
-    dash(levels.stop, "#ff5b73");
+    dash(levels.stop, "#ff6b81");
     dash(levels.target, "#facc15");
     if (opts.axis) {
       ctx.fillStyle = "#8ea0c4";
       ctx.font = "10px monospace";
-      ctx.fillText(maxP.toFixed(2), Math.max(4, w - 52), 12);
-      ctx.fillText(minP.toFixed(2), Math.max(4, w - 52), h - 4);
+      ctx.fillText(yMax.toFixed(2), Math.max(4, w - 54), padTop);
+      ctx.fillText(yMin.toFixed(2), Math.max(4, w - 54), h - 6);
+      ctx.fillStyle = "#ff9f1c";
+      ctx.fillText(String(opts.timeframe || activeTf), padLeft, 16);
     }
+
+    const hover = opts.hover;
+    if (hover && hover.index >= 0 && hover.index < view.length) {
+      const b = view[hover.index];
+      const cx = Math.floor(padLeft + hover.index * step + step / 2) + 0.5;
+      ctx.strokeStyle = "rgba(232,238,252,0.7)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx, padTop);
+      ctx.lineTo(cx, h - padBottom);
+      ctx.stroke();
+      const yy = yOf(b.close);
+      ctx.beginPath();
+      ctx.moveTo(padLeft, yy);
+      ctx.lineTo(w - padRight, yy);
+      ctx.stroke();
+    }
+
+    cv._chartView = { view, padLeft, padRight, padTop, padBottom, step, w, h, yOf };
+    lastFingerprint = fingerprintBars(view);
+    window.floorChartState = {
+      timeframe: activeTf,
+      symbol: chartTicker(),
+      barCount: view.length,
+      fingerprint: lastFingerprint,
+      firstTime: view[0] && view[0].time,
+      lastTime: last && last.time,
+      lastHigh: last && last.high,
+      lastLow: last && last.low,
+      padTop, padBottom, padRight, padLeft,
+    };
+  }
+
+  function bindChartHover(cv, readout) {
+    if (!cv || cv._hoverBound) return;
+    cv._hoverBound = true;
+    const locate = (ev) => {
+      const geo = cv._chartView;
+      if (!geo) return;
+      const rect = cv.getBoundingClientRect();
+      const src = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+      const x = src.clientX - rect.left;
+      const idx = Math.max(0, Math.min(geo.view.length - 1, Math.floor((x - geo.padLeft) / Math.max(geo.step, 1))));
+      const key = cv.id === "wall-chart" ? "wall" : "chart";
+      hoverState[key] = { index: idx };
+      const bar = geo.view[idx];
+      if (readout && bar) {
+        readout.hidden = false;
+        readout.textContent = "O " + bar.open.toFixed(2) + "  H " + bar.high.toFixed(2) + "  L " + bar.low.toFixed(2) + "  C " + bar.close.toFixed(2) + "  " + (bar.time || "");
+      }
+      redrawCharts();
+    };
+    const clear = () => {
+      const key = cv.id === "wall-chart" ? "wall" : "chart";
+      hoverState[key] = null;
+      if (readout) readout.hidden = true;
+      redrawCharts();
+    };
+    cv.addEventListener("mousemove", locate);
+    cv.addEventListener("mouseleave", clear);
+    cv.addEventListener("touchstart", locate, { passive: true });
+    cv.addEventListener("touchmove", locate, { passive: true });
   }
 
   function paintGauge(cv, score) {
@@ -289,6 +408,69 @@
     return { status: (data.chief || {}).agent_status || cmd, metric: cmd };
   }
 
+  function syncTfButtons() {
+    chartTf = activeTf;
+    roomTf = activeTf;
+    document.querySelectorAll("[data-room-tf]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-room-tf") === activeTf);
+    });
+    document.querySelectorAll("#chart-tf-row [data-tf]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-tf") === activeTf);
+    });
+    const wallLabel = document.getElementById("wall-tf-label");
+    if (wallLabel) wallLabel.textContent = activeTf;
+    const chartLabel = document.getElementById("chart-tf-label");
+    if (chartLabel) chartLabel.textContent = activeTf;
+  }
+
+  async function loadTimeframeBars(force) {
+    const ticker = chartTicker();
+    const key = cacheKey(ticker, activeTf);
+    if (!force && tfCache[key] && tfCache[key].bars && tfCache[key].bars.length && tfFetchKey === key) {
+      return tfCache[key];
+    }
+    tfFetchKey = key;
+    try {
+      const resp = await fetch("/api/candles?symbol=" + encodeURIComponent(ticker) + "&timeframe=" + encodeURIComponent(activeTf), { cache: "no-store" });
+      if (!resp.ok) throw new Error("candles " + resp.status);
+      const data = await resp.json();
+      if (String(data.timeframe || "") === activeTf && String(data.symbol || "").toUpperCase() === ticker) {
+        tfCache[key] = data;
+      }
+      return data;
+    } catch (err) {
+      return tfCache[key] || { bars: barsForTicker(ticker), timeframe: activeTf };
+    }
+  }
+
+  function setActiveTimeframe(tf, forceFetch) {
+    const next = TIMEFRAMES.indexOf(tf) >= 0 ? tf : "5m";
+    activeTf = next;
+    chartTf = next;
+    roomTf = next;
+    syncTfButtons();
+    triggerPackets();
+    loadTimeframeBars(Boolean(forceFetch)).then(() => {
+      syncTfButtons();
+      redrawCharts();
+    });
+    redrawCharts();
+  }
+
+  function redrawCharts() {
+    const ticker = chartTicker();
+    const bars = barsForTicker(ticker);
+    const lv = levelsFromBars(bars);
+    drawCandles(document.getElementById("wall-chart"), bars, {
+      levels: { vwap: lv.vwap, support: lv.support, resistance: lv.resistance },
+      axis: true,
+      limit: activeTf === "1m" ? 56 : activeTf === "1h" ? 36 : 44,
+      timeframe: activeTf,
+      hover: hoverState.wall,
+    });
+    if (document.getElementById("chart-main")) updateChart();
+  }
+
   function renderRoom() {
     const ticker = chartTicker();
     const bars = barsForTicker(ticker);
@@ -315,11 +497,11 @@
     drawCandles(document.getElementById("wall-chart"), bars, {
       levels: { vwap: lv.vwap, support: lv.support, resistance: lv.resistance },
       axis: true,
-      limit: roomTf === "1m" ? 48 : 36,
+      limit: activeTf === "1m" ? 56 : activeTf === "1h" ? 36 : 44,
+      timeframe: activeTf,
+      hover: hoverState.wall,
     });
-    document.querySelectorAll("[data-room-tf]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-room-tf") === roomTf);
-    });
+    syncTfButtons();
     document.querySelectorAll(".desk-hotspot").forEach((spot) => {
       const id = spot.getAttribute("data-desk");
       const info = deskMetric(id);
@@ -330,6 +512,7 @@
       if (metricEl) metricEl.textContent = info.metric;
       if (led) led.className = "hotspot-led" + (info.status === "ERROR" ? " error" : " live");
     });
+    bindChartHover(document.getElementById("wall-chart"), document.getElementById("wall-ohlc"));
     void feat;
     void PACE_MARKERS;
   }
@@ -360,9 +543,46 @@
     if (el && el.innerHTML !== html) el.innerHTML = html;
   }
 
+  function rackLeds(side) {
+    let html = '<div class="rack-leds rack-' + side + '">';
+    for (let i = 0; i < 18; i += 1) {
+      const tone = i % 3 === 0 ? "emerald" : i % 3 === 1 ? "cyan" : "amber";
+      html += '<i class="rack-led ' + tone + '" style="animation-delay:' + ((i * 137) % 1600) + 'ms;animation-duration:' + (900 + (i * 83) % 1100) + 'ms"></i>';
+    }
+    html += "</div>";
+    return html;
+  }
+
+  function cockpitFx(id) {
+    let extra = "";
+    if (id === "size") {
+      extra = '<div class="radar-rings"><i></i><i></i><i></i></div><div class="scan-sweep"></div>';
+    } else if (id === "news") {
+      extra = '<div class="breaking-beacon">BREAKING</div>';
+    } else if (id === "social") {
+      extra = '<div class="eq-pulse"><i></i><i></i><i></i><i></i><i></i></div>';
+    } else if (id === "chart") {
+      extra = '<div class="chart-scan-indicator">SCAN</div>';
+    } else if (id === "vet") {
+      extra = '<div class="vault-glow"></div>';
+    } else if (id === "chief") {
+      extra = `<svg class="cable-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path class="cable-path c1" d="M28 14 C28 24, 46 26, 50 34" />
+        <path class="cable-path c2" d="M41 14 C41 24, 48 26, 50 34" />
+        <path class="cable-path c3" d="M50 14 C50 22, 50 28, 50 34" />
+        <path class="cable-path c4" d="M61 14 C61 24, 52 26, 50 34" />
+        <path class="cable-path c5" d="M72 14 C72 24, 54 26, 50 34" />
+      </svg>
+      <i class="cable-orb o1"></i><i class="cable-orb o2"></i><i class="cable-orb o3"></i><i class="cable-orb o4"></i><i class="cable-orb o5"></i>
+      <div class="robot-eye-pulse"></div>`;
+    }
+    return '<div class="fx-layer cockpit-fx" aria-hidden="true">' + rackLeds("left") + rackLeds("right") + extra + "</div>";
+  }
+
   function cockpitShell(id) {
     const spec = CAST[id];
     return `<div class="cockpit-stage cockpit-${id}" data-cockpit="${id}" style="background-image:url('${COCKPIT_ART[id]}')">
+      ${cockpitFx(id)}
       <div class="cockpit-live" id="cockpit-live"></div>
       <div class="cockpit-caption">${spec.num} ${spec.neon} · ${spec.name}</div>
     </div>`;
@@ -386,10 +606,11 @@
   }
   function chartHtml() {
     return `<section class="glass-panel chart-main">
-        <h3>04 · CHARTS · LIVE FULL-WICK CANDLES</h3>
+        <h3>04 · CHARTS · LIVE FULL-WICK CANDLES · <span id="chart-tf-label">${activeTf}</span></h3>
         <div class="level-legend"><span class="res">RESISTANCE</span><span class="sup">SUPPORT</span><span>VWAP</span><span>KEY LEVELS</span></div>
-        <div class="tf-row" id="chart-tf-row">${["1m", "5m", "15m", "1h"].map((tf) => `<button type="button" class="action-btn${tf === chartTf ? " active" : ""}" data-tf="${tf}">${tf}</button>`).join("")}</div>
+        <div class="tf-row" id="chart-tf-row">${TIMEFRAMES.map((tf) => `<button type="button" class="action-btn${tf === activeTf ? " active" : ""}" data-tf="${tf}">${tf}</button>`).join("")}</div>
         <canvas class="zoom-chart" id="chart-main" width="960" height="420"></canvas>
+        <div id="chart-ohlc" class="ohlc-readout" hidden></div>
       </section>
       <section class="glass-panel chart-side"><h3>AJ LIVE READ</h3><div class="zoom-scroll" id="chart-side-body"></div></section>`;
   }
@@ -432,12 +653,21 @@
     else host.innerHTML = decisionHtml();
   }
 
+  function bindScoutTickers() {
+    document.querySelectorAll("#scout-scan-body [data-symbol], #scout-opp-body [data-symbol]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const symbol = row.getAttribute("data-symbol");
+        if (symbol && typeof window.focusSymbol === "function") window.focusSymbol(symbol);
+      });
+    });
+  }
+
   function updateScout() {
     const tickers = (screenState().tickers || []).slice();
     tickers.sort((a, b) => Math.abs(num(b.change_pct)) - Math.abs(num(a.change_pct)));
     let scan = `<table class="scan-table"><thead><tr><th>SYMBOL</th><th>PRICE</th><th>VOL</th><th>CHG</th></tr></thead><tbody>`;
     tickers.forEach((row, i) => {
-      scan += `<tr class="${i < 3 ? "mover" : ""}"><td><strong>${escapeHtml(row.symbol)}</strong></td><td>$${num(row.price).toFixed(2)}</td><td>${num(row.volume).toLocaleString()}</td><td>${num(row.change_pct).toFixed(2)}%</td></tr>`;
+      scan += `<tr class="${i < 3 ? "mover" : ""}" data-symbol="${escapeHtml(row.symbol)}"><td><strong>${escapeHtml(row.symbol)}</strong></td><td>$${num(row.price).toFixed(2)}</td><td>${num(row.volume).toLocaleString()}</td><td>${num(row.change_pct).toFixed(2)}%</td></tr>`;
     });
     if (!tickers.length) scan += `<tr><td colspan="4">Waiting on live watchlist quotes…</td></tr>`;
     scan += `</tbody></table>`;
@@ -447,19 +677,20 @@
     const size = live().size || {};
     let opp = "";
     tickers.slice(0, 3).forEach((row, i) => {
-      opp += `<div class="opp-card"><strong>${i + 1}. ${escapeHtml(row.symbol)}</strong> ${num(row.change_pct).toFixed(2)}%</div>`;
+      opp += `<div class="opp-card" data-symbol="${escapeHtml(row.symbol)}"><strong>${i + 1}. ${escapeHtml(row.symbol)}</strong> ${num(row.change_pct).toFixed(2)}%</div>`;
     });
     opp += `<p>${escapeHtml(size.size_label || "SIZE")} · shares ${escapeHtml(size.shares || size.size || 0)} · 1% risk $${num(size.risk_dollars).toFixed(2)}</p>`;
     setHtml(document.getElementById("scout-opp-body"), opp);
+    bindScoutTickers();
   }
 
   function updateNews() {
     const news = live().news || {};
     const cray = news.agent_output || {};
     let feed = "";
-    (news.headlines || []).forEach((h) => {
+    (news.headlines || []).forEach((h, idx) => {
       const impact = cray.impact || impactOf(h);
-      feed += `<div class="headline-row"><span class="impact-dot impact-${impact}"></span><strong>${escapeHtml(h.title)}</strong><div class="muted-line">${escapeHtml(h.source)} · ${escapeHtml(h.published || "")}</div></div>`;
+      feed += `<div class="headline-row${idx === 0 ? " ticker-pulse" : ""}"><span class="impact-dot impact-${impact}"></span><strong>${escapeHtml(h.title)}</strong><div class="muted-line">${escapeHtml(h.source)} · ${escapeHtml(h.published || "")}</div></div>`;
     });
     if (!feed) feed = "<p>Waiting on live headlines…</p>";
     setHtml(document.getElementById("news-feed-body"), feed);
@@ -483,7 +714,9 @@
     const moodEl = document.getElementById("social-mood");
     if (scoreEl) scoreEl.textContent = String(score);
     if (moodEl) moodEl.textContent = score >= 60 ? "BULLISH" : score <= 40 ? "BEARISH" : "HYPE";
-    paintGauge(document.getElementById("social-gauge"), score);
+    if (reduced()) gaugeScoreShown = score;
+    else gaugeScoreShown += (score - gaugeScoreShown) * 0.18;
+    paintGauge(document.getElementById("social-gauge"), gaugeScoreShown);
     const mentions = social.mentions || [];
     const barsBox = document.getElementById("social-vol-bars");
     if (barsBox) {
@@ -496,12 +729,11 @@
       ment += `<div class="headline-row"><strong>$${escapeHtml(m.symbol)}</strong> count ${num(m.count)} · spike ${num(m.spike || 1).toFixed(2)}x</div>`;
     });
     setHtml(document.getElementById("social-mentions-body"), ment);
-}
+  }
 
   function updateChart() {
     const ticker = chartTicker();
-    const mon = chartMonitor(chartTf === "1m" ? 0 : chartTf === "15m" || chartTf === "1h" ? 2 : 1);
-    const tickerBars = barsForTicker(ticker).length ? barsForTicker(ticker) : (mon.bars || []);
+    const tickerBars = barsForTicker(ticker);
     const feat = cognition().features || {};
     const featMatch = String(feat.ticker || cognition().ticker || "").toUpperCase() === ticker;
     const localLv = levelsFromBars(tickerBars);
@@ -516,10 +748,11 @@
       stop: sizeMatches ? sizeDesk.stop : localLv.support,
       target: sizeMatches ? sizeDesk.target : localLv.resistance,
     };
-    drawCandles(document.getElementById("chart-main"), tickerBars, { levels, axis: true, limit: 48 });
-    document.querySelectorAll("#chart-tf-row [data-tf]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-tf") === chartTf);
+    drawCandles(document.getElementById("chart-main"), tickerBars, {
+      levels, axis: true, limit: 48, timeframe: activeTf, hover: hoverState.chart,
     });
+    bindChartHover(document.getElementById("chart-main"), document.getElementById("chart-ohlc"));
+    syncTfButtons();
     const see = (live().chart || {}).what_i_see || cognition().what_i_see || "Waiting for AJ chart read";
     const verdict = ((cognition().outputs || {}).aj || {}).verdict || (live().chart || {}).agent_status || "LIVE";
     setHtml(document.getElementById("chart-side-body"), `
@@ -616,7 +849,7 @@
   function bindZoomControls() {
     zoomBody.querySelectorAll("[data-tf]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        chartTf = btn.getAttribute("data-tf") || "5m";
+        setActiveTimeframe(btn.getAttribute("data-tf") || "5m", true);
         withPreservedScroll(() => updateChart());
       });
     });
@@ -686,6 +919,7 @@
     zoomRoot.hidden = false;
     cloneDock();
     renderZoom(id, true);
+    if (id === "chart") loadTimeframeBars(false).then(() => withPreservedScroll(() => updateChart()));
   }
   function closeZoom() {
     zoomDesk = null;
@@ -707,13 +941,65 @@
     const screen = screenState();
     inspector.hidden = false;
     if (inspectorTitle) inspectorTitle.textContent = "GIANT WALL SCREEN";
-    if (inspectorBody) inspectorBody.innerHTML = `<p><strong>${escapeHtml(chartTicker())}</strong> · ${escapeHtml(screen.source_label || "")}</p>`;
+    if (inspectorBody) inspectorBody.innerHTML = `<p><strong>${escapeHtml(chartTicker())}</strong> · ${escapeHtml(activeTf)} · ${escapeHtml(screen.source_label || "")}</p>`;
   }
   function closeInspector() { if (inspector) inspector.hidden = true; }
 
+  function triggerPackets() {
+    packetBurstUntil = performance.now() + 2400;
+    if (roomStage) roomStage.classList.add("packet-burst");
+    window.setTimeout(() => { if (roomStage) roomStage.classList.remove("packet-burst"); }, 2400);
+  }
+
   function startMeeting() {
     meeting.active = true;
+    triggerPackets();
     if (typeof window.pushActivity === "function") window.pushActivity("MEETING called");
+  }
+
+  function buildRoomFx() {
+    if (fxBuilt) return;
+    const host = document.getElementById("room-fx");
+    if (!host) return;
+    host.innerHTML = rackLeds("left") + rackLeds("right")
+      + DESK_ORDER.map((id) => '<i class="bot-aura aura-' + id + '"></i>').join("");
+    fxBuilt = true;
+  }
+
+  function drawRoomPackets(now) {
+    const cv = document.getElementById("room-fx-canvas");
+    if (!cv || !roomStage) return;
+    const sized = sizeCanvas(cv);
+    const ctx = sized.ctx;
+    ctx.clearRect(0, 0, sized.cssW, sized.cssH);
+    if (reduced()) return;
+    const w = sized.cssW;
+    const h = sized.cssH;
+    ctx.fillStyle = "rgba(34,211,238,0.18)";
+    PACKET_PATHS.forEach((pair) => {
+      const a = DESK_POS[pair[0]];
+      const b = DESK_POS[pair[1]];
+      const x0 = a.x * w;
+      const y0 = a.y * h;
+      const x1 = b.x * w;
+      const y1 = b.y * h;
+      const steps = 18;
+      for (let i = 0; i <= steps; i += 1) {
+        const t = i / steps;
+        ctx.fillRect(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 2, 2);
+      }
+    });
+    const burst = now < packetBurstUntil;
+    PACKET_PATHS.forEach((pair, idx) => {
+      const a = DESK_POS[pair[0]];
+      const b = DESK_POS[pair[1]];
+      const speed = burst ? 0.0018 : 0.00055;
+      const t = ((now * speed) + idx * 0.17) % 1;
+      const x = (a.x + (b.x - a.x) * t) * w;
+      const y = (a.y + (b.y - a.y) * t) * h;
+      ctx.fillStyle = idx % 2 ? "#4dffb8" : "#22d3ee";
+      ctx.fillRect(x - 2, y - 2, 5, 5);
+    });
   }
 
   document.querySelectorAll(".desk-hotspot").forEach((spot) => {
@@ -723,9 +1009,9 @@
     slot.addEventListener("click", () => openZoom(slot.getAttribute("data-desk")));
   });
   document.querySelectorAll("[data-room-tf]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      roomTf = btn.getAttribute("data-room-tf") || "5m";
-      renderRoom();
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setActiveTimeframe(btn.getAttribute("data-room-tf") || "5m", true);
     });
   });
   const wall = document.getElementById("wall-monitor");
@@ -752,6 +1038,7 @@
   if (simBtn) simBtn.addEventListener("click", () => {
     const badge = document.getElementById("sim-badge");
     if (badge) badge.hidden = false;
+    triggerPackets();
     openZoom("chief");
   });
   const meetBtn = document.getElementById("call-meeting-btn");
@@ -763,31 +1050,43 @@
 
   window.floorOnState = function (st) {
     latest = st || latest;
+    const ticker = chartTicker();
+    const key = cacheKey(ticker, activeTf);
+    if (!tfCache[key]) loadTimeframeBars(false).then(() => redrawCharts());
     renderRoom();
     refreshDock();
     if (zoomDesk && zoomRoot && !zoomRoot.hidden) renderZoom(zoomDesk, false);
   };
-  window.floorOnPipeline = function () {};
+  window.floorOnPipeline = function () { triggerPackets(); };
   window.floorInspect = inspect;
   window.floorOpenZoom = openZoom;
-  window.floorTradeFx = function () {};
+  window.floorTradeFx = function () { triggerPackets(); };
+  window.floorSetTimeframe = setActiveTimeframe;
+  window.floorActiveTimeframe = function () { return activeTf; };
 
+  buildRoomFx();
   refreshDock();
   renderRoom();
+  loadTimeframeBars(true).then(() => redrawCharts());
   let lastPaint = 0;
+  let lastCandlePoll = 0;
   requestAnimationFrame(function tick(now) {
     latest = window.deskState || latest;
     if (now - lastPaint > 250) {
       lastPaint = now;
-      const wall = document.getElementById("wall-chart");
-      if (wall) {
-        const ticker = chartTicker();
-        drawCandles(wall, barsForTicker(ticker), { axis: true, limit: 36, levels: levelsFromBars(barsForTicker(ticker)) });
-      }
-      if (zoomDesk && zoomRoot && !zoomRoot.hidden && document.getElementById("chart-main")) {
-        withPreservedScroll(() => updateChart());
+      redrawCharts();
+      if (zoomDesk === "social") {
+        const score = sentimentScore();
+        if (reduced()) gaugeScoreShown = score;
+        else gaugeScoreShown += (score - gaugeScoreShown) * 0.18;
+        paintGauge(document.getElementById("social-gauge"), gaugeScoreShown);
       }
     }
+    if (now - lastCandlePoll > 8000) {
+      lastCandlePoll = now;
+      loadTimeframeBars(true).then(() => redrawCharts());
+    }
+    drawRoomPackets(now);
     requestAnimationFrame(tick);
   });
 
@@ -795,4 +1094,5 @@
   const LEGACY = "GIANT WALL SCREEN KEY LEVELS MEETING LOCKED IN CLOSED · IDLE NEWS SOCIAL CHART SIZE VET CHIEF 01 · SCOUT MARKET SCANNER SENTIMENT GAUGE what_i_see RESISTANCE SUPPORT MAX DAILY LOSS: 3% MAX POSITION SIZE: 1% BUY WAIT SKIP similar_trades_banner ERROR /api/charts/ OFFLINE / STALE";
   void LEGACY;
   void roomStage;
+  void chartMonitor;
 })();

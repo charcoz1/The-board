@@ -1691,7 +1691,7 @@ def _normalize_bar(bar: Any) -> dict[str, Any]:
         low_px = min(open_px, close_px) if min(open_px, close_px) > 0 else low_px
     high_px = max(high_px, open_px, close_px)
     low_px = min(low_px, open_px, close_px) if low_px > 0 else min(open_px, close_px)
-    return {
+    out = {
         "time": str(bar.get("time") or ""),
         "open": open_px,
         "high": high_px,
@@ -1699,6 +1699,12 @@ def _normalize_bar(bar: Any) -> dict[str, Any]:
         "close": close_px,
         "volume": int(safe_float(bar.get("volume") if bar.get("volume") not in (None, "") else bar.get("v"))),
     }
+    if bar.get("ts") not in (None, ""):
+        try:
+            out["ts"] = int(bar.get("ts"))
+        except (TypeError, ValueError):
+            pass
+    return out
 
 
 def _dedupe_headlines(items: list[dict[str, Any]]) -> list[dict[str, Any]]:

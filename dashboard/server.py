@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from config import Settings
+from core.candles import CandleService, normalize_timeframe
 from core.desk_cognition import DeskCognition
 from core.event_bus import EventBus
 from core.guardrails import PromotionGateError, RiskGuardrailViolation
@@ -64,6 +65,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     settings = _settings_from(orchestrator)
     market_screen = MarketScreenService(settings)
     live_desks = LiveDesksService(settings)
+    candles = CandleService(settings)
     meeting_notes = MeetingNoteLog()
     learning = orchestrator.learning if orchestrator is not None else LearningEngine(settings)
     cognition = orchestrator.cognition if orchestrator is not None else DeskCognition(settings, db_path=learning.db_path)
@@ -181,6 +183,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     app.add_middleware(NoCacheDashboardMiddleware)
     app.state.market_screen = market_screen
     app.state.live_desks = live_desks
+    app.state.candles = candles
     app.state.learning = learning
     app.state.cognition = cognition
     app.state.meeting_notes = meeting_notes
@@ -421,26 +424,60 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         raise HTTPException(status_code=403, detail="Bots never change their own rules")
 
+    @app.get("/api/candles")
+    async def get_candles(symbol: str | None = None, timeframe: str = "5m") -> JSONResponse:
+        try:
+            tf = normalize_timeframe(timeframe)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        screen = market_screen.get_snapshot()
+        sym = str(symbol or screen.get("active_symbol") or market_screen.active_symbol or "NVDA").strip().upper()
+        last_price = None
+        for row in screen.get("tickers") or []:
+            if str(row.get("symbol") or "").upper() == sym:
+                last_price = row.get("price")
+                break
+        seed = ((screen.get("bars") or {}).get(sym) or [])
+        if not seed and str(screen.get("active_symbol") or "").upper() == sym:
+            seed = screen.get("active_bars") or []
+        try:
+            payload = await candles.get_candles(sym, tf, last_price=last_price, seed_bars=seed)
+        except Exception as exc:
+            logger.warning("/api/candles failed for %s %s: %s", sym, tf, exc)
+            payload = await candles.get_candles(sym, tf, last_price=last_price, seed_bars=None)
+        return JSONResponse(content=payload)
+
+    @app.get("/api/chart")
+    async def get_chart(symbol: str | None = None, timeframe: str = "5m") -> JSONResponse:
+        return await get_candles(symbol=symbol, timeframe=timeframe)
+
     @app.get("/api/charts/{ticker}/{timeframe}.png")
     async def chart_png(ticker: str, timeframe: str) -> Response:
-        tf = timeframe.lower().replace(".png", "")
-        if tf not in {"1m", "5m", "15m"}:
-            raise HTTPException(status_code=400, detail="timeframe must be 1m, 5m, or 15m")
+        try:
+            tf = normalize_timeframe(timeframe.lower().replace(".png", ""))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="timeframe must be 1m, 5m, 15m, or 1h") from exc
         bars: list[Any] = []
         try:
-            await market_screen.ensure_symbol_bars(ticker.upper())
+            payload = await candles.get_candles(ticker.upper(), tf)
+            bars = payload.get("bars") or []
         except Exception as exc:
-            logger.warning("Chart symbol refresh failed for %s: %s", ticker, exc)
-        try:
-            desks = live_desks.get_snapshot()
-            screen = market_screen.get_snapshot()
-            bars = cognition._bars_for(desks, ticker.upper(), tf, screen)
-            if not bars:
-                bars = ((screen.get("bars") or {}).get(ticker.upper()) or [])
-                if not bars and str(screen.get("active_symbol") or "").upper() == ticker.upper():
-                    bars = screen.get("active_bars") or []
-        except Exception as exc:
-            logger.warning("Chart bar lookup failed for %s %s: %s", ticker, tf, exc)
+            logger.warning("Chart candle lookup failed for %s %s: %s", ticker, tf, exc)
+        if not bars:
+            try:
+                await market_screen.ensure_symbol_bars(ticker.upper())
+            except Exception as exc:
+                logger.warning("Chart symbol refresh failed for %s: %s", ticker, exc)
+            try:
+                desks = live_desks.get_snapshot()
+                screen = market_screen.get_snapshot()
+                bars = cognition._bars_for(desks, ticker.upper(), tf, screen)
+                if not bars:
+                    bars = ((screen.get("bars") or {}).get(ticker.upper()) or [])
+                    if not bars and str(screen.get("active_symbol") or "").upper() == ticker.upper():
+                        bars = screen.get("active_bars") or []
+            except Exception as exc:
+                logger.warning("Chart bar lookup failed for %s %s: %s", ticker, tf, exc)
         png = cognition.render_chart(ticker.upper(), tf, bars)
         return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-cache, must-revalidate"})
 

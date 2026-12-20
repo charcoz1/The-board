@@ -265,14 +265,18 @@ def bars_from_any(raw: Iterable[Any] | None) -> list[dict[str, Any]]:
         high_px = max(high_px, open_px, close_px)
         if low_px > 0:
             low_px = min(low_px, open_px, close_px)
-        out.append(
-            {
-                "time": str(item.get("time") or ""),
-                "open": open_px,
-                "high": high_px,
-                "low": low_px,
-                "close": close_px,
-                "volume": int(_f(item.get("volume") if item.get("volume") not in (None, "") else item.get("v"))),
-            }
-        )
+        row = {
+            "time": str(item.get("time") or ""),
+            "open": open_px,
+            "high": high_px,
+            "low": low_px,
+            "close": close_px,
+            "volume": int(_f(item.get("volume") if item.get("volume") not in (None, "") else item.get("v"))),
+        }
+        if item.get("ts") not in (None, ""):
+            try:
+                row["ts"] = int(item.get("ts"))
+            except (TypeError, ValueError):
+                pass
+        out.append(row)
     return out
