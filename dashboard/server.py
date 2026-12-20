@@ -7,15 +7,32 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from core.event_bus import EventBus
 from core.orchestrator import TradingOrchestrator
 
 logger = logging.getLogger("trading_desk.dashboard")
 STATIC_DIR = Path(__file__).parent / "static"
+NO_CACHE_HEADERS = {
+    "Cache-Control": "no-cache, must-revalidate",
+    "Pragma": "no-cache",
+}
+
+
+class NoCacheDashboardMiddleware(BaseHTTPMiddleware):
+    """Prevent browsers from serving stale City HQ CSS/JS after a Railway deploy."""
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path == "/" or path.startswith("/static"):
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+        return response
 
 
 def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = None) -> FastAPI:
@@ -24,12 +41,13 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         version="1.0.0",
         docs_url="/api/docs",
     )
+    app.add_middleware(NoCacheDashboardMiddleware)
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        return FileResponse(STATIC_DIR / "index.html", headers=NO_CACHE_HEADERS)
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:

@@ -59,3 +59,19 @@ async def test_full_demo_pipeline_and_api_state():
     assert ks.status_code == 200
     assert ks.json()["kill_switch"] is True
     assert orchestrator.risk_manager.kill_switch_active is True
+
+    index = client.get("/")
+    assert index.status_code == 200
+    assert "no-cache" in index.headers.get("cache-control", "")
+    assert "must-revalidate" in index.headers.get("cache-control", "")
+    html = index.text
+    assert "/static/styles.css?v=3" in html
+    assert "/static/app.js?v=3" in html
+    assert "/static/city.js?v=3" in html
+
+    for asset in ("/static/styles.css", "/static/app.js", "/static/city.js"):
+        asset_resp = client.get(asset)
+        assert asset_resp.status_code == 200
+        cache = asset_resp.headers.get("cache-control", "")
+        assert "no-cache" in cache
+        assert "must-revalidate" in cache

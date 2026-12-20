@@ -113,8 +113,8 @@ def compute_department_health(bus: Any) -> dict[str, Any]:
         scanner_health -= 42
         scanner_note = "Scanner error — inspect the market-data feed and retry"
     elif not market_open:
-        scanner_health = 82
-        scanner_note = "Awaiting US market open"
+        scanner_health = 100
+        scanner_note = "Market closed — standing by for US open"
     elif zero_streak >= 3:
         scanner_health -= min(36, zero_streak * 6)
         scanner_note = f"Zero-anomaly streak ({zero_streak}) — review the {min_rvol:.1f}x RVOL filter"
@@ -125,8 +125,8 @@ def compute_department_health(bus: Any) -> dict[str, Any]:
         scanner_health -= 14
         scanner_note = "Anomaly quality drifting low — tighten scanner review"
     elif scan_cycles == 0 and not volume_feed:
-        scanner_health = 90
-        scanner_note = "Warming up — collecting first scan cycles"
+        scanner_health = 100
+        scanner_note = "Standing by — collecting first scan cycles"
     elif avg_rvol:
         scanner_note = f"Healthy — {min_rvol:.1f}x RVOL filter catching clean spikes (avg {avg_rvol:.1f}x)"
 
@@ -161,11 +161,11 @@ def compute_department_health(bus: Any) -> dict[str, Any]:
         catalyst_health -= 40
         catalyst_note = "Catalyst desk error — check news API keys and fallbacks"
     elif not market_open:
-        catalyst_health = 84
-        catalyst_note = "Awaiting US market open"
+        catalyst_health = 100
+        catalyst_note = "Market closed — standing by for US open"
     elif catalyst_reads == 0:
-        catalyst_health = 88
-        catalyst_note = "Warming up — awaiting first catalyst read"
+        catalyst_health = 100
+        catalyst_note = "Standing by — awaiting first catalyst read"
     else:
         catalyst_health -= error_rate * 40
         catalyst_health -= (1.0 - verified_rate) * 22
@@ -205,11 +205,11 @@ def compute_department_health(bus: Any) -> dict[str, Any]:
         tactician_health -= 40
         tactician_note = "Tactician error — inspect ATR/VWAP inputs and risk math"
     elif not market_open:
-        tactician_health = 86
-        tactician_note = "Awaiting US market open"
+        tactician_health = 100
+        tactician_note = "Market closed — standing by for US open"
     elif not plans:
-        tactician_health = 90
-        tactician_note = "Warming up — awaiting first trade plan"
+        tactician_health = 100
+        tactician_note = "Standing by — awaiting first trade plan"
     else:
         if avg_rr and avg_rr < min_rr:
             gap = (min_rr - avg_rr) / min_rr
@@ -256,11 +256,11 @@ def compute_department_health(bus: Any) -> dict[str, Any]:
         skeptic_health -= 40
         skeptic_note = "Skeptic desk error — inspect deliberation logs"
     elif not market_open:
-        skeptic_health = 85
-        skeptic_note = "Market closed — monitoring watchlist"
+        skeptic_health = 100
+        skeptic_note = "Market closed — standing by for US open"
     elif evaluated == 0:
-        skeptic_health = 88
-        skeptic_note = "Warming up — awaiting first presidential verdict"
+        skeptic_health = 100
+        skeptic_note = "Standing by — awaiting first presidential verdict"
     elif skip_rate >= 0.80:
         skeptic_health -= min(40.0, (skip_rate - 0.50) * 80.0)
         skeptic_note = f"High skip rate ({skip_rate:.0%}) — consider lowering MIN_SKEPTIC_CONFIDENCE"
