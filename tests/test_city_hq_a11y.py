@@ -5,7 +5,7 @@ from dashboard.server import create_app
 from fastapi.testclient import TestClient
 
 
-def test_pixel_floor_assets_are_cache_busted_v6_and_accessible():
+def test_pixel_floor_assets_are_cache_busted_v7_and_accessible():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     index = client.get("/")
@@ -13,9 +13,10 @@ def test_pixel_floor_assets_are_cache_busted_v6_and_accessible():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=6" in html
-    assert "/static/app.js?v=6" in html
-    assert "/static/floor.js?v=6" in html
+    assert "/static/styles.css?v=7" in html
+    assert "/static/app.js?v=7" in html
+    assert "/static/floor.js?v=7" in html
+    assert "?v=6" not in html
     assert "?v=5" not in html
     assert "?v=4" not in html
     assert 'aria-live="polite"' in html
@@ -25,6 +26,7 @@ def test_pixel_floor_assets_are_cache_busted_v6_and_accessible():
     assert "REDUCED MOTION" in html
     assert 'id="review-inspector"' in html
     assert 'id="floor-canvas"' in html
+    assert 'id="desk-zoom"' in html
     assert "SIMULATE TRADE" in html
     assert "Search watchlist or click a stock to put on the Big Screen" in html
     assert "CITY HQ" not in html
@@ -34,15 +36,20 @@ def test_pixel_floor_assets_are_cache_busted_v6_and_accessible():
     assert ":focus-visible" in css
     assert "prefers-reduced-motion" in css
     assert "ticker-tape" in css
+    assert "desk-zoom" in css
 
     js = client.get("/static/floor.js").text
-    assert "SCAN" in js
     assert "NEWS" in js
+    assert "SOCIAL" in js
+    assert "CHART" in js
     assert "SIZE" in js
-    assert "BRAIN" in js
+    assert "VET" in js
     assert "CHIEF" in js
     assert "Escape" in js
     assert "GIANT WALL SCREEN" in js or "ACTIVE SETUP" in js
+    assert "3700" in js
+    assert "2900" in js
+    assert "5300" in js
 
     for asset in ("/static/styles.css", "/static/app.js", "/static/floor.js"):
         asset_resp = client.get(asset)

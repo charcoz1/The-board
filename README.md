@@ -41,11 +41,12 @@ python main.py --demo
 ```
 
 Open **http://127.0.0.1:8000** in your browser. The dashboard is a **pixel-art trading floor** view. You will see:
-- A 16-bit trading room with SCAN / NEWS / SIZE / BRAIN desks, a Chief executive desk, and a giant wall screen showing the active stock's real candlesticks
+- A 16-bit trading room with six live desks — NEWS, SOCIAL, CHART, SIZE/RISK, VET, and CHIEF — plus a giant wall screen showing the active stock's real candlesticks
+- Each desk monitor binds to its own real source: Yahoo/Google/Alpaca news, Stocktwits + Reddit, multi-timeframe Yahoo/Alpaca candles, ATR sizing, a live vetting checklist, and the paper/demo order book
 - A scrolling watchlist ticker tape driven by live/recent quotes
 - Compact bot status cards plus a bright green **BALANCE · TOTAL MONEY** card with equity curve
 - AI Analysis & Adaptive Lessons from the persistent `LearningEngine`
-- Click any desk to inspect the real numbers that bot is reviewing; click a ticker to put it on the Big Screen
+- Click any desk to zoom its full-size live monitors; click a ticker to put it on the Big Screen
 
 ---
 
@@ -107,7 +108,8 @@ sudo systemctl status trading-desk
 The dashboard (`dashboard/server.py` + `dashboard/static/`) achieves the dark trading-desk aesthetic without heavy frontend build steps:
 - **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, Skeptic decision, earnings snapshot, department health, learning summary, and market-screen telemetry in real time.
 - **Real market screens**: `/api/market-screen` (also included on `/api/state`) refreshes watchlist quotes and ~40 recent OHLCV bars. Alpaca is used when keys exist; otherwise Yahoo Finance public chart/spark data, then Stooq, then clearly flagged demo candles. Startup never crashes if a source is down.
-- **Pixel floor**: HTML5 Canvas 16-bit room with ribbed walls, neon trim, giant candlestick wall screen, Chief desk, and four triple-monitor bot desks. Click a desk to inspect live review data. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=6`) and served with `Cache-Control: no-cache, must-revalidate`.
+- **Live desks**: `/api/live-desks` (also pushed on `/ws`) aggregates NEWS, SOCIAL, CHART, SIZE/RISK, VET, and CHIEF payloads from keyless public feeds plus Alpaca when configured. Each source is cached, timed out, and flagged `live` / `cached` / `degraded` so Railway, `--demo`, and tests stay crash-safe.
+- **Pixel floor**: HTML5 Canvas 16-bit room with ribbed walls, neon trim, giant candlestick wall screen, and six independently paced desks. Click a desk to zoom full-size monitors. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=7`) and served with `Cache-Control: no-cache, must-revalidate`.
 - **Adaptive Learning**: `core/learning_engine.py` journals executed trades and closed outcomes to `data/trade_memory.json` (override with `LEARNING_DB_PATH`). It tracks win rate, profit factor, per-ticker and per-catalyst stats, detects market regime, and injects bounded lessons into the Skeptic and Tactician. Adaptive Skeptic confidence stays within 55–80, RVOL within 1.3–3.5, and R:R within 1.5–2.5. Hard rails never move: 1% risk/trade, 3% daily loss, 5 open positions, and the kill switch.
 - **Department Calibration**: `core/department_health.py` computes each desk's Health % and Update Needed % from scan hit rate / zero-anomaly streak, catalyst verification and error rate, average R:R vs target, Skeptic skip/guardrail ratios, and broker connectivity.
 

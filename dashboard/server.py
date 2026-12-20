@@ -15,6 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from config import Settings
 from core.event_bus import EventBus
+from core.live_desks import LiveDesksService
 from core.market_screen import MarketScreenService, build_desk_telemetry
 from core.orchestrator import TradingOrchestrator
 
@@ -25,6 +26,7 @@ NO_CACHE_HEADERS = {
     "Pragma": "no-cache",
 }
 REFRESH_SECONDS = 20.0
+LIVE_DESKS_REFRESH_SECONDS = 15.0
 
 
 class NoCacheDashboardMiddleware(BaseHTTPMiddleware):
@@ -57,7 +59,9 @@ def _decorate_snapshot(service: MarketScreenService, event_bus: EventBus) -> dic
 def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = None) -> FastAPI:
     settings = _settings_from(orchestrator)
     market_screen = MarketScreenService(settings)
+    live_desks = LiveDesksService(settings)
     event_bus.set_market_screen(_decorate_snapshot(market_screen, event_bus))
+    event_bus.set_live_desks(live_desks.get_snapshot())
 
     async def refresh_market_screen() -> None:
         preferred = None
@@ -75,6 +79,21 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         event_bus.set_market_screen(decorated)
         try:
             await event_bus.push_market_screen(decorated)
+        except Exception:
+            pass
+
+    async def refresh_live_desks() -> None:
+        try:
+            snapshot = await live_desks.refresh(
+                bus_state=event_bus.get_full_state(),
+                market_snapshot=_decorate_snapshot(market_screen, event_bus),
+            )
+        except Exception as exc:
+            logger.warning("Live desks refresh failed; keeping last snapshot: %s", exc)
+            snapshot = live_desks.get_snapshot()
+        event_bus.set_live_desks(snapshot)
+        try:
+            await event_bus.push_live_desks(snapshot)
         except Exception:
             pass
 
@@ -97,15 +116,36 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
                     except Exception as exc:
                         logger.warning("Background market screen refresh failed: %s", exc)
 
+        async def live_loop() -> None:
+            try:
+                await refresh_live_desks()
+            except Exception as exc:
+                logger.warning("Initial live desks refresh failed: %s", exc)
+            while not stop.is_set():
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=LIVE_DESKS_REFRESH_SECONDS)
+                except asyncio.TimeoutError:
+                    try:
+                        await refresh_live_desks()
+                    except Exception as exc:
+                        logger.warning("Background live desks refresh failed: %s", exc)
+
         task = asyncio.create_task(loop(), name="market_screen_refresher")
+        live_task = asyncio.create_task(live_loop(), name="live_desks_refresher")
         app.state.market_screen_task = task
+        app.state.live_desks_task = live_task
         try:
             yield
         finally:
             stop.set()
             task.cancel()
+            live_task.cancel()
             try:
                 await task
+            except (asyncio.CancelledError, Exception):
+                pass
+            try:
+                await live_task
             except (asyncio.CancelledError, Exception):
                 pass
 
@@ -117,6 +157,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     )
     app.add_middleware(NoCacheDashboardMiddleware)
     app.state.market_screen = market_screen
+    app.state.live_desks = live_desks
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -137,7 +178,21 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     async def get_state() -> JSONResponse:
         payload = event_bus.get_full_state()
         payload["market_screen"] = _decorate_snapshot(market_screen, event_bus)
+        payload["live_desks"] = live_desks.get_snapshot()
         return JSONResponse(content=payload)
+
+    @app.get("/api/live-desks")
+    async def get_live_desks() -> JSONResponse:
+        snapshot = live_desks.get_snapshot()
+        flags = snapshot.get("source_flags") or {}
+        if flags.get("news") in {None, "pending"} or flags.get("chart") in {None, "pending"}:
+            try:
+                await refresh_live_desks()
+            except Exception as exc:
+                logger.warning("/api/live-desks refresh error: %s", exc)
+            snapshot = live_desks.get_snapshot()
+        event_bus.set_live_desks(snapshot)
+        return JSONResponse(content=snapshot)
 
     @app.get("/api/market-screen")
     async def get_market_screen(symbol: str | None = None) -> JSONResponse:
@@ -200,6 +255,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             # Push full initial state snapshot immediately on connect
             snapshot = event_bus.get_full_state()
             snapshot["market_screen"] = _decorate_snapshot(market_screen, event_bus)
+            snapshot["live_desks"] = live_desks.get_snapshot()
             await ws.send_json({"type": "snapshot", "data": snapshot})
             while True:
                 try:
