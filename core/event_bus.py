@@ -98,6 +98,18 @@ class EventBus:
         # Seed numeric City HQ telemetry immediately so cards never render "--%".
         self.department_health: dict[str, Any] = self.get_department_health()
         self.earnings: dict[str, Any] = self.get_earnings()
+        self.market_screen: dict[str, Any] = {
+            "source": "demo",
+            "source_label": "DEMO CANDLES",
+            "real_data": False,
+            "interval": "15Min",
+            "active_symbol": "NVDA",
+            "tickers": [],
+            "bars": {},
+            "active_bars": [],
+            "headlines": [],
+            "desks": {},
+        }
         self.learning_summary: dict[str, Any] = {
             "total_lessons": 0,
             "market_regime": "QUIET",
@@ -260,6 +272,17 @@ class EventBus:
     def get_learning_summary(self) -> dict[str, Any]:
         return dict(self.learning_summary or {})
 
+    def set_market_screen(self, snapshot: dict[str, Any]) -> None:
+        self.market_screen = dict(snapshot or {})
+
+    def get_market_screen(self) -> dict[str, Any]:
+        return dict(self.market_screen or {})
+
+    async def push_market_screen(self, snapshot: dict[str, Any] | None = None) -> None:
+        if snapshot is not None:
+            self.set_market_screen(snapshot)
+        await self.publish("market_screen", self.get_market_screen())
+
     async def push_learning_summary(self, summary: dict[str, Any] | None = None) -> None:
         if summary is not None:
             self.set_learning_summary(summary)
@@ -284,4 +307,5 @@ class EventBus:
             "earnings": self.get_earnings(),
             "department_health": self.get_department_health(),
             "learning_summary": self.get_learning_summary(),
+            "market_screen": self.get_market_screen(),
         }

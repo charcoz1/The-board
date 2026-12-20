@@ -10,6 +10,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 from config import Settings
 from models.schemas import (
     AccountSnapshot,
+    CandleBar,
     OrderExecutionResult,
     PositionSnapshot,
     SkepticVerdict,
@@ -159,3 +160,109 @@ class AlpacaPaperBroker:
             order_id=str(order.id),
             status=str(order.status),
         )
+
+
+class AlpacaMarketDataClient:
+    """Lightweight Alpaca market-data helper for dashboard screens (bars + snapshots)."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self._client = None
+        if settings.alpaca_configured:
+            from alpaca.data.historical import StockHistoricalDataClient
+
+            self._client = StockHistoricalDataClient(
+                api_key=settings.alpaca_api_key,
+                secret_key=settings.alpaca_secret_key,
+            )
+
+    @property
+    def is_available(self) -> bool:
+        return self._client is not None
+
+    def fetch_recent_bars(self, symbol: str, limit: int = 40, minutes: int = 15) -> list[CandleBar]:
+        """Fetch recent OHLCV bars. Returns [] on any failure so callers can fall back."""
+        if not self._client:
+            return []
+        from datetime import timedelta
+
+        from alpaca.data.enums import DataFeed
+        from alpaca.data.requests import StockBarsRequest
+        from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+
+        feed = DataFeed.SIP if self.settings.alpaca_data_feed == "sip" else DataFeed.IEX
+        now = datetime.now(timezone.utc)
+        # Weekends / holidays: look back far enough to still capture the last session.
+        start = now - timedelta(days=7)
+        try:
+            bars = self._client.get_stock_bars(
+                StockBarsRequest(
+                    symbol_or_symbols=symbol,
+                    timeframe=TimeFrame(minutes, TimeFrameUnit.Minute),
+                    start=start,
+                    end=now,
+                    feed=feed,
+                )
+            )
+            items = list(bars.data.get(symbol, []) or [])[-limit:]
+            return [
+                CandleBar(
+                    time=b.timestamp.strftime("%H:%M"),
+                    open=round(float(b.open), 2),
+                    high=round(float(b.high), 2),
+                    low=round(float(b.low), 2),
+                    close=round(float(b.close), 2),
+                    volume=int(b.volume),
+                )
+                for b in items
+            ]
+        except Exception as exc:
+            logger.debug("Alpaca bars fetch failed for %s: %s", symbol, exc)
+            return []
+
+    def fetch_snapshots(self, symbols: list[str]) -> dict[str, dict[str, float]]:
+        """Return latest price / prev-close snapshots keyed by symbol. Empty on failure."""
+        if not self._client or not symbols:
+            return {}
+        from alpaca.data.enums import DataFeed
+        from alpaca.data.requests import StockSnapshotRequest
+
+        feed = DataFeed.SIP if self.settings.alpaca_data_feed == "sip" else DataFeed.IEX
+        try:
+            snaps = self._client.get_stock_snapshot(
+                StockSnapshotRequest(symbol_or_symbols=symbols, feed=feed)
+            )
+        except Exception as exc:
+            logger.debug("Alpaca snapshot fetch failed: %s", exc)
+            return {}
+
+        out: dict[str, dict[str, float]] = {}
+        for symbol in symbols:
+            snap = snaps.get(symbol) if hasattr(snaps, "get") else None
+            if snap is None and isinstance(snaps, dict):
+                snap = snaps.get(symbol)
+            if snap is None:
+                continue
+            latest = getattr(snap, "latest_trade", None) or getattr(snap, "minute_bar", None)
+            daily = getattr(snap, "daily_bar", None)
+            prev = getattr(snap, "previous_daily_bar", None)
+            price = None
+            if latest is not None:
+                price = getattr(latest, "price", None) or getattr(latest, "close", None)
+            if price is None and daily is not None:
+                price = getattr(daily, "close", None)
+            prev_close = getattr(prev, "close", None) if prev is not None else None
+            if price is None:
+                continue
+            price_f = float(price)
+            prev_f = float(prev_close) if prev_close else price_f
+            change_pct = ((price_f - prev_f) / prev_f * 100.0) if prev_f else 0.0
+            volume = float(getattr(daily, "volume", 0) or 0) if daily is not None else 0.0
+            out[symbol] = {
+                "price": round(price_f, 2),
+                "prev_close": round(prev_f, 2),
+                "change_pct": round(change_pct, 2),
+                "volume": volume,
+            }
+        return out
+
