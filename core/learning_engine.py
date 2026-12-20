@@ -359,6 +359,8 @@ class LearningEngine:
             "vet_score": vet,
             "chief_confidence": chief,
             "qty": int(kwargs.get("qty") or 1),
+            "prompt_versions": kwargs.get("prompt_versions")
+            or {"cray": "v1.0", "alex": "v1.0", "aj": "v1.0", "aiden": "v1.0", "tim": "v1.0", "elijah": "v1.0"},
             **flags,
         }
         opened = self.journal.record_open_trade(payload)

@@ -426,6 +426,8 @@
     if (id === "size") return (data.size && data.size.size_label) ? ("Size: " + data.size.size_label) : "";
     if (id === "vet") return (data.vet && data.vet.summary) || "";
     if (id === "chief") {
+      const banner = (data.chief || {}).similar_trades_banner;
+      if (banner) return clipText(banner, 28);
       const t = (data.chief || {}).ticket || {};
       if (t.status === "CLOSED · IDLE" || t.side === "IDLE") return "CLOSED · IDLE";
       if (t.ticker) return (t.side || t.status || "TICKET") + " " + t.ticker;
@@ -1058,6 +1060,11 @@
     text("P&L", boxes[2][0] + 4, boxes[2][1] + 12, "#ffe7b0", 8);
     text("U " + Number(pnl.unrealized || 0).toFixed(1), boxes[2][0] + 4, boxes[2][1] + 28, "#39ff88", 9);
     if (elijah.state === "LOCKED") text("LOCKED IN", boxes[1][0] + 8, boxes[1][1] + 40, "#fff6c2", 8);
+    const banner = chief.similar_trades_banner || ((live().cognition || {}).similar_trades_banner) || "";
+    if (banner) {
+      const flash = Math.floor(performance.now() / 400) % 2 === 0 || reduced();
+      text(clipText(banner, 18), boxes[2][0] + 4, boxes[2][1] + 42, flash ? "#ffe08a" : "#ffb347", 7);
+    }
   }
 
   function paintDeskContent(id, boxes) {
@@ -1067,6 +1074,15 @@
     else if (id === "size") paintSizeMonitors(boxes);
     else if (id === "vet") paintVetMonitors(boxes);
     else paintChiefMonitors(boxes);
+    const desk = live()[id] || {};
+    if (desk.agent_status === "ERROR" && boxes[0]) {
+      fill(boxes[0][0] + 2, boxes[0][1] + 2, 42, 12, "#7a1020");
+      text("ERROR", boxes[0][0] + 6, boxes[0][1] + 12, "#ffd0d8", 8);
+    }
+    if (id === "chart") {
+      const see = desk.what_i_see || ((live().cognition || {}).what_i_see) || "";
+      if (see && boxes[2]) text(clipText(see, 16), boxes[2][0] + 4, boxes[2][1] + 50, "#7dffb0", 7);
+    }
   }
 
   function drawWorkstation(id) {
@@ -1110,6 +1126,14 @@
     text(CAST[id].name.toUpperCase(), spec.x + Math.floor(spec.w / 2) - 28, spec.y + 31, "#1a1208", 10);
     if (boss && elijah.state === "IDLE" && occupied && !meeting.active) {
       text("IDLE", spec.x + 12, spec.y + 14, "#ffe7b0", 8);
+    }
+    if (boss) {
+      const banner = ((live().chief || {}).similar_trades_banner) || ((live().cognition || {}).similar_trades_banner) || "";
+      if (banner) {
+        const flash = Math.floor(performance.now() / 400) % 2 === 0 || reduced();
+        fill(spec.x + 16, spec.y + 36, Math.min(spec.w - 32, 12 + banner.length * 5), 14, "#1a1208");
+        text(clipText(banner, 32), spec.x + 20, spec.y + 47, flash ? "#ffe08a" : "#ffb347", 8);
+      }
     }
   }
 
@@ -1276,6 +1300,12 @@
           <div class="zoom-scroll"><p>Last ${mon.last ? Number(mon.last).toFixed(4) : "OFFLINE / STALE"} · ${escapeHtml(mon.price_timestamp || "")}</p>
           <p>Support ${Number((mon.levels || mon).support || 0).toFixed(4)} · Resistance ${Number((mon.levels || mon).resistance || 0).toFixed(4)} · VWAP ${Number((mon.levels || mon).vwap || 0).toFixed(4)}</p></div></section>`;
       });
+      const see = (data.chart || {}).what_i_see || ((data.cognition || {}).what_i_see) || "";
+      const png = (data.chart || {}).chart_png || "/api/charts/NVDA/5m.png";
+      html += `<section class="zoom-monitor"><h3>AJ CHART READ</h3><div class="zoom-scroll">
+        <p class="what-i-see"><strong>what_i_see:</strong> ${escapeHtml(see || "Waiting for AJ chart read")}</p>
+        <p><img alt="AJ rendered candlestick chart" src="${escapeHtml(png)}" style="max-width:100%;image-rendering:pixelated;background:#05080f" /></p>
+      </div></section>`;
     } else if (id === "size") {
       const size = data.size || {};
       const meter = size.risk_meter || {};
@@ -1294,11 +1324,15 @@
       const chief = data.chief || {};
       const t = chief.ticket || {};
       const pnl = chief.pnl || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · ORDER TICKET</h3><div class="zoom-scroll"><p><strong>${escapeHtml(chiefTicketLabel(t))}</strong> · ${escapeHtml(t.status)}</p><p>Qty ${escapeHtml(t.qty)} · Entry ${Number(t.entry || 0).toFixed(4)}</p><p>Stop ${Number(t.stop || 0).toFixed(4)} · Target ${Number(t.target || 0).toFixed(4)}</p></div></section>`;
+      html += `<section class="zoom-monitor"><h3>MONITOR 1 · ORDER TICKET</h3><div class="zoom-scroll"><p><strong>${escapeHtml(chiefTicketLabel(t))}</strong> · ${escapeHtml(t.status)}</p><p>Qty ${escapeHtml(t.qty)} · Entry ${Number(t.entry || 0).toFixed(4)}</p><p>Stop ${Number(t.stop || 0).toFixed(4)} · Target ${Number(t.target || 0).toFixed(4)}</p><p class="similar-flash">${escapeHtml(chief.similar_trades_banner || ((data.cognition || {}).similar_trades_banner) || "0 similar past trades")}</p></div></section>`;
       html += `<section class="zoom-monitor"><h3>MONITOR 2 · POSITIONS</h3><div class="zoom-scroll">`;
       (chief.positions || []).forEach((p) => { html += `<div class="pos-row"><strong>${escapeHtml(p.symbol)}</strong> ${escapeHtml(p.qty)}</div>`; });
       if (!(chief.positions || []).length) html += `<p>No open positions on the live/paper book.</p>`;
       html += `</div></section><section class="zoom-monitor"><h3>MONITOR 3 · P&amp;L</h3><div class="zoom-scroll"><p>Unrealized ${Number(pnl.unrealized || 0).toFixed(2)}</p><p>Equity $${Number(pnl.equity || 0).toLocaleString()}</p></div></section>`;
+    }
+    const desk = data[id] || {};
+    if (desk.agent_status === "ERROR") {
+      html = `<section class="zoom-monitor"><h3 class="error-badge">ERROR</h3><div class="zoom-scroll"><p>${escapeHtml(desk.agent_error || "Schema validation failed twice. Signal aborted.")}</p></div></section>` + html;
     }
     zoomBody.innerHTML = html;
     if (id === "chart") paintZoomCharts();

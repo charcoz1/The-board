@@ -742,6 +742,20 @@ canvas,
 
 body.reduced-motion .ticker-tape-track { animation: none; padding-left: 12px; transform: none !important; }
 
+.error-badge {
+  display: inline-block;
+  background: #7a1020;
+  color: #ffd0d8;
+  border: 1px solid #ff4d6d;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.bot-card.agent-error { border-color: #ff4d6d; box-shadow: 0 0 0 1px rgba(255, 77, 109, 0.45); }
+.similar-flash { color: #ffe08a; font-weight: 700; }
+.what-i-see { color: #7dffb0; }
 .activity-log {
   max-height: 148px;
   overflow: auto;

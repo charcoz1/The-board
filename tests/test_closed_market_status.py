@@ -114,7 +114,7 @@ def test_layout_uses_unified_workstations_and_skyline():
     client = TestClient(app)
     js = client.get("/static/floor.js").text
     html = client.get("/").text
-    assert "?v=11" in html
+    assert "?v=12" in html
     assert "function drawWorkstation" in js
     assert "drawSkyline" in js
     assert "SKYLINE" in js

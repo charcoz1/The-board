@@ -205,6 +205,13 @@ function renderBotCards() {
     card.querySelector('[data-role="update"]').textContent = fresh + "%";
     card.querySelector('[data-role="health-bar"]').style.width = health.health_pct + "%";
     card.querySelector('[data-role="update-bar"]').style.width = fresh + "%";
+    const status = (desk && desk.agent_status) || "";
+    card.classList.toggle("agent-error", status === "ERROR");
+    if (status === "ERROR") {
+      pill.textContent = "ERROR";
+      pill.className = "bot-pill error-badge";
+      card.querySelector('[data-role="metric"]').textContent = "ERROR · " + ((desk && desk.agent_error) || "schema validation failed twice");
+    }
   });
 }
 
@@ -411,6 +418,16 @@ function handleEvent(msg) {
     renderAll();
   } else if (type === "live_desks") {
     state.live_desks = data || state.live_desks;
+    const what = ((state.live_desks.chart || {}).what_i_see) || ((state.live_desks.cognition || {}).what_i_see);
+    if (what && what !== window._lastWhatISee) {
+      window._lastWhatISee = what;
+      pushActivity("AJ what_i_see: " + what);
+    }
+    const banner = ((state.live_desks.chief || {}).similar_trades_banner) || ((state.live_desks.cognition || {}).similar_trades_banner);
+    if (banner && banner !== window._lastSimilarBanner) {
+      window._lastSimilarBanner = banner;
+      pushActivity("Elijah " + banner);
+    }
     renderAll();
   }
 }
@@ -573,13 +590,13 @@ function renderLearningTab() {
   } else if (tab === "journal") {
     const trades = payload.journal || [];
     const rows = trades.slice().reverse().slice(0, 200).map((t) =>
-      `<tr><td>${t.trade_id}</td><td>${t.timestamp_utc || ""}</td><td>${t.mode}</td><td>${t.market}</td><td>${t.setup_name}</td><td>${t.side}</td><td>${t.strategy_version}</td><td>${t.exit_reason || t.status}</td><td>${t.result_r == null ? "—" : t.result_r}</td><td>${t.result_dollars == null ? "—" : t.result_dollars}</td></tr>`
-    ).join("") || `<tr><td colspan="10">Journal is empty</td></tr>`;
+      `<tr><td>${t.trade_id}</td><td>${t.timestamp_utc || ""}</td><td>${t.mode}</td><td>${t.market}</td><td>${t.setup_name}</td><td>${t.side}</td><td>${t.strategy_version}</td><td>${t.prompt_versions || "—"}</td><td>${t.exit_reason || t.status}</td><td>${t.result_r == null ? "—" : t.result_r}</td><td>${t.result_dollars == null ? "—" : t.result_dollars}</td></tr>`
+    ).join("") || `<tr><td colspan="11">Journal is empty</td></tr>`;
     body.innerHTML = `
       <div class="learning-actions">
         <a class="action-btn" href="/api/learning/journal.csv">Export CSV</a>
       </div>
-      <table class="learn-table"><thead><tr><th>ID</th><th>UTC</th><th>Mode</th><th>Market</th><th>Setup</th><th>Side</th><th>Ver</th><th>Exit</th><th>R</th><th>$</th></tr></thead><tbody>${rows}</tbody></table>
+      <table class="learn-table"><thead><tr><th>ID</th><th>UTC</th><th>Mode</th><th>Market</th><th>Setup</th><th>Side</th><th>Ver</th><th>Prompts</th><th>Exit</th><th>R</th><th>$</th></tr></thead><tbody>${rows}</tbody></table>
     `;
   } else if (tab === "weekly") {
     const report = payload.weekly_report || {};
@@ -684,6 +701,113 @@ function renderLearningTab() {
         await fetch("/api/learning/versions/" + btn.getAttribute("data-rollback") + "/rollback", { method: "POST" });
         await loadLearningLab();
       });
+    });
+  } else if (tab === "prompts") {
+    const models = payload.models || {};
+    const seats = models.seats || [];
+    const opt = payload.prompt_optimization || {};
+    const acc = (opt.accuracy && opt.accuracy.agents) || {};
+    const seatRows = seats.map((s) => {
+      const live = s.live_stats || {};
+      const shadow = s.shadow_stats || {};
+      return `<tr>
+        <td>${s.seat}</td>
+        <td>${s.live_model || ""}</td>
+        <td>${s.shadow_model || "—"}</td>
+        <td>${live.accuracy_pct || 0}% / ${live.schema_pass_rate || 0}% / ${live.avg_latency_ms || 0}ms / ${live.calls || 0}</td>
+        <td>${s.shadow_model ? `${shadow.accuracy_pct || 0}% / ${shadow.schema_pass_rate || 0}% / ${shadow.avg_latency_ms || 0}ms / ${shadow.calls || 0}` : "—"}</td>
+        <td>
+          <input data-live-seat="${s.seat}" value="${s.live_model || "gpt-4o-mini"}" />
+          <input data-shadow-seat="${s.seat}" value="${s.shadow_model || ""}" placeholder="shadow model" />
+          <button type="button" class="action-btn" data-save-seat="${s.seat}">Save</button>
+          <button type="button" class="action-btn sim-btn" data-promote-shadow="${s.seat}" ${s.shadow_model ? "" : "disabled"}>Switch live to shadow</button>
+        </td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="6">No seat models yet</td></tr>`;
+    const candRows = (opt.candidates || []).map((c) => `
+      <tr>
+        <td>${c.candidate_id}</td><td>${c.seat}</td><td>${c.version}</td><td>${c.status}</td>
+        <td>${c.live_accuracy_pct || 0}%</td><td>${c.accuracy_pct || 0}%</td>
+        <td>${c.schema_pass_rate || 0}%</td><td>${c.calls || 0}</td>
+        <td>${c.status === "shadow" ? `<button type="button" class="action-btn sim-btn" data-promote-cand="${c.candidate_id}">Promote (Eli only)</button>` : ""}</td>
+      </tr>`).join("") || `<tr><td colspan="9">No shadow prompt candidates yet. Run optimizer to generate 2–3 versions of the weakest agent.</td></tr>`;
+    const accRows = Object.keys(acc).map((seat) => `<tr><td>${seat}</td><td>${acc[seat].accuracy_pct}%</td><td>${acc[seat].calls}</td></tr>`).join("");
+    body.innerHTML = `
+      <p class="learn-note">Shadow prompts and shadow models never place trades. Promotion happens only when Eli clicks.</p>
+      <div class="lab-stack">
+        <div class="lab-panel">
+          <h3>Per-seat models</h3>
+          <p>Default LLM_MODEL: ${models.default_model || "gpt-4o-mini"} · live vs shadow accuracy % / schema pass / latency / calls</p>
+          <table class="learn-table"><thead><tr><th>Seat</th><th>Live</th><th>Shadow</th><th>Live stats</th><th>Shadow stats</th><th>Controls</th></tr></thead><tbody>${seatRows}</tbody></table>
+        </div>
+        <div class="lab-panel">
+          <h3>Weekly rolling accuracy</h3>
+          <p>Weakest agent: <strong>${(opt.accuracy && opt.accuracy.weakest_agent) || "—"}</strong></p>
+          <table class="learn-table"><thead><tr><th>Agent</th><th>Accuracy</th><th>Calls</th></tr></thead><tbody>${accRows || "<tr><td colspan='3'>No closed-trade samples yet</td></tr>"}</tbody></table>
+          <button type="button" id="run-prompt-opt" class="action-btn sim-btn">Generate 2–3 shadow prompt candidates</button>
+        </div>
+        <div class="lab-panel">
+          <h3>Live vs candidate prompts</h3>
+          <table class="learn-table"><thead><tr><th>ID</th><th>Seat</th><th>Version</th><th>Status</th><th>Live acc</th><th>Cand acc</th><th>Schema</th><th>Calls</th><th></th></tr></thead><tbody>${candRows}</tbody></table>
+        </div>
+      </div>
+    `;
+    const runBtn = document.getElementById("run-prompt-opt");
+    if (runBtn) runBtn.addEventListener("click", async () => {
+      await fetch("/api/learning/prompt-optimization/run", { method: "POST" });
+      await loadLearningLab();
+    });
+    body.querySelectorAll("[data-save-seat]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const seat = btn.getAttribute("data-save-seat");
+        const live = body.querySelector(`[data-live-seat="${seat}"]`);
+        const shadow = body.querySelector(`[data-shadow-seat="${seat}"]`);
+        await fetch("/api/learning/models/" + seat, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ live_model: live && live.value, shadow_model: shadow && shadow.value }),
+        });
+        await loadLearningLab();
+      });
+    });
+    body.querySelectorAll("[data-promote-shadow]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await fetch("/api/learning/models/" + btn.getAttribute("data-promote-shadow") + "/promote-shadow", { method: "POST" });
+        await loadLearningLab();
+      });
+    });
+    body.querySelectorAll("[data-promote-cand]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await fetch("/api/learning/prompt-optimization/" + btn.getAttribute("data-promote-cand") + "/promote", { method: "POST" });
+        await loadLearningLab();
+      });
+    });
+  } else if (tab === "reflections") {
+    const shortRows = (payload.reflections_short_term || []).map((r) =>
+      `<tr><td>${r.timestamp || ""}</td><td>${r.agent}</td><td>${r.trade_id}</td><td>${r.was_correct ? "yes" : "no"}</td><td>${r.note || ""}</td></tr>`
+    ).join("") || `<tr><td colspan="5">No quick reflections yet</td></tr>`;
+    const deep = payload.latest_deep || {};
+    const midRows = (payload.reflections_mid_term || []).map((r) =>
+      `<tr><td>${r.as_of_date || ""}</td><td>${r.summary || ""}</td></tr>`
+    ).join("") || `<tr><td colspan="2">No EOD deep reflections yet</td></tr>`;
+    body.innerHTML = `
+      <div class="lab-stack">
+        <div class="lab-panel">
+          <h3>Quick reflections · short-term memory</h3>
+          <table class="learn-table"><thead><tr><th>When</th><th>Agent</th><th>Trade</th><th>Correct?</th><th>Note</th></tr></thead><tbody>${shortRows}</tbody></table>
+        </div>
+        <div class="lab-panel">
+          <h3>Deep reflection · mid-term memory</h3>
+          <p>${deep.summary || "Elijah has not run an end-of-day review yet."}</p>
+          <button type="button" id="run-deep-reflection" class="action-btn sim-btn">Run EOD deep reflection</button>
+          <table class="learn-table"><thead><tr><th>Date</th><th>Summary</th></tr></thead><tbody>${midRows}</tbody></table>
+        </div>
+      </div>
+    `;
+    const deepBtn = document.getElementById("run-deep-reflection");
+    if (deepBtn) deepBtn.addEventListener("click", async () => {
+      await fetch("/api/learning/reflections/deep", { method: "POST" });
+      await loadLearningLab();
     });
   } else {
     const g = payload.guardrails || {};
