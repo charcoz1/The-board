@@ -5,7 +5,7 @@ from dashboard.server import create_app
 from fastapi.testclient import TestClient
 
 
-def test_pixel_floor_assets_are_cache_busted_v10_and_accessible():
+def test_pixel_floor_assets_are_cache_busted_v11_and_accessible():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     index = client.get("/")
@@ -13,9 +13,10 @@ def test_pixel_floor_assets_are_cache_busted_v10_and_accessible():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=10" in html
-    assert "/static/app.js?v=10" in html
-    assert "/static/floor.js?v=10" in html
+    assert "/static/styles.css?v=11" in html
+    assert "/static/app.js?v=11" in html
+    assert "/static/floor.js?v=11" in html
+    assert "?v=10" not in html
     assert "?v=9" not in html
     assert "?v=8" not in html
     assert "?v=7" not in html

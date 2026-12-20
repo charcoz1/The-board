@@ -30,22 +30,24 @@
     chief: { name: "Elijah", role: "CHIEF", color: "#ffb347", shirt: "#1d2a4a", shirtHi: "#2c3e68", shirtSh: "#121a30", hair: "#2a1a10", hairHi: "#3e2818", hairSh: "#180e08", skin: "#e0b894", skinHi: "#f0d0b0", skinSh: "#c49a74", pants: "#1b1826", suit: true },
   };
   const desks = {
-    news: { x: 28, y: 256, w: 390, role: "NEWS", color: "#3dff9a", monitors: 3, pace: 3700, seatX: 150, seatY: 468 },
-    social: { x: 430, y: 256, w: 390, role: "SOCIAL", color: "#ff9f43", monitors: 3, pace: 2900, seatX: 552, seatY: 468 },
-    chart: { x: 832, y: 256, w: 430, role: "CHART", color: "#7dffb0", monitors: 3, pace: 5300, seatX: 974, seatY: 468 },
-    size: { x: 28, y: 478, w: 390, role: "SIZE", color: "#4cc9ff", monitors: 3, pace: 4400, seatX: 150, seatY: 640 },
-    vet: { x: 430, y: 478, w: 390, role: "VET", color: "#d4a5ff", monitors: 3, pace: 6100, seatX: 552, seatY: 640 },
-    chief: { x: 848, y: 468, w: 564, role: "CHIEF", color: "#ffb347", monitors: 3, pace: 4900, seatX: 1054, seatY: 636 },
+    news: { x: 36, y: 318, w: 228, h: 168, role: "NEWS", color: "#3dff9a", monitors: 3, pace: 3700, seatX: 118, seatY: 326 },
+    social: { x: 292, y: 318, w: 228, h: 168, role: "SOCIAL", color: "#ff9f43", monitors: 3, pace: 2900, seatX: 374, seatY: 326 },
+    chart: { x: 548, y: 318, w: 228, h: 168, role: "CHART", color: "#7dffb0", monitors: 3, pace: 5300, seatX: 630, seatY: 326 },
+    size: { x: 72, y: 538, w: 228, h: 168, role: "SIZE", color: "#4cc9ff", monitors: 3, pace: 4400, seatX: 154, seatY: 546 },
+    vet: { x: 400, y: 538, w: 228, h: 168, role: "VET", color: "#d4a5ff", monitors: 3, pace: 6100, seatX: 482, seatY: 546 },
+    chief: { x: 292, y: 748, w: 292, h: 176, role: "CHIEF", color: "#ffb347", monitors: 3, pace: 4900, seatX: 406, seatY: 756 },
   };
-  const MEETING = { x: 20, y: 756, w: 430, h: 136 };
+  const MEETING = { x: 1088, y: 548, w: 332, h: 332 };
   const MEETING_SEATS = {
-    chief: { x: 196, y: 750 },
-    news: { x: 40, y: 782 },
-    social: { x: 40, y: 828 },
-    chart: { x: 352, y: 782 },
-    size: { x: 352, y: 828 },
-    vet: { x: 196, y: 840 },
+    chief: { x: 1220, y: 700 },
+    news: { x: 1124, y: 640 },
+    social: { x: 1124, y: 760 },
+    chart: { x: 1316, y: 640 },
+    size: { x: 1316, y: 760 },
+    vet: { x: 1220, y: 800 },
   };
+  const WALL_H = 196;
+  const GIANT = { x: 508, y: 12, w: 400, h: 168 };
 
   let latest = window.deskState || {};
   let papers = [];
@@ -95,7 +97,7 @@
   }
   function text(str, x, y, color, size) {
     ctx.fillStyle = color || "#e8eefc";
-    ctx.font = (size || 10) + "px 'Share Tech Mono', monospace";
+    ctx.font = (size || 10) + "px monospace";
     ctx.fillText(String(str), px(x), px(y));
   }
   function live() { return (latest && latest.live_desks) || {}; }
@@ -291,6 +293,48 @@
     return c;
   }
 
+  function bakeCharBack(id) {
+    const spec = CAST[id];
+    const { c, g } = makeSheet(32, 48);
+    outlineRect(g, 8, 2, 16, 10, spec.hair);
+    rect(g, 10, 3, 12, 3, spec.hairHi);
+    rect(g, 9, 9, 14, 3, spec.hairSh);
+    if (spec.cap) {
+      outlineRect(g, 7, 3, 18, 5, "#1f8a4c");
+      rect(g, 8, 7, 16, 2, "#146338");
+    }
+    outlineRect(g, 9, 10, 14, 10, spec.skinSh);
+    rect(g, 11, 12, 10, 6, spec.hair);
+    if (spec.headphones) {
+      outlineRect(g, 6, 10, 3, 8, "#222");
+      outlineRect(g, 23, 10, 3, 8, "#222");
+      rect(g, 8, 8, 16, 2, "#333");
+    }
+    if (spec.headset) {
+      outlineRect(g, 23, 11, 3, 6, "#222");
+    }
+    rect(g, 14, 19, 4, 3, spec.skinSh);
+    outlineRect(g, 10, 21, 12, 3, spec.suit ? "#e8eefc" : spec.shirtHi);
+    outlineRect(g, 8, 23, 16, 12, spec.shirt);
+    rect(g, 10, 24, 12, 2, spec.shirtHi);
+    rect(g, 10, 32, 12, 2, spec.shirtSh);
+    if (spec.vest) {
+      rect(g, 9, 24, 3, 10, "#2a2e38");
+      rect(g, 20, 24, 3, 10, "#2a2e38");
+    }
+    if (spec.suit) {
+      rect(g, 8, 23, 3, 12, spec.shirtSh);
+      rect(g, 21, 23, 3, 12, spec.shirtSh);
+    }
+    outlineRect(g, 4, 24, 4, 10, spec.shirt);
+    outlineRect(g, 24, 24, 4, 10, spec.shirt);
+    outlineRect(g, 10, 35, 5, 6, spec.pants);
+    outlineRect(g, 17, 35, 5, 6, spec.pants);
+    outlineRect(g, 9, 40, 7, 3, "#1b1826");
+    outlineRect(g, 16, 40, 7, 3, "#1b1826");
+    return c;
+  }
+
   const SPRITES = { chars: {} };
   function bootSprites() {
     SPRITES.chair = bakeChair(false);
@@ -306,6 +350,7 @@
     DESK_ORDER.forEach((id) => {
       SPRITES.chars[id] = {
         sit: bakeChar(id, "sit", 0),
+        sitBack: bakeCharBack(id),
         stand: bakeChar(id, "stand", 0),
         walk0: bakeChar(id, "walk", 0),
         walk1: bakeChar(id, "walk", 1),
@@ -342,10 +387,15 @@
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hour12: false }).formatToParts(new Date());
     return Number((parts.find((p) => p.type === "hour") || {}).value || 12);
   }
+  function etMinute() {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", minute: "2-digit" }).formatToParts(new Date());
+    return String((parts.find((p) => p.type === "minute") || {}).value || "00").padStart(2, "0");
+  }
   function marketSign() {
     const session = ((latest.account || {}).market_session || "").toUpperCase();
     if (session.includes("PRE")) return "PRE-MARKET";
     if (session.includes("AFTER") || session.includes("POST")) return "AFTER HOURS";
+    if (session === "CLOSED" || session === "STANDBY") return "CLOSED";
     if (session.includes("OPEN") || session.includes("DEMO")) return "OPEN";
     if ((latest.account || {}).market_open) return "OPEN";
     const h = etHour();
@@ -377,6 +427,7 @@
     if (id === "vet") return (data.vet && data.vet.summary) || "";
     if (id === "chief") {
       const t = (data.chief || {}).ticket || {};
+      if (t.status === "CLOSED · IDLE" || t.side === "IDLE") return "CLOSED · IDLE";
       if (t.ticker) return (t.side || t.status || "TICKET") + " " + t.ticker;
     }
     return "";
@@ -404,6 +455,9 @@
     if (id === "vet") return (data.vet && (data.vet.summary || data.vet.verdict)) || "Vet checklist pending";
     const t = ((data.chief || {}).ticket) || {};
     const learn = latest.learning_summary || {};
+    if (t.status === "CLOSED · IDLE" || t.side === "IDLE") {
+      return "CLOSED · IDLE · " + Number(learn.closed_trades || 0) + " closed";
+    }
     return "Last " + (t.status || "IDLE") + " " + (t.ticker || "") + " · " + Number(learn.closed_trades || 0) + " closed";
   }
 
@@ -412,12 +466,20 @@
   }
 
   function aislePath(from, to) {
-    return [
-      { x: from.x, y: from.y },
-      { x: from.x, y: 470 },
-      { x: to.x, y: 470 },
-      { x: to.x, y: to.y },
-    ];
+    const lanes = [492, 708, 868];
+    const nearest = (y) => lanes.reduce((best, lane) => (Math.abs(lane - y) < Math.abs(best - y) ? lane : best), lanes[0]);
+    const y1 = nearest(from.y);
+    const y2 = nearest(to.y);
+    const path = [{ x: from.x, y: from.y }, { x: from.x, y: y1 }];
+    if (y1 !== y2) {
+      path.push({ x: 980, y: y1 });
+      path.push({ x: 980, y: y2 });
+    } else if (Math.abs(from.x - to.x) > 40) {
+      path.push({ x: 980, y: y1 });
+    }
+    path.push({ x: to.x, y: y2 });
+    path.push({ x: to.x, y: to.y });
+    return path;
   }
 
   function startWalk(id, dest, mode) {
@@ -492,7 +554,7 @@
     if (id === "chief" || reduced() || lockedSerious() || meeting.active) return;
     if (runJob) return;
     runJob = { id: id, phase: "to", t: 0 };
-    startWalk(id, { x: desks.chief.seatX - 40, y: desks.chief.seatY }, "run");
+    startWalk(id, { x: desks.chief.seatX - 48, y: desks.chief.seatY + 8 }, "run");
     elijah.state = "SETUP";
     elijah.lookDesk = id;
     elijah.until = performance.now() + 2600;
@@ -724,53 +786,110 @@
 
   function skyPalette() {
     const h = etHour();
-    if (h >= 7 && h < 17) return { sky: "#4aa3e0", sun: "#ffe08a", night: false, sunset: false };
-    if (h >= 17 && h < 20) return { sky: "#d46a4a", sun: "#ffbf3c", night: false, sunset: true };
-    return { sky: "#0b1530", sun: "#dce6ff", night: true, sunset: false };
+    if (h >= 7 && h < 17) return { sky: "#4aa3e0", skyHi: "#7ec4ee", sun: "#ffe08a", night: false, sunset: false, bldg: "#2a4a78", bldgHi: "#3a6298", winLit: "#d7f1ff", winDim: "#1a3358" };
+    if (h >= 17 && h < 20) return { sky: "#d46a4a", skyHi: "#f0a060", sun: "#ffbf3c", night: false, sunset: true, bldg: "#4a2a38", bldgHi: "#6a3a48", winLit: "#ffe08a", winDim: "#2a1820" };
+    return { sky: "#0b1530", skyHi: "#152448", sun: "#dce6ff", night: true, sunset: false, bldg: "#101828", bldgHi: "#1a2740", winLit: "#ffe08a", winDim: "#0a1220" };
+  }
+
+  const SKYLINE = [
+    { x: 4, w: 28, h: 62, roof: "flat", tower: false },
+    { x: 30, w: 22, h: 98, roof: "spire", tower: false },
+    { x: 50, w: 36, h: 70, roof: "step", tower: true },
+    { x: 84, w: 18, h: 118, roof: "spire", tower: false },
+    { x: 100, w: 32, h: 80, roof: "flat", tower: true },
+    { x: 130, w: 24, h: 104, roof: "step", tower: false },
+    { x: 152, w: 40, h: 56, roof: "flat", tower: false },
+    { x: 190, w: 20, h: 90, roof: "spire", tower: true },
+  ];
+
+  function drawSkyline(wx, wy, ww, wh, pal) {
+    fill(wx, wy, ww, wh, pal.sky);
+    fill(wx, wy, ww, 22, pal.skyHi);
+    fill(wx + ww - 26, wy + 8, 12, 12, pal.sun);
+    const base = wy + wh - 4;
+    SKYLINE.forEach((b, i) => {
+      const bx = wx + 4 + Math.round((b.x / 214) * (ww - 8));
+      const bw = Math.max(14, Math.round((b.w / 214) * (ww - 8)));
+      const bh = Math.round((b.h / 128) * (wh - 18));
+      const by = base - bh;
+      fill(bx, by, bw, bh, i % 2 ? pal.bldgHi : pal.bldg);
+      fill(bx, by, bw, 3, pal.bldgHi);
+      if (b.roof === "step") {
+        fill(bx + 5, by - 10, bw - 10, 10, pal.bldg);
+        fill(bx + 10, by - 18, Math.max(6, bw - 20), 8, pal.bldgHi);
+      } else if (b.roof === "spire") {
+        fill(bx + Math.floor(bw / 2) - 1, by - 18, 3, 18, "#d8dee8");
+        fill(bx + Math.floor(bw / 2) - 3, by - 22, 7, 5, pal.sun);
+      }
+      if (b.tower) {
+        fill(bx + bw - 10, by - 12, 8, 12, pal.bldgHi);
+        fill(bx + bw - 8, by - 16, 4, 4, pal.bldg);
+      }
+      for (let row = 10; row < bh - 8; row += 12) {
+        for (let col = 5; col < bw - 6; col += 8) {
+          const lit = pal.night ? ((col + row + i) % 4 !== 0) : ((col + i) % 3 === 0);
+          fill(bx + col, by + row, 3, 4, lit ? pal.winLit : pal.winDim);
+        }
+      }
+    });
+    fill(wx, base, ww, 4, pal.night ? "#0a1220" : "#1a3358");
+  }
+
+  function drawWindowPane(x, y, w, h, pal) {
+    fill(x - 4, y - 4, w + 8, h + 8, "#3a4258");
+    fill(x - 2, y - 2, w + 4, h + 4, "#8a93a8");
+    drawSkyline(x, y, w, h, pal);
+    fill(x + Math.floor(w / 2) - 1, y, 3, h, "#c5cede");
+    fill(x, y + Math.floor(h / 2) - 1, w, 3, "#c5cede");
+    fill(x - 2, y + h, w + 4, 6, "#6b3f24");
+  }
+
+  function drawWhiteboard(x, y, w, h) {
+    fill(x, y, w, h, OUT);
+    fill(x + 3, y + 3, w - 6, h - 6, "#eef3ea");
+    fill(x + 3, y + 3, w - 6, 18, "#d7e4d0");
+    text("KEY LEVELS", x + 12, y + 16, "#1a1208", 12);
+    const chart = live().chart || {};
+    const rows = (chart.monitors || []).slice(0, 3);
+    const labels = ["BTC", "QQQ", "NVDA"];
+    rows.forEach((m, i) => {
+      const lv = m.levels || m;
+      const name = labels[i] || clipText(m.symbol || "LVL", 6);
+      const yy = y + 42 + i * 40;
+      const line = name + " S" + Number(lv.support || 0).toFixed(0) + " R" + Number(lv.resistance || 0).toFixed(0);
+      text(line, x + 14, yy, "#1a1208", 13);
+      text("VWAP " + Number(lv.vwap || 0).toFixed(0), x + 14, yy + 16, "#243044", 12);
+    });
+    if (!rows.length) text("Waiting on live levels", x + 12, y + 48, "#5a4a28", 12);
   }
 
   function drawRoom() {
     const pal = skyPalette();
     fill(0, 0, W, H, "#0b1020");
-    fill(0, 0, W, 250, pal.sky);
-    for (let i = 0; i < 9; i++) {
-      const x = 40 + i * 150;
-      fill(x, 70, 70, 150, pal.night ? "#152038" : "#2a4a78");
-      for (let wy = 80; wy < 200; wy += 16) {
-        for (let wx = 8; wx < 60; wx += 14) {
-          const lit = pal.night ? ((wx + wy + i) % 3 !== 0) : ((wx + i) % 4 === 0);
-          fill(x + wx, wy, 8, 8, lit ? (pal.night ? "#ffe08a" : "#9ad7ff") : "#0d1a30");
-        }
-      }
+    fill(0, 0, W, WALL_H, "#1a2744");
+    for (let x = 0; x < W; x += 16) {
+      fill(x, 0, 16, WALL_H, x % 32 === 0 ? "#1c2c4c" : "#182642");
     }
-    fill(pal.sunset || pal.night ? 1180 : 180, 28, 28, 28, pal.sun);
-    fill(0, 248, W, 6, "#ff4fd8");
-    fill(0, 254, W, 4, "#3df0ff");
-    for (let y = 258; y < H; y += 16) {
+    drawWindowPane(16, 16, 200, 156, pal);
+    drawWhiteboard(228, 14, 264, 168);
+    drawWindowPane(924, 16, 210, 156, pal);
+    fill(1152, 20, 120, 64, "#1a2233");
+    fill(1160, 28, 104, 48, "#0b1220");
+    text(String(etHour()).padStart(2, "0") + ":" + etMinute() + " ET", 1168, 56, "#9fffe0", 12);
+    const sign = marketSign();
+    fill(1152, 96, 260, 36, sign === "OPEN" ? "#0f3d28" : "#3d1520");
+    text(sign, 1168, 120, sign === "OPEN" ? "#39ff88" : "#ffbf3c", 12);
+    fill(0, WALL_H, W, 6, "#6b3f24");
+    fill(0, WALL_H + 6, W, H - WALL_H - 6, "#3a2a4a");
+    for (let y = WALL_H + 6; y < H; y += 16) {
       for (let x = 0; x < W; x += 16) {
         fill(x, y, 16, 16, ((x + y) / 16) % 2 === 0 ? "#3a2a4a" : "#433254");
         fill(x, y, 16, 1, "#2a1e38");
       }
     }
-    fill(20, 270, 28, 70, "#4a5568");
-    fill(24, 278, 20, 8, "#39ff88");
-    fill(40, 40, 240, 120, "#e8eefc");
-    fill(40, 40, 240, 2, OUT);
-    text("KEY LEVELS", 52, 58, "#1a1208", 11);
-    const chart = live().chart || {};
-    (chart.monitors || []).slice(0, 3).forEach((m, i) => {
-      const lv = m.levels || m;
-      text((m.symbol || "") + " S " + Number(lv.support || 0).toFixed(1) + " R " + Number(lv.resistance || 0).toFixed(1), 52, 78 + i * 18, "#1a1208", 10);
-    });
-    fill(1188, 36, 90, 90, "#1a2233");
-    fill(1196, 44, 74, 74, "#0b1220");
-    text(etNow().replace(" ET", ""), 1204, 86, "#9fffe0", 11);
-    const sign = marketSign();
-    fill(1040, 48, 130, 36, sign === "OPEN" ? "#0f3d28" : "#3d1520");
-    text(sign, 1054, 72, sign === "OPEN" ? "#39ff88" : "#ffbf3c", 12);
-    fill(300, 200, 280, 36, "#101826");
-    const news = ((live().news || {}).headlines || [])[0];
-    text(clipText((news && news.title) || "WALL TV · waiting on live headlines", 42), 308, 222, "#ffe7a8", 10);
+    fill(860, 214, 200, 660, "#433254");
+    fill(24, 492, 820, 28, "#4a3a5c");
+    fill(24, 708, 820, 28, "#4a3a5c");
   }
 
   function drawCandles(bars, x, y, w, h, opts) {
@@ -812,19 +931,19 @@
     const symbol = big.symbol || screen.active_symbol || "NVDA";
     const bars = big.bars || screen.active_bars || [];
     const price = Number(big.price || (bars.length ? bars[bars.length - 1].close : 0));
-    fill(560, 28, 460, 190, "#0a0f18");
-    fill(566, 34, 448, 178, "#05080f");
-    text(symbol + " · GIANT WALL SCREEN", 576, 50, "#9fffe0", 12);
+    fill(GIANT.x, GIANT.y, GIANT.w, GIANT.h, "#0a0f18");
+    fill(GIANT.x + 6, GIANT.y + 6, GIANT.w - 12, GIANT.h - 12, "#05080f");
+    text(symbol + " · GIANT WALL SCREEN", GIANT.x + 16, GIANT.y + 22, "#9fffe0", 12);
     const badge = big.source_badge || screen.source_label || (screen.real_data ? "LIVE" : "OFFLINE / STALE");
-    text(badge, 860, 50, screen.real_data ? "#39ff88" : "#ffbf3c", 10);
-    text(big.price_timestamp || screen.price_timestamp || etNow(), 576, 66, "#8ea0c4", 10);
-    drawCandles(bars, 574, 74, 360, 126, {});
-    text(price ? price.toFixed(2) : "OFFLINE", 946, 140, screen.real_data ? "#ffbf3c" : "#ff4d6d", 14);
+    text(badge, GIANT.x + 280, GIANT.y + 22, screen.real_data ? "#39ff88" : "#ffbf3c", 10);
+    text(big.price_timestamp || screen.price_timestamp || etNow(), GIANT.x + 16, GIANT.y + 38, "#8ea0c4", 10);
+    drawCandles(bars, GIANT.x + 14, GIANT.y + 46, GIANT.w - 90, GIANT.h - 60, {});
+    text(price ? price.toFixed(2) : "OFFLINE", GIANT.x + GIANT.w - 70, GIANT.y + 110, screen.real_data ? "#ffbf3c" : "#ff4d6d", 14);
   }
 
   function drawMonitor(x, y, w, h, glow, active) {
-    fill(x + w / 2 - 3, y + h, 6, 16, "#3a4258");
-    fill(x + w / 2 - 12, y + h + 14, 24, 5, "#2a3348");
+    fill(x + Math.floor(w / 2) - 3, y + h, 6, 8, "#3a4258");
+    fill(x + Math.floor(w / 2) - 10, y + h + 7, 20, 4, "#2a3348");
     fill(x - 2, y - 2, w + 4, h + 4, "#1a2233");
     fill(x, y, w, h, active ? "#0b1a14" : "#071018");
     ctx.strokeStyle = active ? "#fff6c2" : (glow || "#3df0ff");
@@ -837,91 +956,8 @@
     if (ag.mode === "run") return ag.frame ? pack.run1 : pack.run0;
     if (ag.mode === "walk") return ag.frame ? pack.walk1 : pack.walk0;
     if (ag.mode === "stand") return pack.stand;
+    if (ag.back) return pack.sitBack;
     return pack.sit;
-  }
-
-  function drawSeated(id) {
-    const ag = agents[id];
-    const spec = desks[id];
-    const boss = id === "chief";
-    const sitting = !meeting.active && ag.mode === "sit";
-    const atMeeting = meeting.active && ag.mode === "sit";
-    const x = sitting ? spec.seatX : ag.x;
-    const y = sitting ? spec.seatY : ag.y;
-    const duck = agents[id].duck > performance.now() ? 6 : 0;
-    const sc = atMeeting ? 2 : 3;
-    if (sitting || atMeeting) {
-      blit(boss && sitting ? SPRITES.bossChair : SPRITES.chair, x, y - (sc === 3 ? 18 : 10), sc);
-      blit(charSprite(id, { mode: "sit", frame: 0 }), x + (sc === 3 ? 16 : 10), y - (sc === 3 ? 96 : 64) + duck, sc);
-      blit(boss && sitting ? SPRITES.bossArms : SPRITES.chairArms, x, y - (sc === 3 ? 18 : 10), sc);
-      if (sitting) {
-        fill(x + 8, y + 70, 78, 16, "#c9a227");
-        text(CAST[id].name.toUpperCase(), x + 14, y + 82, "#1a1208", 11);
-      }
-    } else {
-      blit(charSprite(id, ag), x, y - 120 + duck, 3);
-    }
-    if (agents[id].spin > performance.now()) {
-      fill(x + 28, y + 10, 10, 10, "#fff6c2");
-    }
-    if (agents[id].bonk > performance.now()) {
-      text("!", x + 40, y - 110, "#ffbf3c", 16);
-    }
-    if (hoverId === id) text(CAST[id].name + " · " + CAST[id].role, spec.x + 8, spec.y - 8, "#fff6c2", 12);
-  }
-
-  function drawDeskFront(id) {
-    const spec = desks[id];
-    blit(id === "chief" ? SPRITES.bossDesk : SPRITES.desk, spec.x + 24, spec.y + 108, 3);
-  }
-
-  function drawSpeech(id) {
-    const ag = agents[id];
-    if (!ag.speech || ag.speechAlpha <= 0) return;
-    const label = clipText(ag.speech, meeting.active ? 42 : 28);
-    const x = (ag.mode === "sit" ? ag.x : ag.x) + 8;
-    const y = ag.y - 78;
-    ctx.globalAlpha = ag.speechAlpha;
-    fill(x, y, Math.min(260, 16 + label.length * 6), 18, "#f4f0d8");
-    fill(x, y, Math.min(260, 16 + label.length * 6), 1, OUT);
-    text(label, x + 6, y + 13, "#1a1208", 10);
-    ctx.globalAlpha = 1;
-  }
-
-  function drawNewsDesk() {
-    const spec = desks.news;
-    const ag = agents.news;
-    const news = live().news || {};
-    const headlines = news.headlines || [];
-    const article = news.article || {};
-    const sentiment = news.sentiment || [];
-    const mons = [[spec.x, spec.y, 120, 72], [spec.x + 130, spec.y - 6, 140, 78], [spec.x + 280, spec.y, 120, 72]];
-    mons.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
-    headlines.slice(0, 4).forEach((h, i) => text(clipText(h.title, 16), spec.x + 4, spec.y + 16 + i * 14, "#d7ffe8", 9));
-    if (!headlines.length) text("FETCHING RSS", spec.x + 8, spec.y + 40, "#ffbf3c", 9);
-    const body = String(article.body || article.title || "Opening live article…");
-    (body.match(/.{1,18}/g) || []).slice(0, 6).forEach((ln, i) => text(ln, spec.x + 136, spec.y + 8 + i * 14, "#d7ffe8", 9));
-    sentiment.slice(0, 4).forEach((row, i) => text(row.symbol, spec.x + 286, spec.y + 18 + i * 16, "#b8ffd4", 9));
-  }
-
-  function drawSocialDesk() {
-    const spec = desks.social;
-    const ag = agents.social;
-    const social = live().social || {};
-    const posts = social.posts || [];
-    const reddit = social.reddit || [];
-    const mentions = social.mentions || [];
-    const mons = [[spec.x, spec.y, 120, 72], [spec.x + 130, spec.y - 6, 140, 78], [spec.x + 280, spec.y, 120, 72]];
-    mons.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
-    posts.slice(0, 4).forEach((p, i) => text(clipText((p.source_label || "") + " " + (p.text || ""), 16), spec.x + 4, spec.y + 16 + i * 14, "#ffe0b8", 8));
-    if (!posts.length) text("Loading social…", spec.x + 6, spec.y + 40, "#ffbf3c", 9);
-    reddit.slice(0, 4).forEach((r, i) => text(clipText((r.source_label || r.subreddit || "") + " " + r.title, 16), spec.x + 134, spec.y + 10 + i * 18, "#f4e4c8", 8));
-    const bars = (mentions[0] && mentions[0].bars) || mentions.map((m) => Number(m.count || 0));
-    const maxV = Math.max.apply(null, (bars.length ? bars : [1]).concat([1]));
-    (bars.length ? bars : [1, 1, 1, 1]).slice(-8).forEach((v, i) => {
-      const bh = Math.max(4, (v / maxV) * 56);
-      fill(spec.x + 286 + i * 12, spec.y + 74 - bh, 9, bh, "#ff9f43");
-    });
   }
 
   function chartMonitor(idx) {
@@ -932,78 +968,210 @@
     return mon;
   }
 
-  function drawChartDesk() {
-    const spec = desks.chart;
-    const ag = agents.chart;
-    const boxes = [[spec.x, spec.y, 130, 74], [spec.x + 140, spec.y - 6, 140, 80], [spec.x + 290, spec.y, 130, 74]];
-    boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
-    boxes.forEach((m, i) => {
-      const mon = chartMonitor(i);
-      drawCandles(mon.bars || [], m[0] + 2, m[1] + 22, m[2] - 4, m[3] - 26, { levels: mon.levels || mon, zoomRecent: 28 });
-      text(clipText((mon.label || mon.symbol || "CHART") + " " + (mon.price_timestamp || ""), 22), m[0] + 4, m[1] + 12, "#d7ffe8", 8);
-      text(mon.last ? Number(mon.last).toFixed(2) : "OFFLINE", m[0] + 4, m[1] + m[3] - 6, mon.live === false ? "#ffbf3c" : "#fff6c2", 9);
+  function monitorBoxes(id) {
+    const spec = desks[id];
+    const boss = id === "chief";
+    const mw = boss ? 78 : 62;
+    const mh = boss ? 50 : 42;
+    const gap = 8;
+    const total = mw * 3 + gap * 2;
+    const left = spec.x + Math.floor((spec.w - total) / 2);
+    const top = spec.y - mh + 4;
+    return [0, 1, 2].map((i) => [left + i * (mw + gap), top, mw, mh]);
+  }
+
+  function paintNewsMonitors(boxes) {
+    const news = live().news || {};
+    const headlines = news.headlines || [];
+    const article = news.article || {};
+    const sentiment = news.sentiment || [];
+    headlines.slice(0, 3).forEach((h, i) => text(clipText(h.title, 10), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, "#d7ffe8", 8));
+    if (!headlines.length) text("FETCHING", boxes[0][0] + 4, boxes[0][1] + 24, "#ffbf3c", 8);
+    const body = String(article.body || article.title || "Opening article…");
+    (body.match(/.{1,10}/g) || []).slice(0, 3).forEach((ln, i) => text(ln, boxes[1][0] + 3, boxes[1][1] + 12 + i * 12, "#d7ffe8", 8));
+    sentiment.slice(0, 3).forEach((row, i) => text(row.symbol, boxes[2][0] + 4, boxes[2][1] + 14 + i * 12, "#b8ffd4", 8));
+  }
+
+  function paintSocialMonitors(boxes) {
+    const social = live().social || {};
+    const posts = social.posts || [];
+    const reddit = social.reddit || [];
+    const mentions = social.mentions || [];
+    posts.slice(0, 3).forEach((p, i) => text(clipText(p.text || "", 10), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, "#ffe0b8", 8));
+    if (!posts.length) text("SOCIAL…", boxes[0][0] + 4, boxes[0][1] + 24, "#ffbf3c", 8);
+    reddit.slice(0, 3).forEach((r, i) => text(clipText(r.title, 10), boxes[1][0] + 3, boxes[1][1] + 12 + i * 12, "#f4e4c8", 8));
+    const bars = (mentions[0] && mentions[0].bars) || mentions.map((m) => Number(m.count || 0));
+    const maxV = Math.max.apply(null, (bars.length ? bars : [1]).concat([1]));
+    (bars.length ? bars : [1, 1, 1, 1]).slice(-6).forEach((v, i) => {
+      const bh = Math.max(3, (v / maxV) * 28);
+      fill(boxes[2][0] + 6 + i * 8, boxes[2][1] + boxes[2][3] - 6 - bh, 6, bh, "#ff9f43");
     });
   }
 
-  function drawSizeDesk() {
-    const spec = desks.size;
+  function paintChartMonitors(boxes) {
+    boxes.forEach((m, i) => {
+      const mon = chartMonitor(i);
+      drawCandles(mon.bars || [], m[0] + 2, m[1] + 12, m[2] - 4, m[3] - 16, { levels: mon.levels || mon, zoomRecent: 18 });
+      text(clipText(mon.symbol || "CHART", 8), m[0] + 3, m[1] + 10, "#d7ffe8", 8);
+    });
+  }
+
+  function paintSizeMonitors(boxes) {
     const size = live().size || {};
     const steps = size.steps || [];
     const meter = size.risk_meter || {};
-      drawMonitor(spec.x, spec.y, 180, 78, spec.color, true);
-      drawMonitor(spec.x + 190, spec.y - 6, 190, 84, spec.color, false);
-    steps.slice(0, 6).forEach((st, i) => {
-      text(st.label, spec.x + 8, spec.y + 16 + i * 13, "#9fe7ff", 9);
-      text(clipText(st.value, 14), spec.x + 88, spec.y + 16 + i * 13, "#e8eefc", 9);
-    });
+    steps.slice(0, 3).forEach((st, i) => text(clipText(st.label + " " + st.value, 11), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, "#9fe7ff", 8));
     const val = Number(meter.value || 0);
-    fill(spec.x + 204, spec.y + 28, 160, 14, "#1a2233");
-    fill(spec.x + 204, spec.y + 28, Math.max(4, val / 100 * 160), 14, meter.color === "red" ? "#ff4d6d" : "#39ff88");
-    text((meter.color || "green").toUpperCase() + " " + val.toFixed(0) + "%", spec.x + 204, spec.y + 62, "#e8eefc", 11);
+    fill(boxes[1][0] + 4, boxes[1][1] + 16, boxes[1][2] - 8, 8, "#1a2233");
+    fill(boxes[1][0] + 4, boxes[1][1] + 16, Math.max(3, val / 100 * (boxes[1][2] - 8)), 8, meter.color === "red" ? "#ff4d6d" : "#39ff88");
+    text((meter.color || "green").toUpperCase() + " " + val.toFixed(0) + "%", boxes[1][0] + 4, boxes[1][1] + 36, "#e8eefc", 8);
+    text(clipText(size.size_label || "SIZE", 11), boxes[2][0] + 3, boxes[2][1] + 24, "#e8eefc", 8);
   }
 
-  function drawVetDesk() {
-    const spec = desks.vet;
+  function paintVetMonitors(boxes) {
     const vet = live().vet || {};
-      drawMonitor(spec.x, spec.y, 230, 80, spec.color, true);
-      drawMonitor(spec.x + 240, spec.y - 4, 150, 84, spec.color, false);
-    (vet.items || []).slice(0, 6).forEach((it, i) => {
+    (vet.items || []).slice(0, 3).forEach((it, i) => {
       const col = it.status === "pass" ? "#39ff88" : it.status === "fail" ? "#ff4d6d" : "#ffbf3c";
-      text((it.status === "pass" ? "✓ " : "· ") + clipText(it.label, 24), spec.x + 6, spec.y + 16 + i * 13, col, 9);
+      text(clipText(it.label, 10), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, col, 8);
     });
-    text(vet.verdict || "PENDING", spec.x + 250, spec.y + 36, "#f0ddff", 14);
+    text(vet.verdict || "PENDING", boxes[1][0] + 6, boxes[1][1] + 26, "#f0ddff", 11);
+    text(clipText(vet.summary || "", 11), boxes[2][0] + 3, boxes[2][1] + 24, "#f0ddff", 8);
   }
 
-  function drawChiefDesk() {
-    const spec = desks.chief;
+  function chiefTicketLabel(ticket) {
+    if (!ticket) return "CLOSED · IDLE";
+    if (ticket.status === "CLOSED · IDLE" || ticket.side === "IDLE" || ticket.label === "CLOSED · IDLE") return "CLOSED · IDLE";
+    return ((ticket.side || "—") + " " + (ticket.ticker || "")).trim();
+  }
+
+  function paintChiefMonitors(boxes) {
     const chief = live().chief || {};
     const ticket = chief.ticket || {};
-    const boxes = [[spec.x, spec.y - 4, 140, 72], [spec.x + 150, spec.y - 8, 150, 76], [spec.x + 310, spec.y - 4, 140, 72]];
-    boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, agents.chief.monitor === i));
-    text("ORDER TICKET", spec.x + 6, spec.y + 12, "#ffe7b0", 9);
-    text((ticket.side || "—") + " " + (ticket.ticker || ""), spec.x + 6, spec.y + 28, "#fff6c2", 11);
-    text((ticket.status || "") + " QTY " + (ticket.qty || 0), spec.x + 6, spec.y + 44, "#e8eefc", 9);
-    text("IN " + Number(ticket.entry || 0).toFixed(2), spec.x + 6, spec.y + 58, "#9fffe0", 9);
+    const positions = chief.positions || [];
     const pnl = chief.pnl || {};
-    text("LIVE P&L", spec.x + 318, spec.y + 16, "#ffe7b0", 9);
-    text("U " + Number(pnl.unrealized || 0).toFixed(2), spec.x + 318, spec.y + 36, "#39ff88", 11);
-    fill(spec.x + 470, spec.y + 70, 10, 36, "#c9a227");
-    fill(spec.x + 456, spec.y + 62, 36, 10, "#ffe08a");
-    fill(spec.x + 500, spec.y + 78, 18, 28, "#1f8a4c");
-    fill(spec.x + 504, spec.y + 64, 12, 16, "#39c46a");
-    if (elijah.state === "LOCKED") {
-      fill(spec.x + 200, spec.y + 20, 70, 16, "#fff6c2");
-      text("LOCKED IN", spec.x + 206, spec.y + 32, "#1a1208", 10);
-    } else if (elijah.state === "IDLE" && agents.chief.mode === "sit" && !meeting.active) {
-      text("feet up", spec.x + 210, spec.y + 28, "#ffe7b0", 9);
+    text("TICKET", boxes[0][0] + 4, boxes[0][1] + 12, "#ffe7b0", 8);
+    text(clipText(chiefTicketLabel(ticket), 12), boxes[0][0] + 4, boxes[0][1] + 26, "#fff6c2", 9);
+    text(clipText(ticket.status || "", 12), boxes[0][0] + 4, boxes[0][1] + 38, "#e8eefc", 8);
+    text("BOOK", boxes[1][0] + 4, boxes[1][1] + 12, "#ffe7b0", 8);
+    if (!positions.length) text("FLAT", boxes[1][0] + 4, boxes[1][1] + 28, "#8ea0c4", 9);
+    positions.slice(0, 2).forEach((p, i) => text((p.symbol || "") + " " + (p.qty || 0), boxes[1][0] + 4, boxes[1][1] + 26 + i * 12, "#e8eefc", 8));
+    text("P&L", boxes[2][0] + 4, boxes[2][1] + 12, "#ffe7b0", 8);
+    text("U " + Number(pnl.unrealized || 0).toFixed(1), boxes[2][0] + 4, boxes[2][1] + 28, "#39ff88", 9);
+    if (elijah.state === "LOCKED") text("LOCKED IN", boxes[1][0] + 8, boxes[1][1] + 40, "#fff6c2", 8);
+  }
+
+  function paintDeskContent(id, boxes) {
+    if (id === "news") paintNewsMonitors(boxes);
+    else if (id === "social") paintSocialMonitors(boxes);
+    else if (id === "chart") paintChartMonitors(boxes);
+    else if (id === "size") paintSizeMonitors(boxes);
+    else if (id === "vet") paintVetMonitors(boxes);
+    else paintChiefMonitors(boxes);
+  }
+
+  function drawWorkstation(id) {
+    const spec = desks[id];
+    const ag = agents[id];
+    const boss = id === "chief";
+    const occupied = !meeting.active && ag.mode === "sit";
+    const duck = occupied && ag.duck > performance.now() ? 4 : 0;
+    const sc = 2;
+    const chairX = spec.x + Math.floor(spec.w / 2) - 32;
+    const chairY = spec.y - 78;
+    fill(spec.x + 10, spec.y + 46, spec.w - 20, 10, "rgba(0,0,0,0.28)");
+    fill(chairX + 18, chairY - 18, 28, 22, boss ? "#8a4a22" : "#3a4258");
+    fill(chairX + 20, chairY - 16, 24, 4, boss ? "#b86a34" : "#55607a");
+    blit(boss ? SPRITES.bossChair : SPRITES.chair, chairX, chairY, sc);
+    if (occupied) {
+      blit(charSprite(id, { mode: "sit", frame: 0, back: true }), chairX + 16, chairY - 58 + duck, sc);
+    }
+    blit(boss ? SPRITES.bossArms : SPRITES.chairArms, chairX, chairY, sc);
+    const top = boss ? "#6b3a22" : "#6b3f24";
+    const hi = boss ? "#8a4e2c" : "#8a5532";
+    const sh = boss ? "#4a2614" : "#4a2a16";
+    fill(spec.x, spec.y, spec.w, 18, top);
+    fill(spec.x + 2, spec.y + 2, spec.w - 4, 3, hi);
+    fill(spec.x + 2, spec.y + 14, spec.w - 4, 3, sh);
+    fill(spec.x + 8, spec.y + 18, 8, 28, sh);
+    fill(spec.x + spec.w - 16, spec.y + 18, 8, 28, sh);
+    fill(spec.x + 28, spec.y + 4, 36, 8, "#1a2233");
+    fill(spec.x + 30, spec.y + 6, 32, 2, "#3a465c");
+    fill(spec.x + 70, spec.y + 5, 10, 6, "#2a3348");
+    fill(spec.x + spec.w - 48, spec.y + 3, 10, 10, "#c45f1c");
+    fill(spec.x + spec.w - 46, spec.y + 5, 6, 3, "#f0a050");
+    if (boss) {
+      fill(spec.x + spec.w - 78, spec.y + 4, 22, 8, "#c9a227");
+      fill(spec.x + spec.w - 76, spec.y + 6, 18, 3, "#ffe08a");
+    }
+    const boxes = monitorBoxes(id);
+    boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
+    paintDeskContent(id, boxes);
+    fill(spec.x + Math.floor(spec.w / 2) - 36, spec.y + 20, 72, 14, "#c9a227");
+    text(CAST[id].name.toUpperCase(), spec.x + Math.floor(spec.w / 2) - 28, spec.y + 31, "#1a1208", 10);
+    if (boss && elijah.state === "IDLE" && occupied && !meeting.active) {
+      text("IDLE", spec.x + 12, spec.y + 14, "#ffe7b0", 8);
     }
   }
 
-  function drawMeetingCorner() {
-    fill(MEETING.x, MEETING.y, MEETING.w, MEETING.h, "#2a2038");
-    blit(SPRITES.table, MEETING.x + 130, MEETING.y + 28, 2);
-    text("MEETING", MEETING.x + 168, MEETING.y + 18, "#ffe7b0", 12);
-    if (meeting.active) text("IN SESSION", MEETING.x + 160, MEETING.y + 96, "#39ff88", 11);
+  function drawWalker(id) {
+    const ag = agents[id];
+    if (ag.mode === "sit") return;
+    const duck = ag.duck > performance.now() ? 6 : 0;
+    blit(charSprite(id, ag), ag.x, ag.y - 96 + duck, 2);
+    if (ag.spin > performance.now()) fill(ag.x + 20, ag.y - 10, 8, 8, "#fff6c2");
+    if (ag.bonk > performance.now()) text("!", ag.x + 28, ag.y - 100, "#ffbf3c", 14);
+  }
+
+  function drawMeetingPerson(id) {
+    const ag = agents[id];
+    if (!(meeting.active && ag.mode === "sit")) return;
+    const seat = MEETING_SEATS[id];
+    blit(id === "chief" ? SPRITES.bossChair : SPRITES.chair, seat.x, seat.y - 10, 2);
+    blit(charSprite(id, { mode: "sit", frame: 0 }), seat.x + 10, seat.y - 64, 2);
+  }
+
+  function drawSpeech(id) {
+    const ag = agents[id];
+    if (!ag.speech || ag.speechAlpha <= 0) return;
+    const label = clipText(ag.speech, meeting.active ? 36 : 24);
+    const sittingDesk = !meeting.active && ag.mode === "sit";
+    const x = sittingDesk ? desks[id].x + 8 : ag.x;
+    const y = sittingDesk ? desks[id].y - 148 : ag.y - 112;
+    ctx.globalAlpha = ag.speechAlpha;
+    fill(x, y, Math.min(200, 16 + label.length * 6), 16, "#f4f0d8");
+    fill(x, y, Math.min(200, 16 + label.length * 6), 1, OUT);
+    text(label, x + 6, y + 12, "#1a1208", 9);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawMeetingRoom() {
+    const x = MEETING.x;
+    const y = MEETING.y;
+    const w = MEETING.w;
+    const h = MEETING.h;
+    fill(x, y, w, h, "#2c3348");
+    fill(x + 8, y + 8, w - 16, h - 16, "#3a2a4a");
+    fill(x, y, w, 8, "#8a93a8");
+    fill(x, y + h - 8, w, 8, "#8a93a8");
+    fill(x + w - 8, y, 8, h, "#8a93a8");
+    fill(x, y, 8, 118, "#8a93a8");
+    fill(x, y + 198, 8, h - 198, "#8a93a8");
+    fill(x + 10, y + 10, w - 20, h - 20, "rgba(140, 190, 220, 0.18)");
+    for (let gx = x + 28; gx < x + w - 16; gx += 48) fill(gx, y + 8, 3, h - 16, "#9aa6bc");
+    fill(x + 8, y + 118, 10, 80, "#c5cede");
+    fill(x + 168, y + 28, 140, 70, "#eef3ea");
+    fill(x + 168, y + 28, 140, 2, OUT);
+    text("HUDDLE", x + 210, y + 46, "#1a1208", 11);
+    text("6 SEATS", x + 206, y + 64, "#243044", 10);
+    fill(x + 86, y + 128, 160, 56, "#5a3a22");
+    fill(x + 90, y + 132, 152, 8, "#7a5230");
+    fill(x + 96, y + 184, 8, 28, "#3e2614");
+    fill(x + 228, y + 184, 8, 28, "#3e2614");
+    [[x + 70, y + 108], [x + 150, y + 100], [x + 230, y + 108], [x + 70, y + 200], [x + 150, y + 214], [x + 230, y + 200]].forEach(([cx, cy]) => {
+      blit(SPRITES.chair, cx, cy, 2);
+    });
+    text("MEETING", x + 128, y + 24, "#ffe7b0", 12);
+    if (meeting.active) text("IN SESSION", x + 122, y + h - 22, "#39ff88", 11);
   }
 
   function drawPapers() {
@@ -1027,10 +1195,10 @@
   function hitTest(mx, my) {
     for (const id of DESK_ORDER) {
       const d = desks[id];
-      if (mx >= d.x - 6 && mx <= d.x + d.w && my >= d.y - 36 && my <= d.y + 210) return id;
+      if (mx >= d.x - 8 && mx <= d.x + d.w + 8 && my >= d.y - 120 && my <= d.y + 52) return id;
     }
-    if (mx >= 560 && mx <= 1020 && my >= 28 && my <= 218) return "screen";
-    if (mx >= 40 && mx <= 280 && my >= 40 && my <= 160) return "whiteboard";
+    if (mx >= GIANT.x && mx <= GIANT.x + GIANT.w && my >= GIANT.y && my <= GIANT.y + GIANT.h) return "screen";
+    if (mx >= 228 && mx <= 492 && my >= 14 && my <= 182) return "whiteboard";
     if (mx >= MEETING.x && mx <= MEETING.x + MEETING.w && my >= MEETING.y && my <= MEETING.y + MEETING.h) return "meeting";
     return null;
   }
@@ -1126,7 +1294,7 @@
       const chief = data.chief || {};
       const t = chief.ticket || {};
       const pnl = chief.pnl || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · ORDER TICKET</h3><div class="zoom-scroll"><p><strong>${escapeHtml(t.side)} ${escapeHtml(t.ticker)}</strong> · ${escapeHtml(t.status)}</p><p>Qty ${escapeHtml(t.qty)} · Entry ${Number(t.entry || 0).toFixed(4)}</p><p>Stop ${Number(t.stop || 0).toFixed(4)} · Target ${Number(t.target || 0).toFixed(4)}</p></div></section>`;
+      html += `<section class="zoom-monitor"><h3>MONITOR 1 · ORDER TICKET</h3><div class="zoom-scroll"><p><strong>${escapeHtml(chiefTicketLabel(t))}</strong> · ${escapeHtml(t.status)}</p><p>Qty ${escapeHtml(t.qty)} · Entry ${Number(t.entry || 0).toFixed(4)}</p><p>Stop ${Number(t.stop || 0).toFixed(4)} · Target ${Number(t.target || 0).toFixed(4)}</p></div></section>`;
       html += `<section class="zoom-monitor"><h3>MONITOR 2 · POSITIONS</h3><div class="zoom-scroll">`;
       (chief.positions || []).forEach((p) => { html += `<div class="pos-row"><strong>${escapeHtml(p.symbol)}</strong> ${escapeHtml(p.qty)}</div>`; });
       if (!(chief.positions || []).length) html += `<p>No open positions on the live/paper book.</p>`;
@@ -1196,15 +1364,10 @@
     stepAgents(now);
     drawRoom();
     drawGiantScreen();
-    drawMeetingCorner();
-    drawNewsDesk();
-    drawSocialDesk();
-    drawChartDesk();
-    drawSizeDesk();
-    drawVetDesk();
-    drawChiefDesk();
-    DESK_ORDER.forEach((id) => drawDeskFront(id));
-    DESK_ORDER.forEach((id) => drawSeated(id));
+    drawMeetingRoom();
+    DESK_ORDER.forEach((id) => drawWorkstation(id));
+    DESK_ORDER.forEach((id) => drawMeetingPerson(id));
+    DESK_ORDER.forEach((id) => drawWalker(id));
     DESK_ORDER.forEach((id) => drawSpeech(id));
     drawPapers();
     if (tradeFx.mode === "close" && !tradeFx.win && !reduced()) {
