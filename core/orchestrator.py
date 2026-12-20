@@ -25,6 +25,7 @@ from config import Settings
 from core.broker import AlpacaPaperBroker
 from core.demo_feed import DemoMarketFeed
 from core.event_bus import EventBus
+from core.learning_engine import LearningEngine
 from core.risk_manager import RiskManager
 from models.schemas import (
     CatalystReport,
@@ -52,6 +53,8 @@ class TradingOrchestrator:
         self.risk_manager = risk_manager or RiskManager(settings)
         self.broker = broker or AlpacaPaperBroker(settings)
         self.telegram = TelegramNotifier(settings)
+        self.learning = LearningEngine(settings)
+        self._last_position_prices: dict[str, float] = {}
 
         # Strictly 4 specialized AI agents
         self.volume_scanner = VolumeScannerAgent(settings)
@@ -68,6 +71,7 @@ class TradingOrchestrator:
             min_skeptic_confidence=settings.min_skeptic_confidence,
             min_risk_reward=settings.min_risk_reward,
         )
+        self._sync_learning_runtime()
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -95,6 +99,7 @@ class TradingOrchestrator:
             self.bus.stats["wins"] = 8
             self.bus.stats["losses"] = 4
             await self.bus.push_account(self.demo_feed.get_account_snapshot())
+            await self.bus.push_learning_summary(self.learning.summary())
 
         if self.telegram.enabled:
             await self.telegram.send_message(
@@ -121,6 +126,9 @@ class TradingOrchestrator:
     async def run_demo_cycle(self) -> DecisionRecord:
         """Execute one full realistic 4-agent cycle in --demo mode."""
         assert self.demo_feed is not None
+        self.demo_feed.advance_cycle()
+        await self._reconcile_learning(is_demo=True)
+        self._apply_adaptive_filters()
         account = self.demo_feed.get_account_snapshot()
         await self.bus.push_account(account)
 
@@ -129,6 +137,13 @@ class TradingOrchestrator:
         anomaly, catalyst, candles = self.demo_feed.next_scenario()
         await self.bus.push_candles(anomaly.symbol, candles)
         await self.bus.push_volume_anomaly(anomaly)
+        self.learning.record_scan_sample(
+            symbol=anomaly.symbol,
+            relative_volume=anomaly.relative_volume,
+            change_pct=anomaly.change_pct,
+            atr_14=anomaly.atr_14,
+            price=anomaly.price,
+        )
         self.bus.record_scan_cycle(hit=True)
         await self.bus.update_agent(
             "volume_scanner",
@@ -161,6 +176,8 @@ class TradingOrchestrator:
             return
 
         account = await asyncio.to_thread(self.broker.get_account_snapshot)
+        await self._reconcile_learning(is_demo=False, account=account)
+        self._apply_adaptive_filters()
         await self.bus.push_account(account)
 
         if not account.market_open:
@@ -216,6 +233,13 @@ class TradingOrchestrator:
             if candles:
                 await self.bus.push_candles(anomaly.symbol, candles)
             await self.bus.push_volume_anomaly(anomaly)
+            self.learning.record_scan_sample(
+                symbol=anomaly.symbol,
+                relative_volume=anomaly.relative_volume,
+                change_pct=anomaly.change_pct,
+                atr_14=anomaly.atr_14,
+                price=anomaly.price,
+            )
             self.bus.record_scan_cycle(hit=True)
             await self.bus.update_agent(
                 "volume_scanner",
@@ -278,7 +302,8 @@ class TradingOrchestrator:
             active_symbol=anomaly.symbol,
             last_summary=f"Calculating levels & 1% max risk sizing for {anomaly.symbol}...",
         )
-        plan = await self.tactician.build_plan(anomaly, catalyst, account)
+        learning_context = self.learning.learning_context(anomaly.symbol)
+        plan = await self.tactician.build_plan(anomaly, catalyst, account, learning_context=learning_context)
         await self.bus.update_agent(
             "tactician",
             "COMPLETE",
@@ -307,7 +332,9 @@ class TradingOrchestrator:
             active_symbol=anomaly.symbol,
             last_summary=f"Auditing {anomaly.symbol} {plan.direction} for traps & risk flaws...",
         )
-        verdict = await self.skeptic.deliberate(anomaly, catalyst, plan, account, risk_check)
+        verdict = await self.skeptic.deliberate(
+            anomaly, catalyst, plan, account, risk_check, learning_context=learning_context
+        )
         await self.bus.update_agent(
             "skeptic",
             "COMPLETE",
@@ -321,7 +348,9 @@ class TradingOrchestrator:
         if verdict.command in ("BUY", "SELL") and not verdict.guardrail_override:
             if is_demo and self.demo_feed:
                 side = "buy" if verdict.command == "BUY" else "sell"
-                self.demo_feed.simulate_fill(anomaly.symbol, side, plan.position_size, plan.entry_price)
+                rotated = self.demo_feed.simulate_fill(anomaly.symbol, side, plan.position_size, plan.entry_price)
+                if rotated and any(t.get("symbol") == str(rotated.get("symbol")) for t in self.learning.open_trades):
+                    self._journal_closed_snapshot(rotated, catalyst_category=catalyst.catalyst_category)
                 self.risk_manager.record_trade_timestamp(anomaly.symbol)
                 execution = OrderExecutionResult(
                     executed=True,
@@ -338,6 +367,22 @@ class TradingOrchestrator:
                 execution = await asyncio.to_thread(self.broker.submit_bracket_order, plan, verdict)
                 if execution.executed:
                     self.risk_manager.record_trade_timestamp(anomaly.symbol)
+            if execution.executed:
+                self.learning.record_executed_trade(
+                    symbol=anomaly.symbol,
+                    side=execution.side or ("buy" if verdict.command == "BUY" else "sell"),
+                    entry_price=float(execution.entry_price or plan.entry_price),
+                    qty=int(execution.qty or plan.position_size),
+                    catalyst_category=catalyst.catalyst_category,
+                    rvol=anomaly.relative_volume,
+                    risk_reward=plan.risk_reward_ratio,
+                    skeptic_confidence=verdict.confidence,
+                    notes=f"{catalyst.catalyst_category} | {plan.setup_type}",
+                    stop_loss=plan.stop_loss,
+                    take_profit=plan.take_profit,
+                )
+                self._sync_learning_runtime()
+                await self.bus.push_learning_summary(self.learning.summary())
         else:
             execution = OrderExecutionResult(
                 executed=False,
@@ -382,6 +427,66 @@ class TradingOrchestrator:
             await self.telegram.send_decision_alert(record)
 
         return record
+
+    def _apply_adaptive_filters(self) -> None:
+        """Apply bounded adaptive filters. Hard risk rails stay locked."""
+        self.learning.apply_adaptive_thresholds(self.settings)
+        self.learning.enforce_hard_limits(self.settings)
+        self.risk_manager.settings = self.settings
+        self._sync_learning_runtime()
+
+    def _sync_learning_runtime(self) -> None:
+        summary = self.learning.summary()
+        self.bus.set_learning_summary(summary)
+        thresholds = summary.get("adaptive_thresholds") or {}
+        self.bus.configure_runtime(
+            min_relative_volume=thresholds.get("min_relative_volume", self.settings.min_relative_volume),
+            min_skeptic_confidence=thresholds.get("min_skeptic_confidence", self.settings.min_skeptic_confidence),
+            min_risk_reward=thresholds.get("min_risk_reward", self.settings.min_risk_reward),
+        )
+        closed = int(summary.get("closed_trades") or 0)
+        if closed:
+            self.bus.stats["wins"] = int(summary.get("wins") or 0)
+            self.bus.stats["losses"] = int(summary.get("losses") or 0)
+            self.bus.stats["win_rate_pct"] = float(summary.get("rolling_win_rate_pct") or 0.0)
+
+    def _journal_closed_snapshot(self, snapshot: dict, catalyst_category: str = "none") -> None:
+        self.learning.record_closed_outcome(
+            symbol=str(snapshot["symbol"]),
+            exit_price=float(snapshot["exit_price"]),
+            side=str(snapshot.get("side") or "buy"),
+            entry_price=float(snapshot.get("entry_price") or snapshot["exit_price"]),
+            qty=int(snapshot.get("qty") or 0),
+            catalyst_category=catalyst_category,
+            notes=f"Demo simulated close ({snapshot.get('reason', 'aged')})",
+        )
+
+    async def _reconcile_learning(self, is_demo: bool, account=None) -> None:
+        """Close journaled trades whose positions have left the book."""
+        if is_demo and self.demo_feed:
+            open_symbols = {str(t.get("symbol")) for t in self.learning.open_trades}
+            for snapshot in self.demo_feed.close_aged_positions(max_age_cycles=2):
+                if str(snapshot.get("symbol")) in open_symbols:
+                    self._journal_closed_snapshot(snapshot)
+            live_account = self.demo_feed.get_account_snapshot()
+        else:
+            live_account = account
+        if live_account is None:
+            return
+        prices = {p.symbol.upper(): float(p.current_price) for p in live_account.open_positions}
+        prices.update(self._last_position_prices)
+        closed = self.learning.reconcile_closed_positions(
+            open_symbols=[p.symbol for p in live_account.open_positions],
+            price_by_symbol=prices,
+        )
+        self._last_position_prices = {
+            p.symbol.upper(): float(p.current_price) for p in live_account.open_positions
+        }
+        if closed:
+            self._sync_learning_runtime()
+            await self.bus.push_learning_summary(self.learning.summary())
+        else:
+            self._sync_learning_runtime()
 
     async def _sleep_interruptible(self, seconds: float) -> None:
         try:

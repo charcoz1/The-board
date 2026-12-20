@@ -12,6 +12,20 @@
     exchange: { id: "alpaca", x: 1880, y: 340, w: 380, h: 510, color: "#3b82f6", title: "ALPACA EXCHANGE" },
     catalyst: { id: "news_catalyst", x: 190, y: 980, w: 450, h: 400, color: "#c084fc", title: "CATALYST NEWSROOM HQ" },
     tactician: { id: "tactician", x: 1480, y: 980, w: 450, h: 400, color: "#f59e0b", title: "TACTICIAN WAR ROOM" },
+    memory: { id: "memory", x: 980, y: 990, w: 250, h: 300, color: "#a78bfa", title: "AI MEMORY VAULT" },
+  };
+
+  const LANDMARKS = {
+    capitol: { key: "capitol", x: 930, y: 200, w: 540, h: 500, title: "Capitol / President" },
+    scanner: { key: "scanner", x: 150, y: 330, w: 390, h: 530, title: "Volume Scanner Tower" },
+    catalyst: { key: "catalyst", x: 190, y: 980, w: 450, h: 400, title: "Catalyst Newsroom" },
+    tactician: { key: "tactician", x: 1480, y: 980, w: 450, h: 400, title: "Tactician War Room" },
+    exchange: { key: "exchange", x: 1880, y: 340, w: 380, h: 510, title: "Alpaca Exchange" },
+    memory: { key: "memory", x: 980, y: 990, w: 250, h: 300, title: "AI Memory Vault" },
+    plaza: { key: "plaza", x: 860, y: 700, w: 520, h: 160, title: "Bull & Bear Plaza" },
+    stalls: { key: "stalls", x: 548, y: 868, w: 250, h: 100, title: "Wall St. Coffee & Ramen" },
+    monorail: { key: "monorail", x: 80, y: 232, w: 2240, h: 58, title: "Maglev Monorail" },
+    harbor: { key: "harbor", x: 0, y: 1456, w: 2400, h: 44, title: "Waterfront Harbor" },
   };
 
   const JUMPS = {
@@ -21,6 +35,11 @@
     catalyst: { x: 415, y: 1235, zoom: 1.9 },
     tactician: { x: 1705, y: 1235, zoom: 1.9 },
     exchange: { x: 2070, y: 680, zoom: 1.7 },
+    memory: { x: 1105, y: 1140, zoom: 1.7 },
+    plaza: { x: 1120, y: 790, zoom: 1.55 },
+    stalls: { x: 700, y: 920, zoom: 1.95 },
+    monorail: { x: 1200, y: 260, zoom: 1.35 },
+    harbor: { x: 1200, y: 1460, zoom: 1.45 },
   };
 
   const ROADS_H = [
@@ -51,6 +70,19 @@
     keys: {},
     hoverJump: "overview",
     sim: null,
+    pedestrians: [],
+    boats: [],
+    rain: [],
+    steam: [],
+    atmosphere: "CLEAR",
+    reducedMotion: false,
+    inspector: null,
+    pointerDown: null,
+    dragged: false,
+    chopper: { x: 2068, y: 318, flying: false, t: 0, rotor: 0 },
+    monorailX: 120,
+    lessonPulse: 0,
+    lastLessonCount: 0,
   };
 
   const cam = { x: 1200, y: 760, zoom: 0.55, tx: 1200, ty: 760, tz: 0.55 };
@@ -193,6 +225,32 @@
         });
       }
     });
+    city.pedestrians = [];
+    for (let i = 0; i < 18; i++) {
+      city.pedestrians.push({
+        x: 80 + hash(i + 21) * 2200,
+        y: i % 2 ? 868 : 1390,
+        dir: i % 3 === 0 ? -1 : 1,
+        speed: 18 + (i % 5) * 3,
+        item: i % 2 ? "case" : "coffee",
+        hue: i % 3 === 0 ? "#67e8f9" : i % 3 === 1 ? "#fbbf24" : "#f9a8d4",
+      });
+    }
+    city.boats = [
+      { x: 180, y: 1476, speed: 28, color: "#67e8f9" },
+      { x: 920, y: 1482, speed: 22, color: "#fbbf24" },
+      { x: 1680, y: 1474, speed: 34, color: "#a78bfa" },
+    ];
+    city.rain = [];
+    for (let i = 0; i < 90; i++) {
+      city.rain.push({
+        x: hash(i + 40) * WORLD_W,
+        y: hash(i + 80) * WORLD_H,
+        len: 8 + hash(i + 3) * 10,
+        speed: 220 + hash(i + 11) * 140,
+      });
+    }
+    city.steam = [];
   }
 
   function canvasMetrics(canvas) {
@@ -218,8 +276,11 @@
   function clampCamera() {
     const viewW = city.viewW || 1200;
     const viewH = city.viewH || 640;
-    const halfW = viewW / (2 * cam.zoom);
-    const halfH = viewH / (2 * cam.zoom);
+    // Clamp destination against target zoom so close-up jumps are not pulled
+    // back toward the overview while the camera is still lerping in.
+    const zoom = Math.max(cam.tz || cam.zoom, MIN_ZOOM);
+    const halfW = viewW / (2 * zoom);
+    const halfH = viewH / (2 * zoom);
     if (halfW * 2 >= WORLD_W) cam.tx = WORLD_W / 2;
     else cam.tx = clamp(cam.tx, halfW, WORLD_W - halfW);
     if (halfH * 2 >= WORLD_H) cam.ty = WORLD_H / 2;
@@ -245,6 +306,136 @@
   }
 
   window.cityJumpTo = jumpTo;
+
+  function announceCity(message) {
+    const live = document.getElementById("city-live-status");
+    if (live && message) live.textContent = message;
+  }
+
+  function inspectorCopy(key) {
+    const state = desk();
+    const agents = state.agents || {};
+    const learn = state.learning_summary || liveDesk().learning_summary || {};
+    const p = state.active_pipeline || {};
+    if (key === "memory") {
+      const lessons = (learn.recent_lessons || []).slice(0, 3).join(" · ") || "Awaiting first closed-trade lesson";
+      return {
+        title: "AI Memory Vault",
+        lines: [
+          "Learned lessons: " + (learn.total_lessons || 0),
+          "Market regime: " + (learn.market_regime || "QUIET"),
+          "Adaptation score: " + (learn.adaptation_score || 0),
+          lessons,
+        ],
+      };
+    }
+    if (key === "plaza") {
+      return {
+        title: "Bull & Bear Neon Plaza",
+        lines: [
+          "Cyber-bull and cyber-bear statues watching the tape.",
+          "Holographic fountain is live. Traders with briefcases and coffee are on the sidewalks.",
+          "Desk win rate: " + Number((state.stats || {}).win_rate_pct || 0).toFixed(1) + "%",
+        ],
+      };
+    }
+    if (key === "stalls") {
+      return {
+        title: "Wall St. Coffee & Late-Night Ramen",
+        lines: [
+          "24/7 coffee cart steaming on the west corner.",
+          "Late-night ramen stand glowing on the east curb.",
+          "City session: " + ((state.account || {}).market_session || "DEMO_LIVE"),
+        ],
+      };
+    }
+    if (key === "monorail") {
+      return {
+        title: "Elevated Maglev Monorail",
+        lines: [
+          "Neon transit looping the upper skyline with lit windows.",
+          "Station stops: Scanner, Capitol, Exchange.",
+          "Active ticker: " + (p.symbol || state.tape_symbol || "NVDA"),
+        ],
+      };
+    }
+    if (key === "harbor") {
+      return {
+        title: "Waterfront Harbor",
+        lines: [
+          "Dark-blue harbor with reflected neon and cruising boats.",
+          "Equity: $" + Number((state.account || {}).equity || 0).toLocaleString(),
+        ],
+      };
+    }
+    const map = {
+      capitol: ["skeptic", "Capitol / President"],
+      scanner: ["volume_scanner", "Volume Scanner Tower"],
+      catalyst: ["news_catalyst", "Catalyst Newsroom"],
+      tactician: ["tactician", "Tactician War Room"],
+      exchange: ["alpaca", "Alpaca Exchange"],
+    };
+    const pair = map[key] || ["skeptic", "Landmark"];
+    const ag = agents[pair[0]] || {};
+    const lines = [
+      "Status: " + (ag.state || (key === "exchange" ? "READY" : "IDLE")),
+      "Thought: " + (ag.last_summary || bubbleText(pair[0] === "alpaca" ? "skeptic" : pair[0]) || "Standing by"),
+      "Symbol: " + (ag.active_symbol || p.symbol || "---"),
+    ];
+    if (key === "capitol" && p.verdict) {
+      lines.push("Verdict: " + p.verdict.command + " (" + p.verdict.confidence + "%)");
+    }
+    if (key === "exchange") {
+      const exec = p.execution || {};
+      lines.push(exec.executed ? "Last fill: " + (exec.order_id || "FILLED") : "No live fill this cycle");
+    }
+    return { title: pair[1], lines: lines };
+  }
+
+  function openInspector(key, silent) {
+    const copy = inspectorCopy(key);
+    city.inspector = key;
+    const panel = document.getElementById("city-inspector");
+    const title = document.getElementById("inspector-title");
+    const body = document.getElementById("inspector-body");
+    if (!panel || !title || !body) return;
+    title.textContent = copy.title;
+    body.innerHTML = copy.lines.map((line) => "<p>" + line + "</p>").join("");
+    panel.hidden = false;
+    if (!silent) announceCity(copy.title + " inspector opened");
+  }
+
+  function closeInspector() {
+    city.inspector = null;
+    const panel = document.getElementById("city-inspector");
+    if (panel) panel.hidden = true;
+  }
+
+  function inspectLandmark(key, instant) {
+    if (JUMPS[key]) jumpTo(key, instant === true);
+    openInspector(key);
+    const wrap = document.getElementById("city-canvas-wrap");
+    if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ block: "nearest", behavior: city.reducedMotion ? "auto" : "smooth" });
+  }
+
+  window.cityInspect = inspectLandmark;
+
+  function hitLandmark(wx, wy) {
+    const keys = Object.keys(LANDMARKS);
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const lm = LANDMARKS[keys[i]];
+      if (wx >= lm.x && wx <= lm.x + lm.w && wy >= lm.y && wy <= lm.y + lm.h) return lm.key;
+      if (lm.key === "stalls" && wx >= 1640 && wx <= 1860 && wy >= 868 && wy <= 968) return "stalls";
+    }
+    return null;
+  }
+
+  window.cityOnLearning = function (learn) {
+    const count = Number((learn && learn.total_lessons) || 0);
+    if (count > city.lastLessonCount) city.lessonPulse = 1;
+    city.lastLessonCount = count;
+    if (city.inspector === "memory") openInspector("memory");
+  };
 
   function spawnCourier(fromKey, toKey, color, symbol) {
     const a = BUILDINGS[fromKey];
@@ -284,8 +475,16 @@
         progress: 0,
         color: pipeline.verdict && pipeline.verdict.command === "SELL" ? "#ff4d6d" : "#00f59b",
       });
+      launchChopper();
     }
   };
+
+  function launchChopper() {
+    city.chopper.flying = true;
+    city.chopper.t = 0;
+    city.chopper.x = 2068;
+    city.chopper.y = 318;
+  }
 
   function startVisualSim() {
     const badge = document.getElementById("city-sim-badge");
@@ -382,6 +581,7 @@
         sim.stage = "EXECUTE";
         spawnCourier("capitol", "exchange", "#00f59b", "NVDA");
         city.beams.push({ progress: 0, color: "#00f59b" });
+        launchChopper();
         jumpTo("exchange");
       }
     } else {
@@ -1139,15 +1339,318 @@
     ctx.fillStyle = b.color;
     ctx.font = "800 14px JetBrains Mono, monospace";
     ctx.fillText(b.title, b.x + b.w / 2, b.y + 12);
+    drawHelipad(ctx);
+  }
+
+  function drawHelipad(ctx) {
+    const hx = 2068;
+    const hy = 328;
+    ctx.strokeStyle = "#93c5fd";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 22, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#dbeafe";
+    ctx.font = "800 11px JetBrains Mono, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("H", hx, hy + 4);
+    const chop = city.chopper;
+    ctx.save();
+    ctx.translate(chop.x, chop.y);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(-12, -4, 24, 8);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(8, -3, 8, 6);
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 2;
+    const spin = city.reducedMotion ? 0.4 : chop.rotor;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(spin) * 16, Math.sin(spin) * 4 - 8);
+    ctx.lineTo(Math.cos(spin + Math.PI) * 16, Math.sin(spin + Math.PI) * 4 - 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMemoryVault(ctx) {
+    const b = BUILDINGS.memory;
+    const learn = (desk().learning_summary || liveDesk().learning_summary || {});
+    const pulse = city.lessonPulse > 0 ? 18 + city.lessonPulse * 16 : 10;
+    ctx.fillStyle = "#140f28";
+    ctx.fillRect(b.x, b.y + 28, b.w, b.h - 28);
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = b.color;
+    ctx.shadowBlur = pulse;
+    ctx.strokeRect(b.x, b.y + 28, b.w, b.h - 28);
+    ctx.shadowBlur = 0;
+    const cx = b.x + b.w / 2;
+    const cy = b.y + 150;
+    const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 54);
+    glow.addColorStop(0, "rgba(196, 181, 253, 0.95)");
+    glow.addColorStop(1, "rgba(76, 29, 149, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 54, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#c4b5fd";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 28);
+    ctx.lineTo(cx + 22, cy);
+    ctx.lineTo(cx, cy + 28);
+    ctx.lineTo(cx - 22, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#ede9fe";
+    ctx.font = "800 12px JetBrains Mono, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(b.title, cx, b.y + 22);
+    ctx.fillStyle = "#ddd6fe";
+    ctx.font = "700 11px JetBrains Mono, monospace";
+    ctx.fillText((learn.total_lessons || 0) + " LESSONS", cx, b.y + b.h - 36);
+    ctx.fillText(learn.market_regime || "QUIET", cx, b.y + b.h - 18);
+  }
+
+  function drawPlaza(ctx) {
+    const x = 860;
+    const y = 700;
+    const w = 520;
+    const h = 160;
+    ctx.fillStyle = "#10261c";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 18);
+    else ctx.rect(x, y, w, h);
+    ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      const tx = x + 36 + i * 80;
+      ctx.fillStyle = "#3b2a18";
+      ctx.fillRect(tx, y + 28, 5, 18);
+      ctx.fillStyle = i % 2 ? "#22c55e" : "#166534";
+      ctx.beginPath();
+      ctx.arc(tx + 2, y + 24, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(x + 70, y + 118, 36, 8);
+    ctx.fillRect(x + 410, y + 118, 36, 8);
+    // Bull
+    ctx.fillStyle = "#00f59b";
+    ctx.shadowColor = "#00f59b";
+    ctx.shadowBlur = 16;
+    ctx.fillRect(x + 118, y + 78, 54, 22);
+    ctx.fillRect(x + 160, y + 64, 18, 16);
+    ctx.fillRect(x + 124, y + 98, 8, 16);
+    ctx.fillRect(x + 154, y + 98, 8, 16);
+    ctx.shadowBlur = 0;
+    // Bear
+    ctx.fillStyle = "#ff4d6d";
+    ctx.shadowColor = "#ff4d6d";
+    ctx.shadowBlur = 16;
+    ctx.fillRect(x + 348, y + 80, 50, 22);
+    ctx.beginPath();
+    ctx.arc(x + 348, y + 78, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(x + 356, y + 100, 8, 16);
+    ctx.fillRect(x + 382, y + 100, 8, 16);
+    ctx.shadowBlur = 0;
+    // Fountain
+    const fx = x + w / 2;
+    const fy = y + 92;
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.8)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const r = 10 + i * 10 + (city.reducedMotion ? 0 : (city.t * 18 + i * 8) % 10);
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 18, r, r * 0.35, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#67e8f9";
+    ctx.fillRect(fx - 4, fy - 18, 8, 28);
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "800 11px JetBrains Mono, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("BULL & BEAR PLAZA", fx, y + 48);
+  }
+
+  function drawStall(ctx, x, y, title, accent) {
+    ctx.fillStyle = "#1f1630";
+    ctx.fillRect(x, y + 18, 92, 52);
+    ctx.fillStyle = accent;
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 ? accent : "#f8fafc";
+      ctx.fillRect(x + i * 16, y + 8, 16, 12);
+    }
+    ctx.fillStyle = "#0b1220";
+    ctx.fillRect(x + 8, y + 28, 76, 18);
+    ctx.fillStyle = accent;
+    ctx.font = "800 9px JetBrains Mono, monospace";
+    ctx.textAlign = "center";
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 10;
+    ctx.fillText(title, x + 46, y + 41);
+    ctx.shadowBlur = 0;
+    if (!city.reducedMotion) {
+      for (let i = 0; i < 3; i++) {
+        const sy = y + 6 - ((city.t * 18 + i * 9) % 22);
+        ctx.fillStyle = "rgba(226, 232, 240, " + (0.45 - i * 0.1) + ")";
+        ctx.beginPath();
+        ctx.arc(x + 30 + i * 12, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawStalls(ctx) {
+    drawStall(ctx, 560, 888, "WALL ST COFFEE", "#fbbf24");
+    drawStall(ctx, 1688, 888, "LATE RAMEN", "#fb7185");
+  }
+
+  function drawHarbor(ctx, dt) {
+    const y = 1458;
+    const water = ctx.createLinearGradient(0, y, 0, WORLD_H);
+    water.addColorStop(0, "#08203a");
+    water.addColorStop(1, "#04101f");
+    ctx.fillStyle = water;
+    ctx.fillRect(0, y, WORLD_W, WORLD_H - y);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+    ctx.beginPath();
+    for (let x = 0; x <= WORLD_W; x += 18) {
+      const yy = y + 10 + Math.sin((city.reducedMotion ? 0 : city.t) * 2 + x * 0.04) * 3;
+      if (x === 0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+    city.boats.forEach((boat) => {
+      if (!city.reducedMotion) {
+        boat.x += boat.speed * dt;
+        if (boat.x > WORLD_W + 30) boat.x = -30;
+      }
+      ctx.fillStyle = boat.color;
+      ctx.shadowColor = boat.color;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(boat.x, boat.y);
+      ctx.lineTo(boat.x + 22, boat.y);
+      ctx.lineTo(boat.x + 16, boat.y + 8);
+      ctx.lineTo(boat.x + 4, boat.y + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    });
+  }
+
+  function drawMonorail(ctx, dt) {
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.7)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(40, 258);
+    ctx.lineTo(WORLD_W - 40, 258);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(34, 211, 238, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(40, 252);
+    ctx.lineTo(WORLD_W - 40, 252);
+    ctx.stroke();
+    [345, 1200, 2070].forEach((sx) => {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(sx - 16, 246, 32, 18);
+      ctx.fillStyle = "#67e8f9";
+      ctx.fillRect(sx - 10, 250, 20, 4);
+    });
+    if (!city.reducedMotion) {
+      city.monorailX += 70 * dt;
+      if (city.monorailX > WORLD_W + 80) city.monorailX = -120;
+    }
+    const tx = city.monorailX;
+    ctx.fillStyle = "#082f49";
+    ctx.strokeStyle = "#67e8f9";
+    ctx.shadowColor = "#22d3ee";
+    ctx.shadowBlur = 14;
+    ctx.fillRect(tx, 236, 108, 20);
+    ctx.strokeRect(tx, 236, 108, 20);
+    ctx.shadowBlur = 0;
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = "#fde68a";
+      ctx.fillRect(tx + 8 + i * 18, 241, 10, 8);
+    }
+  }
+
+  function drawPedestrians(ctx, dt) {
+    city.pedestrians.forEach((p) => {
+      if (!city.reducedMotion) {
+        p.x += p.dir * p.speed * dt;
+        if (p.x > WORLD_W + 10) p.x = -10;
+        if (p.x < -10) p.x = WORLD_W + 10;
+      }
+      ctx.fillStyle = p.hue;
+      ctx.fillRect(p.x, p.y, 5, 10);
+      ctx.beginPath();
+      ctx.arc(p.x + 2.5, p.y - 3, 3, 0, Math.PI * 2);
+      ctx.fill();
+      if (p.item === "case") {
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(p.x + 5, p.y + 4, 5, 4);
+      } else {
+        ctx.fillStyle = "#fde68a";
+        ctx.fillRect(p.x - 3, p.y + 3, 3, 4);
+      }
+    });
+  }
+
+  function drawRain(ctx, dt) {
+    if (city.atmosphere !== "CYBER RAIN") return;
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.45)";
+    ctx.lineWidth = 1.2;
+    city.rain.forEach((drop) => {
+      if (!city.reducedMotion) {
+        drop.y += drop.speed * dt;
+        drop.x += 18 * dt;
+        if (drop.y > WORLD_H) {
+          drop.y = -10;
+          drop.x = (drop.x + 80) % WORLD_W;
+        }
+      }
+      ctx.beginPath();
+      ctx.moveTo(drop.x, drop.y);
+      ctx.lineTo(drop.x - 2, drop.y + drop.len);
+      ctx.stroke();
+      if (drop.y > 1400) {
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.25)";
+        ctx.beginPath();
+        ctx.ellipse(drop.x, 1478, 6, 2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.45)";
+      }
+    });
+  }
+
+  function tickChopper(dt) {
+    const chop = city.chopper;
+    chop.rotor += city.reducedMotion ? 0 : dt * 18;
+    if (!chop.flying) return;
+    if (city.reducedMotion) {
+      chop.flying = false;
+      chop.x = 2068;
+      chop.y = 318;
+      return;
+    }
+    chop.t += dt;
+    chop.x = 2068 - chop.t * 220;
+    chop.y = 318 - Math.sin(Math.min(chop.t, 1.2) * Math.PI) * 70;
+    if (chop.x < 200) {
+      chop.flying = false;
+      chop.x = 2068;
+      chop.y = 318;
+    }
   }
 
   function drawCars(ctx, dt) {
     city.cars.forEach((car) => {
-      if (car.axis === "h") {
+      if (!city.reducedMotion && car.axis === "h") {
         car.x += car.dir * car.speed * dt;
         if (car.x > WORLD_W + 30) car.x = -30;
         if (car.x < -30) car.x = WORLD_W + 30;
-      } else {
+      } else if (!city.reducedMotion) {
         car.y += car.dir * car.speed * dt;
         if (car.y > WORLD_H + 30) car.y = 290;
         if (car.y < 290) car.y = WORLD_H + 30;
@@ -1276,6 +1779,8 @@
       ctx.fillStyle = b.color;
       ctx.fillRect(mx + b.x * sx, my + b.y * sy, Math.max(6, b.w * sx), Math.max(5, b.h * sy));
     });
+    ctx.fillStyle = "#00f59b";
+    ctx.fillRect(mx + 860 * sx, my + 700 * sy, 520 * sx, 18 * sy);
     const vw = (viewW / cam.zoom) * sx;
     const vh = (viewH / cam.zoom) * sy;
     const vx = mx + (cam.x - viewW / (2 * cam.zoom)) * sx;
@@ -1297,17 +1802,16 @@
     drawPark(ctx, 560, 430, 90, 150);
     drawPark(ctx, 760, 500, 150, 120);
     drawPark(ctx, 1260, 500, 160, 120);
-    drawPark(ctx, 1040, 720, 320, 120);
     drawPark(ctx, 700, 1120, 180, 140);
     drawPark(ctx, 1260, 1120, 180, 140);
+    drawPlaza(ctx);
     drawRoads(ctx);
     drawStreetlamps(ctx);
     drawFillerTower(ctx, 560, 390, 90, 250, "#10182c");
     drawFillerTower(ctx, 760, 360, 110, 280, "#121a32");
     drawFillerTower(ctx, 1480, 370, 100, 270, "#10182c");
     drawFillerTower(ctx, 1600, 400, 90, 240, "#131c34");
-    drawFillerTower(ctx, 900, 1040, 120, 220, "#10182c");
-    drawFillerTower(ctx, 1080, 1080, 100, 180, "#121a32");
+    drawFillerTower(ctx, 900, 1040, 70, 180, "#10182c");
     drawBillboard(ctx, 760, 318, 280, 36);
     drawBillboard(ctx, 1488, 318, 250, 36);
     drawScanner(ctx);
@@ -1315,10 +1819,18 @@
     drawExchange(ctx);
     drawCatalyst(ctx);
     drawTactician(ctx);
+    drawMemoryVault(ctx);
+    drawStalls(ctx);
+    drawHarbor(ctx, dt);
+    drawMonorail(ctx, dt);
     drawCars(ctx, dt);
+    drawPedestrians(ctx, dt);
     drawPackets(ctx, dt);
     drawBeams(ctx, dt);
     drawSparks(ctx);
+    tickChopper(dt);
+    if (city.lessonPulse > 0) city.lessonPulse = Math.max(0, city.lessonPulse - dt * 0.8);
+    drawRain(ctx, dt);
   }
 
   function bindControls(canvas) {
@@ -1335,6 +1847,8 @@
         return;
       }
       city.dragging = true;
+      city.dragged = false;
+      city.pointerDown = { x: ev.clientX, y: ev.clientY, sx: sx, sy: sy };
       city.lastPtr = { x: ev.clientX, y: ev.clientY };
       wrap.classList.add("dragging");
       wrap.setPointerCapture(ev.pointerId);
@@ -1343,6 +1857,7 @@
       if (!city.dragging || !city.lastPtr) return;
       const dx = ev.clientX - city.lastPtr.x;
       const dy = ev.clientY - city.lastPtr.y;
+      if (Math.hypot(dx, dy) > 3) city.dragged = true;
       cam.tx -= dx / cam.zoom;
       cam.ty -= dy / cam.zoom;
       cam.x = cam.tx;
@@ -1350,9 +1865,16 @@
       city.lastPtr = { x: ev.clientX, y: ev.clientY };
       clampCamera();
     });
-    const endDrag = () => {
+    const endDrag = (ev) => {
+      if (city.pointerDown && !city.dragged && ev && ev.clientX != null) {
+        const rect = canvas.getBoundingClientRect();
+        const world = screenToWorld(ev.clientX - rect.left, ev.clientY - rect.top, city.viewW, city.viewH);
+        const hit = hitLandmark(world.x, world.y);
+        if (hit) inspectLandmark(hit, false);
+      }
       city.dragging = false;
       city.lastPtr = null;
+      city.pointerDown = null;
       wrap.classList.remove("dragging");
     };
     wrap.addEventListener("pointerup", endDrag);
@@ -1409,15 +1931,70 @@
     window.addEventListener("keydown", (ev) => {
       const tag = (ev.target && ev.target.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA") return;
-      city.keys[ev.key.toLowerCase()] = true;
+      const key = ev.key.toLowerCase();
+      city.keys[key] = true;
+      if (ev.key === "+" || ev.key === "=") {
+        cam.tz = clamp(cam.tz * 1.12, MIN_ZOOM, MAX_ZOOM);
+        ev.preventDefault();
+      } else if (ev.key === "-" || ev.key === "_") {
+        cam.tz = clamp(cam.tz * 0.9, MIN_ZOOM, MAX_ZOOM);
+        ev.preventDefault();
+      } else if (ev.key === "0") {
+        jumpTo("overview", false);
+        ev.preventDefault();
+      } else if (ev.key === "Escape") {
+        closeInspector();
+      } else if ((ev.key === "Enter" || ev.key === " ") && document.activeElement === canvas) {
+        inspectLandmark(city.hoverJump && city.hoverJump !== "overview" ? city.hoverJump : "capitol", false);
+        ev.preventDefault();
+      }
     });
     window.addEventListener("keyup", (ev) => {
       city.keys[ev.key.toLowerCase()] = false;
     });
 
     document.querySelectorAll(".city-jump-btn").forEach((btn) => {
-      btn.addEventListener("click", () => jumpTo(btn.getAttribute("data-jump")));
+      btn.addEventListener("click", () => {
+        const jump = btn.getAttribute("data-jump");
+        jumpTo(jump, false);
+        if (jump && jump !== "overview") {
+          openInspector(jump);
+          const wrap = document.getElementById("city-canvas-wrap");
+          if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ block: "nearest", behavior: city.reducedMotion ? "auto" : "smooth" });
+        } else closeInspector();
+      });
     });
+    document.querySelectorAll(".landmark-chip").forEach((btn) => {
+      btn.addEventListener("click", () => inspectLandmark(btn.getAttribute("data-landmark"), false));
+    });
+    const inspectorClose = document.getElementById("inspector-close");
+    if (inspectorClose) inspectorClose.addEventListener("click", closeInspector);
+
+    const weatherBtn = document.getElementById("city-weather-btn");
+    if (weatherBtn) {
+      weatherBtn.addEventListener("click", () => {
+        city.atmosphere = city.atmosphere === "CLEAR" ? "CYBER RAIN" : "CLEAR";
+        weatherBtn.textContent = city.atmosphere;
+        weatherBtn.setAttribute("aria-pressed", city.atmosphere === "CYBER RAIN" ? "true" : "false");
+        announceCity("Atmosphere set to " + city.atmosphere);
+      });
+    }
+
+    const motionBtn = document.getElementById("city-motion-btn");
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function applyReducedMotion(on) {
+      city.reducedMotion = Boolean(on);
+      document.body.classList.toggle("reduced-motion", city.reducedMotion);
+      if (motionBtn) {
+        motionBtn.setAttribute("aria-pressed", city.reducedMotion ? "true" : "false");
+        motionBtn.textContent = city.reducedMotion ? "MOTION CALMED" : "REDUCED MOTION";
+      }
+    }
+    applyReducedMotion(media.matches);
+    if (media.addEventListener) media.addEventListener("change", (ev) => applyReducedMotion(ev.matches));
+    if (motionBtn) {
+      motionBtn.addEventListener("click", () => applyReducedMotion(!city.reducedMotion));
+    }
     const simBtn = document.getElementById("city-sim-btn");
     if (simBtn) simBtn.addEventListener("click", startVisualSim);
     const fsBtn = document.getElementById("city-fullscreen-btn");
@@ -1484,7 +2061,11 @@
     applyKeys(dt);
     cam.x = lerp(cam.x, cam.tx, 0.12);
     cam.y = lerp(cam.y, cam.ty, 0.12);
-    cam.zoom = lerp(cam.zoom, cam.tz, 0.12);
+    cam.zoom = lerp(cam.zoom, cam.tz, city.reducedMotion ? 1 : 0.12);
+    if (city.inspector && Math.floor(city.t * 2) !== city._inspectorTick) {
+      city._inspectorTick = Math.floor(city.t * 2);
+      openInspector(city.inspector, true);
+    }
 
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

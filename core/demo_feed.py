@@ -179,6 +179,8 @@ class DemoMarketFeed:
         self.equity = starting_equity + 1_420.50
         self.cash = 68_420.50
         self._cursor = 0
+        self._cycle = 0
+        self._opened_cycle: dict[str, int] = {"MSFT": 0, "AVGO": 0}
         self._positions: dict[str, PositionSnapshot] = {
             "MSFT": PositionSnapshot(
                 symbol="MSFT",
@@ -316,11 +318,13 @@ class DemoMarketFeed:
             updated_at=datetime.now(timezone.utc),
         )
 
-    def simulate_fill(self, symbol: str, side: str, qty: int, entry_price: float) -> None:
+    def simulate_fill(self, symbol: str, side: str, qty: int, entry_price: float) -> dict[str, Any] | None:
+        """Open a simulated position. Returns a closed-position snapshot if one was rotated out."""
+        closed: dict[str, Any] | None = None
         if len(self._positions) >= 4:
             # Rotate oldest simulated position to keep demo active
             oldest = next(iter(self._positions))
-            self._positions.pop(oldest, None)
+            closed = self._close_position(oldest, reason="rotated")
         self._positions[symbol] = PositionSnapshot(
             symbol=symbol,
             qty=qty,
@@ -330,3 +334,38 @@ class DemoMarketFeed:
             unrealized_pl=0.0,
             unrealized_plpc=0.0,
         )
+        self._opened_cycle[symbol] = self._cycle
+        return closed
+
+    def advance_cycle(self) -> None:
+        self._cycle += 1
+
+    def close_aged_positions(self, max_age_cycles: int = 2) -> list[dict[str, Any]]:
+        """Close demo positions that have aged enough for a simulated outcome."""
+        closed: list[dict[str, Any]] = []
+        for symbol in list(self._positions):
+            opened = int(self._opened_cycle.get(symbol, 0))
+            if self._cycle - opened >= max_age_cycles:
+                snapshot = self._close_position(symbol, reason="aged")
+                if snapshot:
+                    closed.append(snapshot)
+        return closed
+
+    def _close_position(self, symbol: str, reason: str = "aged") -> dict[str, Any] | None:
+        pos = self._positions.pop(symbol, None)
+        self._opened_cycle.pop(symbol, None)
+        if pos is None:
+            return None
+        # Deterministic demo outcome: winners drift further in-favor, losers fade.
+        favorable = (hash(symbol) + self._cycle) % 3 != 0
+        drift = 0.012 if favorable else -0.009
+        direction = 1.0 if pos.side == "long" else -1.0
+        exit_price = round(max(0.5, pos.avg_entry_price * (1.0 + drift * direction)), 2)
+        return {
+            "symbol": symbol,
+            "side": "buy" if pos.side == "long" else "sell",
+            "qty": int(pos.qty),
+            "entry_price": float(pos.avg_entry_price),
+            "exit_price": exit_price,
+            "reason": reason,
+        }

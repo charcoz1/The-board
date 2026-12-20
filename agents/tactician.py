@@ -44,8 +44,10 @@ class TacticianAgent:
                     "Given the volume anomaly, VWAP, ATR(14), spread, and catalyst report, propose a clean "
                     "tactical trade plan with exact entry_price, stop_loss, and take_profit. "
                     "Place stop-loss at a logical technical invalidation level (~0.8x to 1.5x ATR away) "
-                    "and aim for a realistic target with R:R >= 1.6 when justified. Do NOT fabricate position size — "
-                    "deterministic risk software will compute shares to enforce the strict 1% equity risk cap.",
+                    "and aim for a realistic target with R:R >= {min_rr:.1f} when justified. Do NOT fabricate position size — "
+                    "deterministic risk software will compute shares to enforce the strict 1% equity risk cap. "
+                    "Never propose sizing that would violate 1% risk, 3% daily loss, or 5 open positions.\n\n"
+                    "LIVE MARKET MEMORY:\n{learning_context}",
                 ),
                 (
                     "human",
@@ -54,6 +56,7 @@ class TacticianAgent:
                     "RVOL: {rvol:.2f}x | Order Flow: {flow} | Spread: {spread:.3f}% | ATR(14): ${atr:.2f}\n"
                     "Catalyst: [{category}] (verified={verified}, sentiment={sentiment:+.2f})\n"
                     "Catalyst Summary: {catalyst_summary}\n"
+                    "Market memory:\n{learning_context}\n"
                     "Propose direction, entry_price, stop_loss, take_profit, setup_type, and tactician_notes.",
                 ),
             ]
@@ -64,20 +67,23 @@ class TacticianAgent:
         anomaly: VolumeAnomaly,
         catalyst: CatalystReport,
         account: AccountSnapshot,
+        learning_context: str = "",
     ) -> TradePlan:
         """Build a TradePlan with deterministic 1% equity risk position sizing."""
-        proposal = await self._propose_levels(anomaly, catalyst)
+        proposal = await self._propose_levels(anomaly, catalyst, learning_context=learning_context)
         return self._finalize_plan_deterministically(proposal, anomaly, account)
 
     async def _propose_levels(
         self,
         anomaly: VolumeAnomaly,
         catalyst: CatalystReport,
+        learning_context: str = "",
     ) -> _TacticianProposal:
         try:
             if self.settings.llm_configured:
                 llm = build_chat_llm(self.settings)
                 chain = self._prompt | llm.with_structured_output(_TacticianProposal)
+                context = learning_context or "No closed-trade lessons yet — stay with baseline guardrails."
                 return await chain.ainvoke(
                     {
                         "symbol": anomaly.symbol,
@@ -93,6 +99,8 @@ class TacticianAgent:
                         "verified": catalyst.is_verified_catalyst,
                         "sentiment": catalyst.sentiment_score,
                         "catalyst_summary": catalyst.catalyst_summary,
+                        "min_rr": self.settings.min_risk_reward,
+                        "learning_context": context,
                     }
                 )
         except Exception as exc:
@@ -104,8 +112,15 @@ class TacticianAgent:
             if (catalyst.sentiment_score >= 0 and anomaly.order_flow_bias != "BEARISH")
             else "SHORT"
         )
-        stop_dist = max(0.10, round(anomaly.atr_14 * 0.9, 2))
-        target_dist = round(stop_dist * 2.4, 2)
+        stop_mult = 0.9
+        target_mult = max(2.2, float(self.settings.min_risk_reward) + 0.6)
+        if learning_context and "HIGH_VOL" in learning_context:
+            stop_mult = 1.05
+            target_mult = max(target_mult, 2.5)
+        if learning_context and f"Avoid chasing {anomaly.symbol}" in learning_context:
+            stop_mult = 1.1
+        stop_dist = max(0.10, round(anomaly.atr_14 * stop_mult, 2))
+        target_dist = round(stop_dist * target_mult, 2)
         entry = round(anomaly.price, 2)
         if direction == "LONG":
             stop = round(max(0.05, entry - stop_dist), 2)
@@ -121,8 +136,8 @@ class TacticianAgent:
             take_profit=target,
             setup_type="vwap_rvol_momentum",
             tactician_notes=(
-                f"ATR-calibrated {direction} setup at ${entry:.2f} with 0.9x ATR stop "
-                f"(${stop:.2f}) and 2.4R target (${target:.2f})."
+                f"ATR-calibrated {direction} setup at ${entry:.2f} with {stop_mult:.2f}x ATR stop "
+                f"(${stop:.2f}) and {target_mult:.1f}R target (${target:.2f})."
             ),
         )
 

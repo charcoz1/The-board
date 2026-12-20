@@ -15,6 +15,7 @@ const state = {
   earnings: {},
   department_health: {},
   runtime: {},
+  learning_summary: {},
 };
 
 window.deskState = state;
@@ -49,6 +50,7 @@ function renderHeader() {
   const killBtn = document.getElementById("kill-switch-btn");
   killBtn.textContent = state.kill_switch ? "KILL SWITCH: ON" : "KILL SWITCH: OFF";
   killBtn.classList.toggle("active", Boolean(state.kill_switch));
+  killBtn.setAttribute("aria-pressed", state.kill_switch ? "true" : "false");
 
   const acct = state.account;
   if (!acct) return;
@@ -72,6 +74,48 @@ function renderHeader() {
   document.getElementById("hdr-market").textContent = acct.market_session || (acct.market_open ? "OPEN" : "CLOSED");
   renderEarnings();
   renderCalibration();
+  renderLearning();
+}
+
+function announce(message) {
+  const live = document.getElementById("city-live-status");
+  if (live && message) live.textContent = message;
+}
+
+function renderLearning() {
+  const learn = state.learning_summary || {};
+  const regimeEl = document.getElementById("learn-regime");
+  if (!regimeEl) return;
+  const thresholds = learn.adaptive_thresholds || {};
+  regimeEl.textContent = learn.market_regime || "QUIET";
+  document.getElementById("learn-score").textContent = String(learn.adaptation_score || 0);
+  document.getElementById("learn-count").textContent = String(learn.total_lessons || 0);
+  document.getElementById("learn-thresholds").textContent =
+    "Skeptic " + (thresholds.min_skeptic_confidence || 65) + "% · RVOL " +
+    Number(thresholds.min_relative_volume || 2.5).toFixed(2) + "x · R:R " +
+    Number(thresholds.min_risk_reward || 1.6).toFixed(2);
+  document.getElementById("learn-edge").textContent =
+    "Win " + Number(learn.rolling_win_rate_pct || 0).toFixed(1) + "% · PF " +
+    Number(learn.profit_factor || 0).toFixed(2) + " · " + (learn.closed_trades || 0) + " closed";
+  const tickers = learn.top_tickers || [];
+  document.getElementById("learn-tickers").textContent = tickers.length
+    ? tickers.map((t) => t.symbol + " " + t.wins + "W/" + t.losses + "L").join(" · ")
+    : "No ticker track record yet";
+  const list = document.getElementById("learn-lessons");
+  const lessons = learn.recent_lessons || [];
+  list.innerHTML = "";
+  if (!lessons.length) {
+    const li = document.createElement("li");
+    li.textContent = "Collecting first closed-trade outcomes…";
+    list.appendChild(li);
+  } else {
+    lessons.forEach((lesson) => {
+      const li = document.createElement("li");
+      li.textContent = lesson;
+      list.appendChild(li);
+    });
+  }
+  if (typeof window.cityOnLearning === "function") window.cityOnLearning(learn);
 }
 
 function renderEarnings() {
@@ -100,8 +144,11 @@ function renderEarnings() {
   dayPctEl.textContent = fmtSigned(dayPct, "", "%");
   dayPctEl.className = "earn-sub mono " + (dayPct >= 0 ? "pos" : "neg");
 
+  const learn = state.learning_summary || {};
+  const wins = Number(learn.closed_trades ? learn.wins : (earn.wins || state.stats?.wins || 0));
+  const losses = Number(learn.closed_trades ? learn.losses : (earn.losses || state.stats?.losses || 0));
   document.getElementById("earn-winrate").textContent = winRate.toFixed(1) + "%";
-  document.getElementById("earn-wl").textContent = (earn.wins || state.stats?.wins || 0) + "W / " + (earn.losses || state.stats?.losses || 0) + "L";
+  document.getElementById("earn-wl").textContent = wins + "W / " + losses + "L";
   document.getElementById("earn-executed").textContent = String(executed);
   document.getElementById("earn-equity").textContent = fmtMoney(equity);
   document.getElementById("earn-session").textContent = acct.market_session || (acct.market_open ? "OPEN" : "CLOSED");
@@ -381,6 +428,7 @@ function applySnapshot(snap) {
   renderVolumeFeed();
   renderPipeline();
   renderAuditLog();
+  renderLearning();
   drawEquityChart();
   drawTapeChart();
 }
@@ -398,6 +446,7 @@ function handleEvent(msg) {
     if (data.stats) state.stats = data.stats;
     if (data.earnings) state.earnings = data.earnings;
     if (data.department_health) state.department_health = data.department_health;
+    if (data.learning_summary) state.learning_summary = data.learning_summary;
     renderHeader();
     drawEquityChart();
   } else if (type === "agent_status") {
@@ -414,24 +463,40 @@ function handleEvent(msg) {
   } else if (type === "pipeline_stage") {
     if (data.department_health) state.department_health = data.department_health;
     if (data.earnings) state.earnings = data.earnings;
+    if (data.learning_summary) state.learning_summary = data.learning_summary;
     const pipeline = Object.assign({}, data);
     delete pipeline.department_health;
     delete pipeline.earnings;
+    delete pipeline.learning_summary;
     state.active_pipeline = pipeline;
     if (typeof window.cityOnPipeline === "function") window.cityOnPipeline(pipeline);
     renderPipeline();
     renderCalibration();
+    renderLearning();
+    announce("Pipeline " + (pipeline.stage || "IDLE") + (pipeline.symbol ? " on " + pipeline.symbol : ""));
   } else if (type === "decision") {
     state.decisions.unshift(data.record);
     if (state.decisions.length > 40) state.decisions.pop();
     if (data.stats) state.stats = data.stats;
     if (data.earnings) state.earnings = data.earnings;
     if (data.department_health) state.department_health = data.department_health;
+    if (data.learning_summary) state.learning_summary = data.learning_summary;
     renderHeader();
     renderAuditLog();
+    const verdict = data.record && data.record.verdict;
+    if (verdict) {
+      announce(
+        "Skeptic " + verdict.command + " " + data.record.symbol + " at " + verdict.confidence + "% confidence"
+      );
+    }
   } else if (type === "kill_switch") {
     state.kill_switch = Boolean(data.active);
     renderHeader();
+    announce(state.kill_switch ? "Kill switch activated" : "Kill switch cleared");
+  } else if (type === "learning_update") {
+    state.learning_summary = data || {};
+    renderLearning();
+    announce("Market memory updated: " + ((data && data.market_regime) || "QUIET") + " regime");
   }
 }
 

@@ -62,6 +62,10 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     async def get_state() -> JSONResponse:
         return JSONResponse(content=event_bus.get_full_state())
 
+    @app.get("/api/learning")
+    async def learning_state() -> JSONResponse:
+        return JSONResponse(content=event_bus.get_learning_summary())
+
     @app.get("/api/departments")
     async def departments() -> JSONResponse:
         return JSONResponse(
@@ -69,6 +73,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
                 "earnings": event_bus.get_earnings(),
                 "department_health": event_bus.get_department_health(),
                 "runtime": dict(event_bus.runtime),
+                "learning_summary": event_bus.get_learning_summary(),
             }
         )
 
