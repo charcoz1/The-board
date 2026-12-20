@@ -313,7 +313,7 @@ function drawEquityChart() {
 
   const pts = (state.equity_history || []).map((p) => Number(p.equity)).filter((n) => n > 0);
   if (pts.length < 2) {
-    ctx.strokeStyle = "rgba(57,255,136,0.35)";
+    ctx.strokeStyle = "rgba(24,242,122,0.35)";
     ctx.beginPath();
     ctx.moveTo(0, cssH * 0.6);
     ctx.lineTo(cssW, cssH * 0.55);
@@ -330,9 +330,9 @@ function drawEquityChart() {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = "#39ff88";
+  ctx.strokeStyle = "#18f27a";
   ctx.lineWidth = 2;
-  ctx.shadowColor = "#39ff88";
+  ctx.shadowColor = "#18f27a";
   ctx.shadowBlur = 8;
   ctx.stroke();
   ctx.shadowBlur = 0;
@@ -340,8 +340,8 @@ function drawEquityChart() {
   ctx.lineTo(0, cssH);
   ctx.closePath();
   const grad = ctx.createLinearGradient(0, 0, 0, cssH);
-  grad.addColorStop(0, "rgba(57,255,136,0.35)");
-  grad.addColorStop(1, "rgba(57,255,136,0.02)");
+  grad.addColorStop(0, "rgba(24,242,122,0.35)");
+  grad.addColorStop(1, "rgba(24,242,122,0.02)");
   ctx.fillStyle = grad;
   ctx.fill();
 }
@@ -537,6 +537,13 @@ document.querySelectorAll(".bot-card").forEach((card) => {
       ev.preventDefault();
       open();
     }
+  });
+});
+
+document.querySelectorAll("[data-click]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = document.getElementById(btn.getAttribute("data-click"));
+    if (target) target.click();
   });
 });
 
