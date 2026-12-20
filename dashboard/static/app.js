@@ -191,7 +191,13 @@ function renderBotCards() {
       metric = desk.summary || "Vetting live checklist";
     } else if (cardId === "chief" && desk) {
       const ticket = desk.ticket || {};
-      metric = ticket.ticker ? `${ticket.side || ticket.status || "IDLE"} ${ticket.ticker}` : (desk.summary || "Standing by");
+      const status = String(ticket.status || "");
+      const side = String(ticket.side || "");
+      if (status.indexOf("CLOSED") >= 0 || side === "IDLE" || ticket.label === "CLOSED · IDLE") {
+        metric = ticket.label || status || "CLOSED · IDLE";
+      } else {
+        metric = ticket.ticker ? `${ticket.side || ticket.status || "IDLE"} ${ticket.ticker}` : (desk.summary || "Standing by");
+      }
     }
     card.querySelector('[data-role="metric"]').textContent = metric;
     card.querySelector('[data-role="health"]').textContent = health.health_pct + "%";

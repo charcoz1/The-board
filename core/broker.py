@@ -119,6 +119,25 @@ class AlpacaPaperBroker:
                 error="Alpaca TradingClient is not connected.",
             )
 
+        try:
+            clock = self._client.get_clock()
+        except Exception as exc:
+            logger.warning("Market clock unavailable; refusing equity order: %s", exc)
+            return OrderExecutionResult(
+                executed=False,
+                symbol=plan.symbol,
+                status="market_clock_unavailable",
+                error="US equity market clock unavailable; order not submitted.",
+            )
+        if not bool(getattr(clock, "is_open", False)):
+            logger.info("Blocked %s %s — US equity market is CLOSED", verdict.command, plan.symbol)
+            return OrderExecutionResult(
+                executed=False,
+                symbol=plan.symbol,
+                status="market_closed",
+                error="US equity market is closed; order not submitted.",
+            )
+
         from alpaca.trading.enums import OrderClass, OrderSide, TimeInForce
         from alpaca.trading.requests import (
             LimitOrderRequest,

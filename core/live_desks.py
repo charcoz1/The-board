@@ -23,7 +23,7 @@ import httpx
 
 from config import Settings
 from core.broker import AlpacaMarketDataClient
-from core.live_prices import fetch_btc_quote, fetch_symbol_quote, format_et
+from core.live_prices import fetch_btc_quote, fetch_symbol_quote, format_et, market_session_label
 from models.schemas import CandleBar
 
 logger = logging.getLogger("trading_desk.live_desks")
@@ -715,6 +715,39 @@ def evaluate_vet_checklist(
     }
 
 
+def us_equity_market_closed(account: dict[str, Any] | None = None) -> bool:
+    """True when the US cash equity session is closed.
+
+    Demo snapshots may still carry DEMO_* labels; the real ET clock decides
+    whether Elijah should look idle after hours.
+    """
+    account = account or {}
+    session = str(account.get("market_session") or "").upper()
+    if session in {"CLOSED", "STANDBY"}:
+        return True
+    if session.startswith("DEMO"):
+        return market_session_label() == "CLOSED"
+    if "market_open" in account and not bool(account.get("market_open")):
+        return True
+    if session in {"OPEN", "REGULAR", "DEMO_LIVE", "DEMO_SIM"}:
+        return False
+    return market_session_label() == "CLOSED"
+
+
+def idle_closed_ticket() -> dict[str, Any]:
+    return {
+        "ticker": "",
+        "side": "IDLE",
+        "qty": 0,
+        "entry": 0.0,
+        "stop": 0.0,
+        "target": 0.0,
+        "status": "CLOSED · IDLE",
+        "confidence": None,
+        "label": "CLOSED · IDLE",
+    }
+
+
 def build_chief_book(
     *,
     account: dict[str, Any],
@@ -729,6 +762,8 @@ def build_chief_book(
     last_plan = last.get("plan") or {}
     last_verdict = last.get("verdict") or {}
     execution = pipeline.get("execution") or last.get("execution") or {}
+    open_positions = list(account.get("open_positions") or [])
+    closed_flat = us_equity_market_closed(account) and not open_positions
     symbol = (
         plan.get("symbol")
         or last_plan.get("symbol")
@@ -763,7 +798,10 @@ def build_chief_book(
         "target": round(target, 4),
         "status": status,
         "confidence": verdict.get("confidence") or last_verdict.get("confidence"),
+        "label": f"{side} {symbol}".strip(),
     }
+    if closed_flat:
+        ticket = idle_closed_ticket()
     positions = []
     unrealized = 0.0
     for pos in account.get("open_positions") or []:
@@ -793,10 +831,15 @@ def build_chief_book(
             "equity": safe_float(account.get("equity"), 100000.0),
         },
         "summary": (
-            f"{ticket['side']} {ticket['ticker']}".strip()
-            if ticket.get("side") in {"BUY", "SELL", "SKIP"}
-            else f"{ticket['status']} {ticket['ticker']}".strip()
+            "CLOSED · IDLE"
+            if ticket.get("status") == "CLOSED · IDLE"
+            else (
+                f"{ticket['side']} {ticket['ticker']}".strip()
+                if ticket.get("side") in {"BUY", "SELL", "SKIP"}
+                else f"{ticket['status']} {ticket['ticker']}".strip()
+            )
         ),
+        "market_closed": bool(closed_flat or us_equity_market_closed(account)),
     }
 
 

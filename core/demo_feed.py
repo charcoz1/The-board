@@ -12,6 +12,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from core.live_prices import market_session_label
 from models.schemas import (
     AccountSnapshot,
     CandleBar,
@@ -305,6 +306,8 @@ class DemoMarketFeed:
         day_pnl_pct = round((day_pnl / self.starting_equity) * 100.0, 2)
         risk_used = round(abs(min(0.0, day_pnl_pct)), 2)
 
+        session = market_session_label()
+        session_open = session == "OPEN"
         return AccountSnapshot(
             equity=self.equity,
             cash=round(self.cash, 2),
@@ -313,8 +316,8 @@ class DemoMarketFeed:
             day_pnl_pct=day_pnl_pct,
             daily_risk_used_pct=risk_used,
             open_positions=list(self._positions.values()),
-            market_open=True,
-            market_session="DEMO_LIVE",
+            market_open=session_open,
+            market_session="DEMO_LIVE" if session_open else session,
             updated_at=datetime.now(timezone.utc),
         )
 

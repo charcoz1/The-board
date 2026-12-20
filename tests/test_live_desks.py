@@ -261,7 +261,8 @@ async def test_live_desks_endpoint_and_refresh_never_crash(monkeypatch):
     assert payload["chart"]["monitors"]
     assert payload["size"]["risk_meter"]["color"] in {"green", "yellow", "red"}
     assert len(payload["vet"]["items"]) == 6
-    assert payload["chief"]["ticket"]["ticker"]
+    ticket = payload["chief"]["ticket"]
+    assert ticket["status"] == "CLOSED · IDLE" or ticket["ticker"]
 
     state = client.get("/api/state").json()
     assert "live_desks" in state
