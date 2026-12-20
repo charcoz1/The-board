@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from agents.llm import build_chat_llm
 from config import Settings
 from core.risk_manager import RiskManager
+from core.trade_journal import map_setup_name
 from models.schemas import AccountSnapshot, CatalystReport, Direction, TradePlan, VolumeAnomaly
 
 logger = logging.getLogger("trading_desk.agent.tactician")
@@ -47,7 +48,7 @@ class TacticianAgent:
                     "and aim for a realistic target with R:R >= {min_rr:.1f} when justified. Do NOT fabricate position size — "
                     "deterministic risk software will compute shares to enforce the strict 1% equity risk cap. "
                     "Never propose sizing that would violate 1% risk, 3% daily loss, or 5 open positions.\n\n"
-                    "LIVE MARKET MEMORY:\n{learning_context}",
+                    "STRUCTURED LEARNING CONTEXT (read-only; never change your own rules):\n{learning_context}",
                 ),
                 (
                     "human",
@@ -56,8 +57,10 @@ class TacticianAgent:
                     "RVOL: {rvol:.2f}x | Order Flow: {flow} | Spread: {spread:.3f}% | ATR(14): ${atr:.2f}\n"
                     "Catalyst: [{category}] (verified={verified}, sentiment={sentiment:+.2f})\n"
                     "Catalyst Summary: {catalyst_summary}\n"
-                    "Market memory:\n{learning_context}\n"
-                    "Propose direction, entry_price, stop_loss, take_profit, setup_type, and tactician_notes.",
+                    "Governance context:\n{learning_context}\n"
+                    "Propose direction, entry_price, stop_loss, take_profit, setup_type "
+                    "(one of ORB_BREAKOUT, VWAP_RECLAIM, VOLUME_SURGE_BREAKOUT, CATALYST_MOMENTUM, "
+                    "PULLBACK_CONTINUATION, RANGE_BREAKOUT), and tactician_notes.",
                 ),
             ]
         )
@@ -71,7 +74,7 @@ class TacticianAgent:
     ) -> TradePlan:
         """Build a TradePlan with deterministic 1% equity risk position sizing."""
         proposal = await self._propose_levels(anomaly, catalyst, learning_context=learning_context)
-        return self._finalize_plan_deterministically(proposal, anomaly, account)
+        return self._finalize_plan_deterministically(proposal, anomaly, account, catalyst)
 
     async def _propose_levels(
         self,
@@ -83,7 +86,7 @@ class TacticianAgent:
             if self.settings.llm_configured:
                 llm = build_chat_llm(self.settings, role="tactician")
                 chain = self._prompt | llm.with_structured_output(_TacticianProposal)
-                context = learning_context or "No closed-trade lessons yet — stay with baseline guardrails."
+                context = learning_context or "Human-governed rules only. Do not self-modify thresholds."
                 return await chain.ainvoke(
                     {
                         "symbol": anomaly.symbol,
@@ -114,11 +117,6 @@ class TacticianAgent:
         )
         stop_mult = 0.9
         target_mult = max(2.2, float(self.settings.min_risk_reward) + 0.6)
-        if learning_context and "HIGH_VOL" in learning_context:
-            stop_mult = 1.05
-            target_mult = max(target_mult, 2.5)
-        if learning_context and f"Avoid chasing {anomaly.symbol}" in learning_context:
-            stop_mult = 1.1
         stop_dist = max(0.10, round(anomaly.atr_14 * stop_mult, 2))
         target_dist = round(stop_dist * target_mult, 2)
         entry = round(anomaly.price, 2)
@@ -134,7 +132,7 @@ class TacticianAgent:
             entry_price=entry,
             stop_loss=stop,
             take_profit=target,
-            setup_type="vwap_rvol_momentum",
+            setup_type="VOLUME_SURGE_BREAKOUT",
             tactician_notes=(
                 f"ATR-calibrated {direction} setup at ${entry:.2f} with {stop_mult:.2f}x ATR stop "
                 f"(${stop:.2f}) and {target_mult:.1f}R target (${target:.2f})."
@@ -146,6 +144,7 @@ class TacticianAgent:
         proposal: _TacticianProposal,
         anomaly: VolumeAnomaly,
         account: AccountSnapshot,
+        catalyst: CatalystReport | None = None,
     ) -> TradePlan:
         """Sanitize LLM levels and compute exact shares strictly capped at <= 1% equity risk."""
         direction = proposal.direction
@@ -188,6 +187,11 @@ class TacticianAgent:
             dollar_risk=dollar_risk,
             risk_pct_of_equity=risk_pct,
             notional_value=notional,
-            setup_type=proposal.setup_type,
+            setup_type=map_setup_name(
+                proposal.setup_type,
+                catalyst_verified=bool(catalyst.is_verified_catalyst) if catalyst else False,
+                rvol=float(anomaly.relative_volume),
+                vwap_deviation_pct=float(anomaly.vwap_deviation_pct),
+            ),
             tactician_notes=proposal.tactician_notes,
         )

@@ -110,16 +110,34 @@ class EventBus:
             "headlines": [],
             "desks": {},
         }
+        self.live_desks: dict[str, Any] = {
+            "updated_at": None,
+            "news": {"headlines": [], "article": {}, "sentiment": [], "source": "pending"},
+            "social": {"posts": [], "reddit": [], "mentions": [], "source": "pending"},
+            "chart": {"monitors": [], "source": "pending"},
+            "size": {},
+            "vet": {},
+            "chief": {},
+            "source_flags": {},
+        }
         self.learning_summary: dict[str, Any] = {
+            "system": "structured_learning_governance",
+            "active_strategy_version": "v1.0",
+            "journal_trade_count": 0,
+            "pending_proposals": 0,
+            "drift_paused": False,
+            "drift": {"status": "OK", "drift_paused": False},
+            "auto_adjust": False,
             "total_lessons": 0,
             "market_regime": "QUIET",
             "adaptive_thresholds": {
                 "min_skeptic_confidence": 65,
                 "min_relative_volume": 2.5,
                 "min_risk_reward": 1.6,
+                "auto_adjust": False,
             },
             "top_tickers": [],
-            "recent_lessons": [],
+            "recent_lessons": ["0 / 50 trades — NOT ENOUGH DATA"],
             "adaptation_score": 0,
             "rolling_win_rate_pct": 0.0,
             "profit_factor": 0.0,
@@ -283,6 +301,17 @@ class EventBus:
             self.set_market_screen(snapshot)
         await self.publish("market_screen", self.get_market_screen())
 
+    def set_live_desks(self, snapshot: dict[str, Any]) -> None:
+        self.live_desks = dict(snapshot or {})
+
+    def get_live_desks(self) -> dict[str, Any]:
+        return dict(self.live_desks or {})
+
+    async def push_live_desks(self, snapshot: dict[str, Any] | None = None) -> None:
+        if snapshot is not None:
+            self.set_live_desks(snapshot)
+        await self.publish("live_desks", self.get_live_desks())
+
     async def push_learning_summary(self, summary: dict[str, Any] | None = None) -> None:
         if summary is not None:
             self.set_learning_summary(summary)
@@ -308,4 +337,5 @@ class EventBus:
             "department_health": self.get_department_health(),
             "learning_summary": self.get_learning_summary(),
             "market_screen": self.get_market_screen(),
+            "live_desks": self.get_live_desks(),
         }

@@ -71,7 +71,7 @@ class SkepticAgent:
                     "- Confidence below {min_conf}% will be downgraded to SKIP by programmatic guardrails.\n"
                     "- NEVER relax hard risk rails: 1% max risk per trade, 3% daily loss circuit breaker, "
                     "max 5 open positions, and the kill switch.\n\n"
-                    "LIVE MARKET MEMORY (adapt using these lessons, but never ignore a hard veto):\n"
+                    "STRUCTURED LEARNING CONTEXT (read-only statistics; NEVER change your own rules or thresholds):\n"
                     "{learning_context}\n\n"
                     "Output ONLY one command: BUY (only for LONG plan), SELL (only for SHORT plan), or SKIP. "
                     "List genuine flaws honestly in flaws_identified and explain your decision in reasoning.",
@@ -85,7 +85,7 @@ class SkepticAgent:
                     "R:R {rr:.2f} | risk {risk_pct:.2f}%\n"
                     "Risk gate approved={risk_approved} reasons={risk_reasons}\n"
                     "Account equity=${equity:,.0f} day P&L {day_pnl_pct:+.2f}% open {open_pos}/{max_pos}\n"
-                    "Market memory:\n{learning_context}\n"
+                    "Governance context:\n{learning_context}\n"
                     "Render your strict Skeptic verdict (BUY, SELL, or SKIP).",
                 ),
             ]
@@ -128,7 +128,7 @@ class SkepticAgent:
             if self.settings.llm_configured:
                 llm = build_chat_llm(self.settings, temperature=0.05, role="skeptic")
                 chain = self._prompt | llm.with_structured_output(_SkepticLLMOutput)
-                context = learning_context or "No closed-trade lessons yet — stay with baseline guardrails."
+                context = learning_context or "Human-governed rules only. Do not self-modify thresholds."
                 return await chain.ainvoke(
                     {
                         "symbol": anomaly.symbol,
@@ -256,20 +256,9 @@ class SkepticAgent:
             vetoes.extend(risk_check.reasons)
 
         lesson_note = ""
-        if learning_context:
-            lowered = learning_context.lower()
-            ticker_token = anomaly.symbol.lower()
-            if f"avoid chasing {ticker_token}" in lowered or (
-                ticker_token in lowered and "consecutive stops" in lowered
-            ):
-                flaws.append(f"Market memory flags recent {anomaly.symbol} stop-outs")
-                score -= 8
-            if "high_vol" in lowered:
-                flaws.append("HIGH_VOL regime — require cleaner confirmation")
-                score -= 4
-            if "choppy" in lowered:
-                score -= 3
-            lesson_note = " Adapted using live market memory."
+        if learning_context and "DRIFT PAUSED" in learning_context:
+            vetoes.append("Live-vs-paper drift pause is active")
+            lesson_note = " Drift guardrail is paused."
 
         if vetoes:
             confidence = max(12, min(min_conf - 1, score - 30))

@@ -8,13 +8,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from config import Settings
 from core.event_bus import EventBus
+from core.guardrails import PromotionGateError, RiskGuardrailViolation
+from core.learning_engine import LearningEngine
+from core.live_desks import LiveDesksService
 from core.market_screen import MarketScreenService, build_desk_telemetry
 from core.orchestrator import TradingOrchestrator
 
@@ -25,6 +28,7 @@ NO_CACHE_HEADERS = {
     "Pragma": "no-cache",
 }
 REFRESH_SECONDS = 20.0
+LIVE_DESKS_REFRESH_SECONDS = 15.0
 
 
 class NoCacheDashboardMiddleware(BaseHTTPMiddleware):
@@ -57,7 +61,11 @@ def _decorate_snapshot(service: MarketScreenService, event_bus: EventBus) -> dic
 def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = None) -> FastAPI:
     settings = _settings_from(orchestrator)
     market_screen = MarketScreenService(settings)
+    live_desks = LiveDesksService(settings)
+    learning = orchestrator.learning if orchestrator is not None else LearningEngine(settings)
+    event_bus.set_learning_summary(learning.summary())
     event_bus.set_market_screen(_decorate_snapshot(market_screen, event_bus))
+    event_bus.set_live_desks(live_desks.get_snapshot())
 
     async def refresh_market_screen() -> None:
         preferred = None
@@ -75,6 +83,21 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         event_bus.set_market_screen(decorated)
         try:
             await event_bus.push_market_screen(decorated)
+        except Exception:
+            pass
+
+    async def refresh_live_desks() -> None:
+        try:
+            snapshot = await live_desks.refresh(
+                bus_state=event_bus.get_full_state(),
+                market_snapshot=_decorate_snapshot(market_screen, event_bus),
+            )
+        except Exception as exc:
+            logger.warning("Live desks refresh failed; keeping last snapshot: %s", exc)
+            snapshot = live_desks.get_snapshot()
+        event_bus.set_live_desks(snapshot)
+        try:
+            await event_bus.push_live_desks(snapshot)
         except Exception:
             pass
 
@@ -97,15 +120,36 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
                     except Exception as exc:
                         logger.warning("Background market screen refresh failed: %s", exc)
 
+        async def live_loop() -> None:
+            try:
+                await refresh_live_desks()
+            except Exception as exc:
+                logger.warning("Initial live desks refresh failed: %s", exc)
+            while not stop.is_set():
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=LIVE_DESKS_REFRESH_SECONDS)
+                except asyncio.TimeoutError:
+                    try:
+                        await refresh_live_desks()
+                    except Exception as exc:
+                        logger.warning("Background live desks refresh failed: %s", exc)
+
         task = asyncio.create_task(loop(), name="market_screen_refresher")
+        live_task = asyncio.create_task(live_loop(), name="live_desks_refresher")
         app.state.market_screen_task = task
+        app.state.live_desks_task = live_task
         try:
             yield
         finally:
             stop.set()
             task.cancel()
+            live_task.cancel()
             try:
                 await task
+            except (asyncio.CancelledError, Exception):
+                pass
+            try:
+                await live_task
             except (asyncio.CancelledError, Exception):
                 pass
 
@@ -117,6 +161,13 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     )
     app.add_middleware(NoCacheDashboardMiddleware)
     app.state.market_screen = market_screen
+    app.state.live_desks = live_desks
+    app.state.learning = learning
+
+    def _sync_learning() -> dict[str, Any]:
+        summary = learning.summary()
+        event_bus.set_learning_summary(summary)
+        return summary
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -137,7 +188,21 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     async def get_state() -> JSONResponse:
         payload = event_bus.get_full_state()
         payload["market_screen"] = _decorate_snapshot(market_screen, event_bus)
+        payload["live_desks"] = live_desks.get_snapshot()
         return JSONResponse(content=payload)
+
+    @app.get("/api/live-desks")
+    async def get_live_desks() -> JSONResponse:
+        snapshot = live_desks.get_snapshot()
+        flags = snapshot.get("source_flags") or {}
+        if flags.get("news") in {None, "pending"} or flags.get("chart") in {None, "pending"}:
+            try:
+                await refresh_live_desks()
+            except Exception as exc:
+                logger.warning("/api/live-desks refresh error: %s", exc)
+            snapshot = live_desks.get_snapshot()
+        event_bus.set_live_desks(snapshot)
+        return JSONResponse(content=snapshot)
 
     @app.get("/api/market-screen")
     async def get_market_screen(symbol: str | None = None) -> JSONResponse:
@@ -167,7 +232,159 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
 
     @app.get("/api/learning")
     async def learning_state() -> JSONResponse:
-        return JSONResponse(content=event_bus.get_learning_summary())
+        return JSONResponse(content=_sync_learning())
+
+    @app.get("/api/learning/stats")
+    async def learning_stats() -> JSONResponse:
+        return JSONResponse(content=learning.stats())
+
+    @app.get("/api/learning/journal")
+    async def learning_journal(
+        setup_name: str | None = None,
+        market: str | None = None,
+        session: str | None = None,
+    ) -> JSONResponse:
+        rows = learning.journal_rows(setup_name=setup_name, market=market, session=session)
+        return JSONResponse(content={"trades": rows, "count": len(rows)})
+
+    @app.get("/api/learning/journal.csv")
+    async def learning_journal_csv() -> Response:
+        csv_text = learning.journal.csv_text()
+        return Response(
+            content=csv_text,
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": 'attachment; filename="trade_journal.csv"',
+                "Cache-Control": "no-cache, must-revalidate",
+            },
+        )
+
+    @app.get("/api/learning/weekly-report")
+    async def learning_weekly_report() -> JSONResponse:
+        report = learning.latest_weekly_report()
+        if report is None:
+            report = {
+                "ranking_status": "NOT ENOUGH DATA (need 50+ trades)",
+                "top_best": [],
+                "top_worst": [],
+                "proposals": [],
+                "pending_proposals": learning.list_proposals("pending_approval"),
+                "auto_applied": False,
+            }
+        return JSONResponse(content=report)
+
+    @app.post("/api/learning/weekly-report/generate")
+    async def learning_weekly_generate() -> JSONResponse:
+        report = learning.generate_weekly_report()
+        _sync_learning()
+        await event_bus.push_learning_summary(learning.summary())
+        return JSONResponse(content=report)
+
+    @app.get("/api/learning/proposals")
+    async def learning_proposals() -> JSONResponse:
+        return JSONResponse(content={"proposals": learning.list_proposals()})
+
+    @app.post("/api/learning/proposals/{proposal_id}/approve")
+    async def learning_approve(proposal_id: str) -> JSONResponse:
+        try:
+            result = learning.approve_proposal(proposal_id)
+        except RiskGuardrailViolation as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _sync_learning()
+        await event_bus.push_learning_summary(learning.summary())
+        return JSONResponse(content=result)
+
+    @app.post("/api/learning/proposals/{proposal_id}/reject")
+    async def learning_reject(proposal_id: str) -> JSONResponse:
+        try:
+            result = learning.reject_proposal(proposal_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        _sync_learning()
+        return JSONResponse(content=result)
+
+    @app.get("/api/learning/versions")
+    async def learning_versions() -> JSONResponse:
+        return JSONResponse(
+            content={
+                "active_version": learning.active_version(),
+                "versions": learning.list_versions(),
+                "changelog": learning.changelog(),
+                "shadow": learning.shadow_progress(),
+            }
+        )
+
+    @app.post("/api/learning/versions/{version}/promote")
+    async def learning_promote(version: str) -> JSONResponse:
+        try:
+            result = learning.promote_version(version)
+        except PromotionGateError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if orchestrator:
+            learning.apply_active_rules(orchestrator.settings)
+        _sync_learning()
+        return JSONResponse(content=result)
+
+    @app.post("/api/learning/versions/{version}/rollback")
+    async def learning_rollback(version: str) -> JSONResponse:
+        try:
+            result = learning.rollback_version(version)
+        except (PromotionGateError, KeyError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if orchestrator:
+            learning.apply_active_rules(orchestrator.settings)
+        _sync_learning()
+        return JSONResponse(content=result)
+
+    @app.get("/api/learning/guardrails")
+    async def learning_guardrails() -> JSONResponse:
+        return JSONResponse(
+            content={
+                "hard_limits": learning.hard_limits_snapshot(),
+                "min_sample_size": 50,
+                "drift": learning.evaluate_drift(),
+                "locked_rules": learning.active_rules(),
+            }
+        )
+
+    @app.post("/api/learning/drift/resume")
+    async def learning_drift_resume() -> JSONResponse:
+        result = learning.resume_from_drift()
+        _sync_learning()
+        await event_bus.push_learning_summary(learning.summary())
+        return JSONResponse(content=result)
+
+    @app.post("/api/learning/owner/risk-limits")
+    async def owner_risk_limits(payload: dict[str, Any] | None = None) -> JSONResponse:
+        body = payload or {}
+        try:
+            result = learning.owner_update_risk_limits(
+                owner=str(body.get("owner") or ""),
+                max_risk_per_trade_pct=body.get("max_risk_per_trade_pct"),
+                max_daily_loss_pct=body.get("max_daily_loss_pct"),
+                kill_switch=body.get("kill_switch"),
+            )
+        except RiskGuardrailViolation as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return JSONResponse(content=result)
+
+    @app.post("/api/learning/rules/attempt")
+    async def bot_rule_attempt(payload: dict[str, Any] | None = None) -> JSONResponse:
+        try:
+            learning.attempt_rule_or_risk_change(payload or {}, source="bot")
+        except RiskGuardrailViolation as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=403, detail="Bots never change their own rules")
+
+    @app.get("/api/learning/lab")
+    async def learning_lab() -> JSONResponse:
+        return JSONResponse(content=learning.dashboard_payload())
 
     @app.get("/api/departments")
     async def departments() -> JSONResponse:
@@ -200,6 +417,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             # Push full initial state snapshot immediately on connect
             snapshot = event_bus.get_full_state()
             snapshot["market_screen"] = _decorate_snapshot(market_screen, event_bus)
+            snapshot["live_desks"] = live_desks.get_snapshot()
             await ws.send_json({"type": "snapshot", "data": snapshot})
             while True:
                 try:

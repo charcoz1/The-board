@@ -72,6 +72,7 @@ class TradingOrchestrator:
             min_risk_reward=settings.min_risk_reward,
         )
         self._sync_learning_runtime()
+        self._last_weekly_check = datetime.now(timezone.utc)
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -110,6 +111,7 @@ class TradingOrchestrator:
 
         while not self._stop_event.is_set():
             try:
+                await self._maybe_weekly_review()
                 if self.settings.demo_mode:
                     await self.run_demo_cycle()
                     await self._sleep_interruptible(min(self.settings.scan_interval_seconds, 6))
@@ -128,7 +130,7 @@ class TradingOrchestrator:
         assert self.demo_feed is not None
         self.demo_feed.advance_cycle()
         await self._reconcile_learning(is_demo=True)
-        self._apply_adaptive_filters()
+        self._apply_locked_rules()
         account = self.demo_feed.get_account_snapshot()
         await self.bus.push_account(account)
 
@@ -177,7 +179,7 @@ class TradingOrchestrator:
 
         account = await asyncio.to_thread(self.broker.get_account_snapshot)
         await self._reconcile_learning(is_demo=False, account=account)
-        self._apply_adaptive_filters()
+        self._apply_locked_rules()
         await self.bus.push_account(account)
 
         if not account.market_open:
@@ -324,6 +326,11 @@ class TradingOrchestrator:
 
         # Deterministic Pre-Trade Risk Gate
         risk_check = self.risk_manager.evaluate_trade(plan, account)
+        if self.learning.drift_paused:
+            risk_check.approved = False
+            risk_check.reasons = list(risk_check.reasons) + [
+                "DRIFT PAUSED: live performance drifted below paper/backtest baseline"
+            ]
 
         # Stage 4: Skeptic Agent (Sole Final Decision Maker)
         await self.bus.update_agent(
@@ -368,18 +375,53 @@ class TradingOrchestrator:
                 if execution.executed:
                     self.risk_manager.record_trade_timestamp(anomaly.symbol)
             if execution.executed:
+                news_score = max(-100.0, min(100.0, float(catalyst.sentiment_score) * 100.0))
+                live = self.bus.get_live_desks() if hasattr(self.bus, "get_live_desks") else {}
+                social_score = 0.0
+                vet_score = 50.0
+                try:
+                    mentions = ((live.get("social") or {}).get("mentions") or [])
+                    for row in mentions:
+                        if str(row.get("symbol") or "").upper() == anomaly.symbol:
+                            social_score = max(-100.0, min(100.0, (float(row.get("spike") or 1.0) - 1.0) * 40.0))
+                            break
+                    vet = live.get("vet") or {}
+                    items = vet.get("items") or []
+                    if items:
+                        passed = sum(1 for it in items if it.get("status") == "pass")
+                        vet_score = round(passed / max(len(items), 1) * 100.0, 1)
+                except Exception:
+                    pass
+                minutes_to_news = None
+                if catalyst.catalyst_category not in {"none", ""}:
+                    minutes_to_news = -int(catalyst.freshness_minutes)
                 self.learning.record_executed_trade(
                     symbol=anomaly.symbol,
+                    market=anomaly.symbol,
                     side=execution.side or ("buy" if verdict.command == "BUY" else "sell"),
                     entry_price=float(execution.entry_price or plan.entry_price),
                     qty=int(execution.qty or plan.position_size),
-                    catalyst_category=catalyst.catalyst_category,
+                    setup_name=plan.setup_type,
+                    catalyst_verified=bool(catalyst.is_verified_catalyst),
                     rvol=anomaly.relative_volume,
+                    volume_vs_avg=anomaly.relative_volume,
                     risk_reward=plan.risk_reward_ratio,
                     skeptic_confidence=verdict.confidence,
-                    notes=f"{catalyst.catalyst_category} | {plan.setup_type}",
+                    chief_confidence=verdict.confidence,
+                    news_sentiment_score=news_score,
+                    social_score=social_score,
+                    vet_score=vet_score,
                     stop_loss=plan.stop_loss,
                     take_profit=plan.take_profit,
+                    atr_14=anomaly.atr_14,
+                    change_pct=anomaly.change_pct,
+                    order_flow=anomaly.order_flow_bias,
+                    vwap_deviation_pct=anomaly.vwap_deviation_pct,
+                    minutes_to_major_news=minutes_to_news,
+                    timeframe="5m",
+                    mode="paper",
+                    fees=0.0,
+                    slippage=0.0,
                 )
                 self._sync_learning_runtime()
                 await self.bus.push_learning_summary(self.learning.summary())
@@ -428,9 +470,9 @@ class TradingOrchestrator:
 
         return record
 
-    def _apply_adaptive_filters(self) -> None:
-        """Apply bounded adaptive filters. Hard risk rails stay locked."""
-        self.learning.apply_adaptive_thresholds(self.settings)
+    def _apply_locked_rules(self) -> None:
+        """Apply the human-approved active strategy version. Never auto-tune."""
+        self.learning.apply_active_rules(self.settings)
         self.learning.enforce_hard_limits(self.settings)
         self.risk_manager.settings = self.settings
         self._sync_learning_runtime()
@@ -438,11 +480,11 @@ class TradingOrchestrator:
     def _sync_learning_runtime(self) -> None:
         summary = self.learning.summary()
         self.bus.set_learning_summary(summary)
-        thresholds = summary.get("adaptive_thresholds") or {}
+        rules = summary.get("locked_rules") or summary.get("adaptive_thresholds") or {}
         self.bus.configure_runtime(
-            min_relative_volume=thresholds.get("min_relative_volume", self.settings.min_relative_volume),
-            min_skeptic_confidence=thresholds.get("min_skeptic_confidence", self.settings.min_skeptic_confidence),
-            min_risk_reward=thresholds.get("min_risk_reward", self.settings.min_risk_reward),
+            min_relative_volume=rules.get("min_relative_volume", self.settings.min_relative_volume),
+            min_skeptic_confidence=rules.get("min_skeptic_confidence", self.settings.min_skeptic_confidence),
+            min_risk_reward=rules.get("min_risk_reward", self.settings.min_risk_reward),
         )
         closed = int(summary.get("closed_trades") or 0)
         if closed:
@@ -458,8 +500,32 @@ class TradingOrchestrator:
             entry_price=float(snapshot.get("entry_price") or snapshot["exit_price"]),
             qty=int(snapshot.get("qty") or 0),
             catalyst_category=catalyst_category,
-            notes=f"Demo simulated close ({snapshot.get('reason', 'aged')})",
+            exit_reason="time",
         )
+
+    async def _maybe_weekly_review(self) -> None:
+        report = self.learning.maybe_generate_weekly_report()
+        drift = self.learning.evaluate_drift()
+        if drift.get("newly_paused") and self.telegram.enabled:
+            await self.telegram.send_message(
+                "🛑 <b>DRIFT PAUSED</b>\n"
+                f"{drift.get('reason')}\n"
+                "Trading is paused until Eli inspects and resumes from the Learning Lab."
+            )
+        if report and self.telegram.enabled:
+            best = report.get("top_best") or []
+            worst = report.get("top_worst") or []
+            await self.telegram.send_message(
+                "📘 <b>Weekly Learning Review</b>\n"
+                f"Closed trades: {report.get('closed_trades')}\n"
+                f"Status: {report.get('ranking_status')}\n"
+                f"Best: {', '.join(str(b.get('name')) for b in best) or 'NOT ENOUGH DATA (need 50+ trades)'}\n"
+                f"Worst: {', '.join(str(b.get('name')) for b in worst) or 'NOT ENOUGH DATA (need 50+ trades)'}\n"
+                f"Pending proposals: {len(report.get('pending_proposals') or [])} (never auto-applied)"
+            )
+        if report or drift.get("newly_paused"):
+            self._sync_learning_runtime()
+            await self.bus.push_learning_summary(self.learning.summary())
 
     async def _reconcile_learning(self, is_demo: bool, account=None) -> None:
         """Close journaled trades whose positions have left the book."""
