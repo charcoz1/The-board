@@ -114,20 +114,17 @@ def test_layout_uses_unified_workstations_and_skyline():
     client = TestClient(app)
     js = client.get("/static/floor.js").text
     html = client.get("/").text
-    assert "?v=15" in html
-    assert "function drawWorkstation" in js
-    assert "drawSkyline" in js
-    assert "SKYLINE" in js
+    assert "?v=16" in html
     assert "KEY LEVELS" in js
     assert "GIANT WALL SCREEN" in js
-    assert "drawMeetingRoom" in js
     assert "CLOSED · IDLE" in js
-    assert "function drawNewsDesk" not in js
+    assert "command-room-stage" in html
+    assert "/static/art/command-room-bg.jpg?v=16" in html
     for name in ("CRAY", "ALEX", "AJ", "AIDEN", "TIM", "ELIJAH"):
         assert name in js or name.title() in js or name.capitalize() in js
-    assert "size: { x: 78, y: 378" in js
-    assert "news: { x: 500, y: 378" in js
-    assert "social: { x: 922, y: 378" in js
-    assert "chart: { x: 78, y: 598" in js
-    assert "vet: { x: 500, y: 598" in js
-    assert "chief: { x: 922, y: 598" in js
+    assert 'data-desk="size"' in html
+    assert 'data-desk="news"' in html
+    assert 'data-desk="social"' in html
+    assert 'data-desk="chart"' in html
+    assert 'data-desk="vet"' in html
+    assert 'data-desk="chief"' in html
