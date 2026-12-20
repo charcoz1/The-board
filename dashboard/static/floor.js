@@ -476,6 +476,8 @@
       feed += `<div class="post-row"><strong>@${escapeHtml(p.handle)}</strong><div>${escapeHtml(p.text)}</div><div class="muted-line">${escapeHtml(p.source_label || p.source)} · ${escapeHtml(p.created_at)}</div></div>`;
     });
     if (!feed) feed = "<p>Waiting on live social posts…</p>";
+    const alex = social.agent_output || {};
+    feed += `<div class="headline-row"><strong>ALEX ASSESSMENT</strong><div>${escapeHtml(alex.reason || alex.summary || social.summary || "Alex is reading the live tape.")}</div></div>`;
     setHtml(document.getElementById("social-feed-body"), feed);
     const scoreEl = document.getElementById("social-score");
     const moodEl = document.getElementById("social-mood");
@@ -494,9 +496,7 @@
       ment += `<div class="headline-row"><strong>$${escapeHtml(m.symbol)}</strong> count ${num(m.count)} · spike ${num(m.spike || 1).toFixed(2)}x</div>`;
     });
     setHtml(document.getElementById("social-mentions-body"), ment);
-    const alex = social.agent_output || {};
-    setHtml(document.getElementById("social-assess-body"), `<p>score ${score}</p><p>${escapeHtml(alex.reason || alex.summary || social.summary || "Alex is reading the live tape.")}</p>`);
-  }
+}
 
   function updateChart() {
     const ticker = chartTicker();
