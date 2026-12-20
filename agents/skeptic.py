@@ -126,7 +126,7 @@ class SkepticAgent:
     ) -> _SkepticLLMOutput:
         try:
             if self.settings.llm_configured:
-                llm = build_chat_llm(self.settings, temperature=0.05)
+                llm = build_chat_llm(self.settings, temperature=0.05, role="skeptic")
                 chain = self._prompt | llm.with_structured_output(_SkepticLLMOutput)
                 context = learning_context or "No closed-trade lessons yet — stay with baseline guardrails."
                 return await chain.ainvoke(

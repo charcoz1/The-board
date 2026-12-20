@@ -187,7 +187,7 @@ class VolumeScannerAgent:
         """Use LLM to score anomaly quality; fall back to deterministic scoring on LLM failure."""
         try:
             if self.settings.llm_configured:
-                llm = build_chat_llm(self.settings)
+                llm = build_chat_llm(self.settings, role="volume_scanner")
                 chain = self._prompt | llm.with_structured_output(_ScannerLLMReview)
                 review: _ScannerLLMReview = await chain.ainvoke(raw)
                 if not review.keep_candidate:

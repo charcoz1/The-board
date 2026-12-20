@@ -33,12 +33,19 @@ class Settings(BaseSettings):
     alpaca_paper: bool = Field(default=True, description="Must be True for paper trading")
     alpaca_data_feed: Literal["iex", "sip"] = Field(default="iex")
 
-    # LLM configuration (OpenAI or any OpenAI-compatible provider like xAI Grok)
-    llm_api_key: str = Field(default="", description="LLM API key")
+    # LLM configuration
+    # Dual-provider defaults use the highest-volume ChatGPT and Claude models:
+    # GPT-6 Luna for high-frequency scanner/news calls, Claude Opus 5.5 for
+    # tactician/skeptic judgment. Legacy LLM_API_KEY still works as a fallback.
+    llm_api_key: str = Field(default="", description="Legacy single-provider LLM API key")
     llm_base_url: str = Field(default="https://api.openai.com/v1")
-    llm_model: str = Field(default="gpt-4o-mini")
+    llm_model: str = Field(default="gpt-6-luna")
     llm_temperature: float = Field(default=0.1, ge=0.0, le=1.0)
     llm_timeout_seconds: float = Field(default=30.0, ge=5.0, le=120.0)
+    openai_api_key: str = Field(default="", description="OpenAI / ChatGPT API key")
+    openai_model: str = Field(default="gpt-6-luna", description="Highest-volume ChatGPT model")
+    anthropic_api_key: str = Field(default="", description="Anthropic Claude API key")
+    anthropic_model: str = Field(default="claude-opus-5-5", description="Highest-volume Claude model")
 
     # Secondary news feeds
     finnhub_api_key: str = Field(default="")
@@ -109,8 +116,22 @@ class Settings(BaseSettings):
         return bool(self.telegram_bot_token.strip() and self.telegram_chat_id.strip())
 
     @property
+    def openai_configured(self) -> bool:
+        return bool(self.openai_api_key.strip() or (
+            self.llm_api_key.strip() and "openai.com" in self.llm_base_url
+        ))
+
+    @property
+    def anthropic_configured(self) -> bool:
+        return bool(self.anthropic_api_key.strip())
+
+    @property
     def llm_configured(self) -> bool:
-        return bool(self.llm_api_key.strip())
+        return bool(
+            self.llm_api_key.strip()
+            or self.openai_api_key.strip()
+            or self.anthropic_api_key.strip()
+        )
 
     @property
     def alpaca_configured(self) -> bool:
