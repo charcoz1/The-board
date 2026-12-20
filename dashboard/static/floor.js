@@ -14,7 +14,7 @@
   const tooltip = document.getElementById("floor-tooltip");
 
   const W = 1440;
-  const H = 780;
+  const H = 900;
   canvas.width = W;
   canvas.height = H;
 
@@ -43,24 +43,24 @@
     chief: { name: "Elijah", role: "CHIEF", neon: "DECISION", num: "06", color: "#ff8c24", plate: "DECISION", armor: true },
   };
   const desks = {
-    size: { x: 92, y: 268, w: 248, h: 156, role: "SIZE", color: "#ffd43b", monitors: 3, pace: 4400, seatX: 176, seatY: 276 },
-    news: { x: 392, y: 268, w: 248, h: 156, role: "NEWS", color: "#ff4d5a", monitors: 3, pace: 3700, seatX: 476, seatY: 276 },
-    social: { x: 692, y: 268, w: 248, h: 156, role: "SOCIAL", color: "#c04bff", monitors: 3, pace: 2900, seatX: 776, seatY: 276 },
-    chart: { x: 92, y: 478, w: 248, h: 156, role: "CHART", color: "#2b9cff", monitors: 3, pace: 5300, seatX: 176, seatY: 486 },
-    vet: { x: 392, y: 478, w: 248, h: 156, role: "VET", color: "#22e57b", monitors: 3, pace: 6100, seatX: 476, seatY: 486 },
-    chief: { x: 692, y: 478, w: 268, h: 164, role: "CHIEF", color: "#ff8c24", monitors: 3, pace: 4900, seatX: 786, seatY: 486 },
+    size: { x: 78, y: 348, w: 390, h: 196, role: "SIZE", color: "#ffd43b", monitors: 3, pace: 4400, seatX: 230, seatY: 356 },
+    news: { x: 500, y: 348, w: 390, h: 196, role: "NEWS", color: "#ff4d5a", monitors: 3, pace: 3700, seatX: 652, seatY: 356 },
+    social: { x: 922, y: 348, w: 390, h: 196, role: "SOCIAL", color: "#c04bff", monitors: 3, pace: 2900, seatX: 1074, seatY: 356 },
+    chart: { x: 78, y: 598, w: 390, h: 196, role: "CHART", color: "#2b9cff", monitors: 3, pace: 5300, seatX: 230, seatY: 606 },
+    vet: { x: 500, y: 598, w: 390, h: 196, role: "VET", color: "#22e57b", monitors: 3, pace: 6100, seatX: 652, seatY: 606 },
+    chief: { x: 922, y: 598, w: 400, h: 204, role: "CHIEF", color: "#ff8c24", monitors: 3, pace: 4900, seatX: 1078, seatY: 606 },
   };
-  const MEETING = { x: 430, y: 668, w: 420, h: 100 };
+  const MEETING = { x: 470, y: 812, w: 500, h: 80 };
   const MEETING_SEATS = {
-    size: { x: 470, y: 700 },
-    news: { x: 530, y: 700 },
-    social: { x: 590, y: 700 },
-    chart: { x: 650, y: 700 },
-    vet: { x: 710, y: 700 },
-    chief: { x: 770, y: 700 },
+    size: { x: 500, y: 840 },
+    news: { x: 560, y: 840 },
+    social: { x: 620, y: 840 },
+    chart: { x: 680, y: 840 },
+    vet: { x: 740, y: 840 },
+    chief: { x: 800, y: 840 },
   };
-  const WALL_H = 196;
-  const GIANT = { x: 268, y: 14, w: 904, h: 172 };
+  const WALL_H = 268;
+  const GIANT = { x: 236, y: 16, w: 968, h: 240 };
   const SKYLINE = [{ x: 4, w: 28, h: 62 }];
 
   let latest = window.deskState || {};
@@ -148,26 +148,29 @@
 
   function bakeBlob(id) {
     const spec = CAST[id];
-    const { c, g } = makeSheet(18, 20);
+    const { c, g } = makeSheet(32, 34);
     const body = spec.color;
-    outlineRect(g, 3, 2, 12, 12, body);
-    rect(g, 5, 3, 8, 2, "#ffffff");
-    rect(g, 6, 7, 2, 4, OUT);
-    rect(g, 10, 7, 2, 4, OUT);
-    outlineRect(g, 1, 12, 3, 4, body);
-    outlineRect(g, 14, 12, 3, 4, body);
-    outlineRect(g, 5, 14, 3, 4, "#1d3252");
-    outlineRect(g, 10, 14, 3, 4, "#1d3252");
+    const hi = "#ffffff";
+    const sh = "#050a14";
+    outlineRect(g, 6, 3, 20, 20, body);
+    rect(g, 8, 4, 16, 3, hi);
+    rect(g, 8, 18, 16, 4, sh);
+    rect(g, 11, 9, 3, 7, OUT);
+    rect(g, 18, 9, 3, 7, OUT);
+    outlineRect(g, 2, 18, 5, 6, body);
+    outlineRect(g, 25, 18, 5, 6, body);
+    outlineRect(g, 10, 23, 5, 7, "#1d3252");
+    outlineRect(g, 17, 23, 5, 7, "#1d3252");
     if (spec.headphones) {
-      rect(g, 2, 6, 2, 6, "#14233d");
-      rect(g, 14, 6, 2, 6, "#14233d");
-      rect(g, 4, 4, 10, 2, "#1d3252");
+      outlineRect(g, 3, 9, 4, 10, "#14233d");
+      outlineRect(g, 25, 9, 4, 10, "#14233d");
+      rect(g, 7, 6, 18, 3, "#22d3ee");
     }
     if (spec.armor) {
-      rect(g, 4, 11, 10, 2, "#ff9f1c");
-      rect(g, 7, 1, 4, 2, "#facc15");
+      rect(g, 8, 16, 16, 3, "#ff9f1c");
+      outlineRect(g, 13, 0, 6, 4, "#facc15");
+      rect(g, 10, 8, 12, 2, "#14233d");
     }
-    plot(g, 8, 12, "#050a14");
     return c;
   }
   function bakeChair() {
@@ -199,33 +202,39 @@
     return c;
   }
   function bakePlant() {
-    const { c, g } = makeSheet(12, 16);
-    outlineRect(g, 3, 10, 6, 5, "#14233d");
-    rect(g, 5, 2, 2, 9, "#00d96b");
-    rect(g, 2, 4, 3, 3, "#18f27a");
-    rect(g, 7, 3, 3, 3, "#18f27a");
-    rect(g, 4, 1, 4, 2, "#22d3ee");
+    const { c, g } = makeSheet(16, 22);
+    outlineRect(g, 3, 14, 10, 7, "#14233d");
+    rect(g, 5, 16, 6, 2, "#1d3252");
+    rect(g, 7, 4, 2, 11, "#00d96b");
+    rect(g, 2, 6, 5, 4, "#18f27a");
+    rect(g, 9, 5, 5, 4, "#22e57b");
+    rect(g, 5, 2, 6, 3, "#7dffb0");
+    rect(g, 3, 10, 4, 3, "#00d96b");
     return c;
   }
   function bakeShiba() {
-    const { c, g } = makeSheet(14, 12);
-    outlineRect(g, 2, 4, 10, 7, "#d4a05a");
-    rect(g, 3, 2, 3, 3, "#d4a05a");
-    rect(g, 8, 2, 3, 3, "#d4a05a");
-    plot(g, 5, 6, OUT);
-    plot(g, 9, 6, OUT);
-    rect(g, 6, 8, 2, 1, "#ff4d5a");
-    rect(g, 4, 10, 6, 1, "#f4e4c8");
+    const { c, g } = makeSheet(18, 16);
+    outlineRect(g, 3, 5, 12, 9, "#e09a4a");
+    rect(g, 4, 2, 4, 4, "#e09a4a");
+    rect(g, 10, 2, 4, 4, "#e09a4a");
+    rect(g, 5, 8, 8, 5, "#f4e4c8");
+    plot(g, 7, 8, OUT);
+    plot(g, 11, 8, OUT);
+    rect(g, 8, 11, 2, 1, "#ff4d5a");
+    rect(g, 6, 13, 6, 1, "#ffffff");
     return c;
   }
   function bakeSofa() {
-    const { c, g } = makeSheet(72, 24);
-    outlineRect(g, 2, 6, 68, 14, "#14233d");
-    outlineRect(g, 2, 2, 10, 16, "#0e1a30");
-    outlineRect(g, 60, 2, 10, 16, "#0e1a30");
-    rect(g, 14, 8, 14, 8, "#1d3252");
-    rect(g, 30, 8, 14, 8, "#1d3252");
-    rect(g, 46, 8, 12, 8, "#1d3252");
+    const { c, g } = makeSheet(88, 30);
+    outlineRect(g, 2, 8, 84, 18, "#10141c");
+    outlineRect(g, 2, 2, 12, 22, "#0b0e14");
+    outlineRect(g, 74, 2, 12, 22, "#0b0e14");
+    rect(g, 16, 10, 16, 10, "#1a2230");
+    rect(g, 36, 10, 16, 10, "#1a2230");
+    rect(g, 56, 10, 16, 10, "#1a2230");
+    rect(g, 16, 10, 16, 2, "#2a3548");
+    rect(g, 36, 10, 16, 2, "#2a3548");
+    rect(g, 56, 10, 16, 2, "#2a3548");
     return c;
   }
 
@@ -494,76 +503,99 @@
   }
 
   const WORLD_LAND = [
-    "000000000011111000000000",
-    "000000001111111100111100",
-    "000000011111111111111110",
-    "000000001111011111111100",
-    "000000000110001111110000",
-    "000000000100000111100000",
-    "000000000000000011000000",
-    "000000000000000001000000",
+    "00000000000000000000000000000000",
+    "00001111000000000000000011110000",
+    "00011111100000001100001111111000",
+    "00001111110000111110011111111100",
+    "00000111111001111111111111111000",
+    "00000011100000111110111111110000",
+    "00000011000000011100001111100000",
+    "00000001000000011000000111000000",
+    "00000000000000010000000010000000",
+    "00000000000000000000000000000000",
   ];
   function landAt(c, r) {
     const row = WORLD_LAND[r] || "";
     return row.charAt(c) === "1";
   }
   function drawWorldMini(x, y, w, h, pins) {
-    fill(x, y, w, h, PAL.abyss);
-    fill(x, y, w, 1, PAL.line);
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 24; c++) {
+    fill(x, y, w, h, "#071018");
+    fill(x, y, w, 2, "#263f66");
+    const cols = 32;
+    const rows = 10;
+    const cw = Math.max(2, Math.floor((w - 8) / cols));
+    const rh = Math.max(2, Math.floor((h - 10) / rows));
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
         if (!landAt(c, r)) continue;
-        fill(x + 4 + c * 4, y + 8 + r * 6, 3, 4, pins ? PAL.red : PAL.green2);
+        fill(x + 4 + c * cw, y + 6 + r * rh, Math.max(2, cw - 1), Math.max(2, rh - 1), pins ? PAL.red : PAL.green);
       }
     }
     const hub = sessionHub();
-    const hx = hub === "Asia" ? x + 78 : hub === "London" ? x + 48 : x + 22;
-    fill(hx, y + 26, 6, 6, PAL.cyan);
+    const hx = hub === "Asia" ? x + w - 28 : hub === "London" ? x + Math.floor(w / 2) : x + 18;
+    fill(hx, y + Math.floor(h / 2), 6, 6, PAL.cyan);
   }
 
   function drawRoom(now) {
-    fill(0, 0, W, H, PAL.abyss);
-    fill(0, 0, W, WALL_H, PAL.navy);
-    for (let x = 0; x < W; x += 16) fill(x, 0, 1, WALL_H, PAL.line);
+    fill(0, 0, W, H, "#050a14");
+    fill(0, 0, W, 28, "#0a1424");
     for (let i = 0; i < 4; i++) {
-      const lx = 220 + i * 260;
-      fill(lx, 6, 120, 8, "#d7f6ff");
-      fill(lx + 8, 14, 104, 4, "rgba(34,211,238,0.18)");
+      const lx = 250 + i * 240;
+      fill(lx, 6, 150, 10, "#e8fbff");
+      fill(lx + 10, 16, 130, 5, "#22d3ee");
     }
-    drawServerRack(8, 28, 188, now);
-    drawServerRack(W - 60, 28, 188, now);
-    fill(68, 36, 18, 48, "#0e1a30");
-    fill(70, 40, 14, 28, "#14233d");
-    text("↗", 72, 58, "#ffffff", 12);
-    fill(70, 92, 28, 18, PAL.steel);
-    blit(SPRITES.shiba, 72, 78, 2);
-    blit(SPRITES.plant, 100, 86, 2);
-    blit(SPRITES.plant, 18, 200, 2);
-    blit(SPRITES.plant, 68, 200, 2);
-    fill(W - 168, 36, 96, 36, PAL.steel);
-    fill(W - 164, 40, 88, 28, PAL.abyss);
-    text(String(etHour()).padStart(2, "0") + ":" + etMinute(), W - 154, 60, PAL.green, 14);
-    text("ET", W - 96, 60, PAL.cyan, 10);
-    drawWorldMini(W - 168, 80, 96, 64, false);
-    fill(W - 78, 156, 28, 64, PAL.steel);
-    fill(W - 74, 162, 20, 8, PAL.green);
-    fill(0, WALL_H, W, 4, PAL.line);
-    fill(0, WALL_H + 4, W, H - WALL_H - 4, PAL.navy);
-    for (let y = WALL_H + 4; y < H; y += 16) {
-      for (let x = 0; x < W; x += 16) {
-        fill(x, y, 16, 1, PAL.line);
-        fill(x, y, 1, 16, "#0c1830");
-      }
+    for (let y = 28; y < WALL_H; y++) {
+      const inset = Math.floor((y - 28) * 0.18);
+      fill(0, y, 150 - inset, 1, y % 2 ? "#0c1830" : "#10203a");
+      fill(W - (150 - inset), y, 150 - inset, 1, y % 2 ? "#0c1830" : "#10203a");
     }
-    blit(SPRITES.plant, 24, 700, 3);
-    blit(SPRITES.plant, 1380, 700, 3);
-    blit(SPRITES.sofa, 560, 688, 3);
-    fill(640, 730, 80, 18, "#0e1a30");
-    fill(648, 734, 64, 10, PAL.abyss);
-    text("↗", 672, 743, PAL.green, 10);
-    blit(SPRITES.plant, 500, 692, 3);
-    blit(SPRITES.plant, 860, 692, 3);
-    if (meeting.active) text("MEETING", 620, 676, PAL.amber, 12);
+    fill(150, 28, W - 300, WALL_H - 28, "#091222");
+    drawServerRack(10, 36, 220, now);
+    drawServerRack(78, 48, 208, now);
+    drawServerRack(W - 62, 36, 220, now);
+    drawServerRack(W - 130, 48, 208, now);
+    fill(148, 40, 70, 86, "#0e1a30");
+    fill(152, 44, 62, 78, "#091222");
+    text("↗", 172, 92, "#ffffff", 28);
+    fill(150, 136, 78, 54, "#14233d");
+    blit(SPRITES.shiba, 154, 128, 2);
+    blit(SPRITES.plant, 196, 140, 2);
+    fill(204, 148, 22, 16, "#050a14");
+    fill(206, 150, 18, 10, "#18f27a");
+    blit(SPRITES.plant, 18, 230, 3);
+    blit(SPRITES.plant, 70, 236, 3);
+    fill(W - 214, 40, 118, 48, "#152540");
+    fill(W - 208, 46, 106, 36, "#050a14");
+    text(String(etHour()).padStart(2, "0") + ":" + etMinute(), W - 196, 72, PAL.green, 20);
+    text("ET", W - 128, 72, PAL.cyan, 12);
+    fill(W - 214, 96, 118, 92, "#152540");
+    drawWorldMini(W - 208, 102, 106, 80, false);
+    blit(SPRITES.plant, W - 70, 196, 3);
+    fill(W - 78, 200, 36, 60, "#14233d");
+    fill(W - 72, 208, 24, 8, PAL.green);
+    fill(W - 72, 222, 24, 8, PAL.cyan);
+    fill(0, WALL_H, W, 6, "#1d3252");
+    fill(0, WALL_H + 6, W, H - WALL_H - 6, "#07101f");
+    for (let row = 0; row < 22; row++) {
+      const y = WALL_H + 8 + row * 28;
+      const inset = Math.max(0, 80 - row * 4);
+      fill(inset, y, W - inset * 2, 1, "#1d3252");
+    }
+    DESK_ORDER.forEach((id) => {
+      const d = desks[id];
+      fill(d.x + 20, d.y + 70, d.w - 40, 18, "rgba(34,211,238,0.08)");
+    });
+    fill(GIANT.x + 40, WALL_H + 8, GIANT.w - 80, 16, "rgba(34,211,238,0.10)");
+    blit(SPRITES.plant, 36, 812, 3);
+    blit(SPRITES.plant, 1360, 812, 3);
+    blit(SPRITES.sofa, 548, 808, 3);
+    fill(640, 848, 120, 28, "#0e1a30");
+    fill(648, 854, 104, 16, "#050a14");
+    text("↗", 690, 867, PAL.green, 12);
+    blit(SPRITES.plant, 668, 836, 2);
+    blit(SPRITES.plant, 500, 820, 3);
+    blit(SPRITES.plant, 860, 820, 3);
+    if (meeting.active) text("MEETING", 680, 800, PAL.amber, 12);
   }
 
   function drawCandles(bars, x, y, w, h, opts) {
@@ -639,23 +671,35 @@
     const symbol = big.symbol || screen.active_symbol || "NVDA";
     const bars = big.bars || screen.active_bars || [];
     const price = Number(big.price || (bars.length ? bars[bars.length - 1].close : 0));
-    fill(GIANT.x, GIANT.y, GIANT.w, GIANT.h, PAL.steel);
-    fill(GIANT.x + 6, GIANT.y + 6, GIANT.w - 12, GIANT.h - 12, PAL.abyss);
-    text(symbol + " · GIANT WALL SCREEN", GIANT.x + 16, GIANT.y + 22, PAL.cyan, 12);
+    fill(GIANT.x, GIANT.y, GIANT.w, GIANT.h, "#152540");
+    fill(GIANT.x + 4, GIANT.y + 4, GIANT.w - 8, GIANT.h - 8, "#263f66");
+    fill(GIANT.x + 10, GIANT.y + 10, GIANT.w - 20, GIANT.h - 20, PAL.abyss);
+    text(symbol + " · GIANT WALL SCREEN", GIANT.x + 20, GIANT.y + 28, PAL.cyan, 13);
     const badge = big.source_badge || screen.source_label || (screen.real_data ? "LIVE" : "OFFLINE / STALE");
-    text(badge, GIANT.x + 280, GIANT.y + 22, screen.real_data ? PAL.green : PAL.amber, 10);
-    text("KEY LEVELS", GIANT.x + 430, GIANT.y + 22, PAL.gold, 10);
-    const chartW = Math.floor((GIANT.w - 28) * 0.7);
-    drawCandles(bars, GIANT.x + 14, GIANT.y + 32, chartW, GIANT.h - 46, { volume: true, axis: true });
-    const sideX = GIANT.x + 20 + chartW;
-    const tickers = (screen.tickers || []).slice(0, 6);
+    text(badge, GIANT.x + 300, GIANT.y + 28, screen.real_data ? PAL.green : PAL.amber, 11);
+    text("KEY LEVELS", GIANT.x + 460, GIANT.y + 28, PAL.gold, 11);
+    const chartW = Math.floor((GIANT.w - 36) * 0.7);
+    drawCandles(bars, GIANT.x + 18, GIANT.y + 38, chartW, GIANT.h - 54, { volume: true, axis: true });
+    const closes = bars.map((b) => Number(b.close || 0)).filter((n) => n > 0);
+    if (closes.length > 2) {
+      const min = Math.min.apply(null, closes);
+      const max = Math.max.apply(null, closes);
+      const span = Math.max(0.01, max - min);
+      for (let i = 1; i < closes.length; i++) {
+        const x1 = GIANT.x + 18 + ((i - 1) / (closes.length - 1)) * chartW;
+        const y1 = GIANT.y + 46 + (1 - (closes[i - 1] - min) / span) * (GIANT.h - 90);
+        fill(x1, y1, 3, 2, PAL.gold);
+      }
+    }
+    const sideX = GIANT.x + 24 + chartW;
+    const tickers = (screen.tickers || []).slice(0, 8);
     tickers.forEach((row, i) => {
       const chg = Number(row.change_pct || 0);
-      text(clipText(row.symbol, 7) + " " + Number(row.price || 0).toFixed(1), sideX, GIANT.y + 46 + i * 14, chg >= 0 ? PAL.green : PAL.red, 10);
+      text(clipText(row.symbol, 7) + " " + Number(row.price || 0).toFixed(1), sideX, GIANT.y + 50 + i * 14, chg >= 0 ? PAL.green : PAL.red, 11);
+      fill(sideX + 92, GIANT.y + 42 + i * 14, Math.min(48, 8 + Math.abs(chg) * 6), 6, chg >= 0 ? PAL.green : PAL.red);
     });
-    const closes = bars.map((b) => Number(b.close || 0)).filter((n) => n > 0);
-    sparkline(closes, sideX, GIANT.y + 136, GIANT.w - chartW - 40, 42, PAL.green);
-    text(price ? price.toFixed(2) : "OFFLINE", GIANT.x + GIANT.w - 78, GIANT.y + 22, PAL.amber, 12);
+    sparkline(closes, sideX, GIANT.y + 168, GIANT.w - chartW - 48, 52, PAL.green);
+    text(price ? price.toFixed(2) : "OFFLINE", GIANT.x + GIANT.w - 90, GIANT.y + 28, PAL.amber, 13);
   }
 
   function drawMonitor(x, y, w, h, glow, active) {
@@ -708,13 +752,13 @@
 
   function monitorBoxes(id) {
     const spec = desks[id];
-    const mw = 70;
-    const mh = 48;
-    const gap = 8;
+    const mw = 108;
+    const mh = 72;
+    const gap = 10;
     const total = mw * 3 + gap * 2;
     const left = spec.x + Math.floor((spec.w - total) / 2);
-    const top = spec.y - mh + 2;
-    return [0, 1, 2].map((i) => [left + i * (mw + gap), top, mw, mh]);
+    const top = spec.y - mh + 4;
+    return [0, 1, 2].map((i) => [left + i * (mw + gap) + (i === 0 ? 6 : i === 2 ? -6 : 0), top + (i === 1 ? 0 : 4), mw, mh]);
   }
 
   function paintScoutMonitors(boxes) {
@@ -804,23 +848,25 @@
     const spec = desks[id];
     const ag = agents[id];
     const bob = ag.bob || 0;
-    const chairX = spec.x + Math.floor(spec.w / 2) - 28;
-    const chairY = spec.y - 70;
-    fill(spec.x + 10, spec.y + 46, spec.w - 20, 8, "rgba(0,0,0,0.28)");
+    const chairX = spec.x + Math.floor(spec.w / 2) - 32;
+    const chairY = spec.y - 86;
+    fill(spec.x + 16, spec.y + 78, spec.w - 32, 12, "rgba(0,0,0,0.35)");
     blit(SPRITES.chair, chairX, chairY, 2);
-    blit(SPRITES.chars[id].sit, chairX + 10, chairY - 28 + bob, 3);
-    fill(chairX + 18, chairY - 8, 4, 4, PAL.cyan);
-    blit(SPRITES.desk, spec.x + 20, spec.y, 2);
-    fill(spec.x, spec.y, spec.w, 16, PAL.slate);
-    fill(spec.x + 2, spec.y + 2, spec.w - 4, 2, PAL.line);
-    fill(spec.x + 8, spec.y + 16, 8, 28, PAL.steel);
-    fill(spec.x + spec.w - 16, spec.y + 16, 8, 28, PAL.steel);
+    blit(SPRITES.chars[id].sit, chairX - 4, chairY - 52 + bob, 2);
+    fill(spec.x, spec.y, spec.w, 28, "#172844");
+    fill(spec.x + 4, spec.y + 4, spec.w - 8, 4, "#253c61");
+    fill(spec.x + 10, spec.y + 28, 12, 46, "#14233d");
+    fill(spec.x + spec.w - 22, spec.y + 28, 12, 46, "#14233d");
+    fill(spec.x + 36, spec.y + 8, 54, 12, "#091222");
+    fill(spec.x + 98, spec.y + 10, 14, 10, "#1d3252");
+    fill(spec.x + spec.w - 70, spec.y + 8, 16, 14, "#ff9f1c");
+    fill(spec.x + spec.w - 66, spec.y + 11, 8, 4, "#f0a050");
     const boxes = monitorBoxes(id);
     boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
     paintDeskContent(id, boxes);
-    fill(spec.x + Math.floor(spec.w / 2) - 48, spec.y + 20, 96, 14, PAL.steel);
-    fill(spec.x + Math.floor(spec.w / 2) - 44, spec.y + 24, 6, 6, PAL.green);
-    text("■ " + CAST[id].plate, spec.x + Math.floor(spec.w / 2) - 34, spec.y + 31, spec.color, 9);
+    fill(spec.x + Math.floor(spec.w / 2) - 70, spec.y + 34, 140, 20, "#0e1a30");
+    fill(spec.x + Math.floor(spec.w / 2) - 62, spec.y + 40, 8, 8, PAL.green);
+    text("[ ■ " + CAST[id].plate + " ]", spec.x + Math.floor(spec.w / 2) - 50, spec.y + 48, spec.color, 11);
     const desk = live()[id] || {};
     if (desk.agent_status === "ERROR") {
       fill(spec.x + spec.w - 52, spec.y + 20, 46, 14, "#7a1020");
@@ -857,7 +903,7 @@
   function hitTest(mx, my) {
     for (const id of DESK_ORDER) {
       const d = desks[id];
-      if (mx >= d.x - 8 && mx <= d.x + d.w + 8 && my >= d.y - 120 && my <= d.y + 52) return id;
+      if (mx >= d.x - 8 && mx <= d.x + d.w + 8 && my >= d.y - 150 && my <= d.y + 80) return id;
     }
     if (mx >= GIANT.x && mx <= GIANT.x + GIANT.w && my >= GIANT.y && my <= GIANT.y + GIANT.h) return "screen";
     if (mx >= MEETING.x && mx <= MEETING.x + MEETING.w && my >= MEETING.y && my <= MEETING.y + MEETING.h) return "meeting";
@@ -918,32 +964,53 @@
 
   function worldMapHtml(pins) {
     let html = `<div class="world-map" aria-hidden="true">`;
-    const rows = [
-      "000000000011111000000000",
-      "000000001111111100111100",
-      "000000011111111111111110",
-      "000000001111011111111100",
-      "000000000110001111110000",
-      "000000000100000111100000",
-      "000000000000000011000000",
-      "000000000000000001000000",
-      "000000000000000000000000",
-      "000000000000000000000000",
-    ];
+    const rows = WORLD_LAND;
     for (let r = 0; r < 10; r++) {
-      for (let c = 0; c < 24; c++) {
+      for (let c = 0; c < 32; c++) {
         const land = (rows[r] || "").charAt(c) === "1";
-        const hub = (sessionHub() === "NY" && c === 6 && r === 4) || (sessionHub() === "London" && c === 12 && r === 3) || (sessionHub() === "Asia" && c === 18 && r === 3);
+        const hub = (sessionHub() === "NY" && c === 8 && r === 4) || (sessionHub() === "London" && c === 16 && r === 3) || (sessionHub() === "Asia" && c === 24 && r === 4);
         const pin = pins && land && ((c + r) % 7 === 0);
         html += `<i class="${hub ? "hub" : pin ? "pin" : land ? "on" : ""}"></i>`;
       }
     }
+    html = html.replace('class="world-map"', 'class="world-map dense"');
     html += `</div><p class="muted-line">SESSION ${escapeHtml(sessionHub())}</p>`;
     return html;
   }
 
   function pipeline(steps) {
-    return `<div class="pipeline-strip">${steps.map((s, i) => `<span>${i + 1}. ${s}</span>`).join("<span>→</span>")}</div>`;
+    return `<div class="pipe-cards">${steps.map((s, i) => `<div class="pipe-card">${i + 1}. ${s}</div>`).join('<div class="pipe-arrow">→</div>')}</div>`;
+  }
+  function stationBot(id) {
+    const spec = CAST[id];
+    return `<div class="station-bot-row">
+      <div class="station-props">${stationProps(id)}</div>
+      <div class="pixel-bot${spec.headphones ? " headphones" : ""}${spec.armor ? " armor" : ""}">
+        <div class="chair-back"></div>
+        <div class="blob" style="background:${spec.color}"></div>
+        <div class="hand l" style="background:${spec.color}"></div>
+        <div class="hand r" style="background:${spec.color}"></div>
+        <div class="eye l"></div><div class="eye r"></div>
+        <div class="chair-label">[ ${spec.plate} ]</div>
+      </div>
+      <div class="station-props">${stationPropsRight(id)}</div>
+    </div>`;
+  }
+  function stationProps(id) {
+    if (id === "size") return `<div class="prop-card">SAT DISH<br>signal arcs</div><div class="prop-card">↗ MUG</div>`;
+    if (id === "news") return `<div class="prop-card">INBOX</div><div class="prop-card">RESEARCH</div><div class="prop-card">FOLLOW UP</div>`;
+    if (id === "social") return `<div class="prop-card">POSITIVE</div><div class="prop-card">NEUTRAL</div><div class="prop-card">NEGATIVE</div>`;
+    if (id === "chart") return `<div class="prop-card">PRICE ACTION</div><div class="prop-card">INDICATORS</div>`;
+    if (id === "vet") return `<div class="prop-card">RISK RULES</div><div class="prop-card">SIZE / R:R / EXPOSURE</div>`;
+    return `<div class="prop-card">SIGNAL BUS</div>`;
+  }
+  function stationPropsRight(id) {
+    if (id === "size") return `<div class="prop-card">DESK LAMP</div><div class="prop-card">WATCHLIST TRAY</div>`;
+    if (id === "news") return `<div class="prop-card">PHONE</div><div class="prop-card">BREAKING NEWS</div>`;
+    if (id === "social") return `<div class="prop-card">CLIPBOARD</div>`;
+    if (id === "chart") return `<div class="prop-card">CALCULATOR</div><div class="prop-card">LAMP + RULER</div>`;
+    if (id === "vet") return `<div class="prop-card">CHECKED CLIPBOARD</div>`;
+    return `<div class="prop-card">MEMORY PILL</div>`;
   }
 
   function renderZoom(id) {
@@ -957,24 +1024,24 @@
       chief: "06 · DECISION · ELIJAH · MAKES THE FINAL CALL",
     };
     zoomTitle.textContent = titles[id] || "LIVE DESK MONITORS";
-    zoomBody.className = "desk-zoom-body" + (id === "chart" ? " charts-layout" : id === "vet" ? " risk-layout" : id === "chief" ? " decision-layout" : "");
+    zoomBody.className = "desk-zoom-body station-body";
     let html = "";
     if (id === "size") {
       const tickers = (screenState().tickers || []).slice();
       tickers.sort((a, b) => Math.abs(Number(b.change_pct || 0)) - Math.abs(Number(a.change_pct || 0)));
-      html += `<section class="zoom-monitor theme-scout"><h3>MARKET SCANNER</h3><div class="zoom-scroll">`;
+      html += `<section class="zoom-monitor theme-scout"><h3>MARKET SCANNER</h3><div class="zoom-scroll"><table class="scan-table"><thead><tr><th>SYMBOL</th><th>PRICE</th><th>VOL</th><th>CHG</th></tr></thead><tbody>`;
       tickers.forEach((row, i) => {
-        html += `<div class="scan-row${i < 3 ? " mover" : ""}"><strong>${escapeHtml(row.symbol)}</strong> $${Number(row.price || 0).toFixed(2)} · vol ${Number(row.volume || 0).toLocaleString()} · ${Number(row.change_pct || 0).toFixed(2)}%</div>`;
+        html += `<tr class="${i < 3 ? "mover" : ""}"><td><strong>${escapeHtml(row.symbol)}</strong></td><td>$${Number(row.price || 0).toFixed(2)}</td><td>${Number(row.volume || 0).toLocaleString()}</td><td>${Number(row.change_pct || 0).toFixed(2)}%</td></tr>`;
       });
-      if (!tickers.length) html += `<p>Waiting on live watchlist quotes…</p>`;
-      html += `</div></section>`;
+      if (!tickers.length) html += `<tr><td colspan="4">Waiting on live watchlist quotes…</td></tr>`;
+      html += `</tbody></table></div></section>`;
       html += `<section class="zoom-monitor theme-scout"><h3>GLOBAL MARKETS</h3><div class="zoom-scroll">${worldMapHtml(false)}</div></section>`;
       html += `<section class="zoom-monitor theme-scout"><h3>OPPORTUNITIES</h3><div class="zoom-scroll">`;
       tickers.slice(0, 3).forEach((row, i) => {
-        html += `<div class="headline-row"><strong>#${i + 1} ${escapeHtml(row.symbol)}</strong> ${Number(row.change_pct || 0).toFixed(2)}%<canvas class="spark-canvas" data-spark="${escapeHtml(row.symbol)}" width="280" height="64"></canvas></div>`;
+        html += `<div class="opp-card"><strong>${i + 1}. ${escapeHtml(row.symbol)}</strong> ${Number(row.change_pct || 0).toFixed(2)}%<canvas class="spark-canvas" data-spark="${escapeHtml(row.symbol)}" width="280" height="64"></canvas></div>`;
       });
       html += `</div></section>`;
-      html += pipeline(["VOLUME (Finds surges in trading volume)", "MOVEMENT (Detects unusual price movement)", "MOMENTUM (Confirms strength & trend)"]);
+      html += pipeline(["VOLUME · Finds surges in trading volume", "MOVEMENT · Detects unusual price movement", "MOMENTUM · Confirms strength & trend"]);
     } else if (id === "news") {
       const news = data.news || {};
       const cray = ((data.news || {}).agent_output) || {};
@@ -1015,7 +1082,7 @@
       });
       html += `</div></section>`;
       html += `<section class="zoom-monitor theme-sentiment"><h3>SENTIMENT GAUGE</h3><div class="zoom-scroll gauge-wrap"><canvas class="gauge-canvas" width="320" height="180"></canvas><div class="gauge-score">${score}</div><p>${score >= 60 ? "BULLISH" : score <= 40 ? "BEARISH" : "HYPE"}</p><div class="stat-boxes"><div>% BULLISH<br><strong>${Math.round(bull / total * 100)}</strong></div><div>% BEARISH<br><strong>${Math.round(bear / total * 100)}</strong></div><div>% HYPE<br><strong>${Math.round(hype / total * 100)}</strong></div></div></div></section>`;
-      html += `<section class="zoom-monitor theme-sentiment"><h3>DISCUSSION VOLUME + TRENDING KEYWORDS</h3><div class="zoom-scroll"><canvas class="spark-canvas" id="social-vol" width="320" height="90"></canvas>`;
+      html += `<section class="zoom-monitor theme-sentiment"><h3>DISCUSSION VOLUME + TRENDING KEYWORDS</h3><div class="zoom-scroll"><div class="vol-bars" id="social-vol-bars"></div>`;
       (social.mentions || []).forEach((m) => {
         html += `<div class="headline-row"><strong>$${escapeHtml(m.symbol)}</strong> count ${Number(m.count || 0)} · spike ${Number(m.spike || 1).toFixed(2)}x</div>`;
       });
@@ -1050,7 +1117,7 @@
         <div class="level-legend"><span class="res">RESISTANCE</span><span class="sup">SUPPORT</span><span class="trend">TREND</span><span>VWAP</span><span class="entry">ENTRY</span><span class="stop">STOP</span><span class="target">TARGET</span></div>
         <canvas class="zoom-chart" id="chart-main" width="960" height="360"></canvas>
         <div class="zoom-scroll"><p class="what-i-see"><strong>what_i_see:</strong> ${escapeHtml(see || "Waiting for AJ chart read")}</p>
-        <p><img class="aj-chart-png" alt="AJ rendered candlestick chart" src="${escapeHtml(png)}" /></p></div></section>`;
+        <p><img class="aj-chart-png" alt="AJ rendered candlestick chart" src="${escapeHtml(png)}" style="max-height:120px;object-fit:contain" /></p></div></section>`;
       html += `<section class="zoom-monitor theme-charts"><h3>FEATURES + TIMEFRAME</h3><div class="zoom-scroll">
         <div class="tf-row">${["1m", "5m", "15m", "1h"].map((tf) => `<button type="button" class="action-btn${tf === chartTf ? " active" : ""}" data-tf="${tf}">${tf}</button>`).join("")}</div>
         <p>RSI ${Number(feat.rsi_14 || 0).toFixed(1)}</p>
@@ -1067,8 +1134,9 @@
       const meter = size.risk_meter || {};
       const vet = data.vet || {};
       const acct = latest.account || {};
-      html += `<div class="risk-limits"><p class="immutable">RISK LIMITS · IMMUTABLE · HUMAN-ONLY</p>
-        <p>MAX DAILY LOSS: 3% · MAX POSITION SIZE: 1% · ACCOUNT EXPOSURE ${Number(meter.exposure_pct || 0).toFixed(2)}% · CORRELATION LIMIT locked</p></div>`;
+      html += `<div class="risk-limits vault-stage"><div class="vault-door">SHIELD</div><p class="immutable">RISK LIMITS · IMMUTABLE · HUMAN-ONLY</p>
+        <p>MAX DAILY LOSS: 3% · MAX POSITION SIZE: 1% · ACCOUNT EXPOSURE ${Number(meter.exposure_pct || 0).toFixed(2)}% · CORRELATION LIMIT locked</p>
+        <div class="hazard-stop"><button type="button" id="zoom-kill-switch" class="kill-btn">RISK STOP · KILL SWITCH</button></div></div>`;
       html += `<section class="zoom-monitor theme-risk"><h3>POSITION SIZE</h3><div class="zoom-scroll">
         <p>${escapeHtml(size.size_label || "")}</p>
         <p>Shares ${escapeHtml(size.shares || size.size || 0)} · Stop dist ${Number(size.stop_dist || 0).toFixed(4)} · R:R ${Number(size.risk_reward || 0).toFixed(2)}</p>
@@ -1090,13 +1158,13 @@
           <div class="tactile${verdict === "REDUCE" ? " lit-reduce" : ""}">↓ REDUCE</div>
           <div class="tactile${verdict !== "APPROVE" && verdict !== "REDUCE" ? " lit-reject" : ""}">✕ REJECT</div>
         </div>
-        <button type="button" id="zoom-kill-switch" class="kill-btn zoom-kill">RISK STOP · KILL SWITCH</button>
         <p>${escapeHtml(vet.summary || "")}</p>`;
-      (vet.items || []).forEach((it) => {
+      (vet.items || []).slice(0, 3).forEach((it) => {
         html += `<div class="check-row"><strong>${escapeHtml(it.label)}</strong> ${escapeHtml(it.status)}<div class="muted-line">${escapeHtml(it.reason)}</div></div>`;
       });
       html += `</div></section>`;
       html += pipeline(["SIZE", "LOSS LIMIT", "EXPOSURE"]);
+      html += `<div class="station-bot-inline"></div>`;
     } else if (id === "chief") {
       const chief = data.chief || {};
       const t = chief.ticket || {};
@@ -1105,17 +1173,17 @@
       const outputs = cognition().outputs || {};
       const elijahOut = outputs.elijah || ((data.chief || {}).agent_output) || {};
       html += `<div class="signal-bus">
-        <div class="signal-node"><strong style="color:#ffd43b">SCOUT</strong>${escapeHtml((data.size || {}).size_label || "scan")}</div>
-        <div class="signal-node"><strong style="color:#ff4d5a">NEWS</strong>${escapeHtml((((data.news || {}).headlines || [])[0] || {}).title || "headlines")}</div>
-        <div class="signal-node"><strong style="color:#c04bff">SENTIMENT</strong>${sentimentScore()}</div>
-        <div class="signal-node"><strong style="color:#22d3ee">CHARTS</strong>${escapeHtml((data.chart || {}).what_i_see || "levels")}</div>
-        <div class="signal-node"><strong style="color:#22e57b">RISK</strong>${escapeHtml((data.vet || {}).verdict || "vet")}</div>
-        <div class="chief-bot" title="06 DECISION · Elijah"></div>
+        <div class="signal-node"><strong style="color:#18f27a">SCOUT</strong>${escapeHtml((data.size || {}).size_label || "scan")}<div class="cable-drop"></div></div>
+        <div class="signal-node"><strong style="color:#2b9cff">NEWS</strong>${escapeHtml((((data.news || {}).headlines || [])[0] || {}).title || "headlines")}<div class="cable-drop"></div></div>
+        <div class="signal-node"><strong style="color:#c04bff">SENTIMENT</strong>${sentimentScore()}<div class="cable-drop"></div></div>
+        <div class="signal-node"><strong style="color:#22d3ee">CHARTS</strong>${escapeHtml((data.chart || {}).what_i_see || "levels")}<div class="cable-drop"></div></div>
+        <div class="signal-node"><strong style="color:#ff3b5c">RISK</strong>${escapeHtml((data.vet || {}).verdict || "vet")}<div class="cable-drop"></div></div>
+        <div class="chief-robot" title="06 DECISION · Elijah"><span class="eye l"></span><span class="eye r"></span></div>
       </div>`;
       html += `<section class="zoom-monitor theme-decision"><h3>COMMAND CONSOLE</h3><div class="zoom-scroll">
         <div class="decision-row">
           <div class="tactile${cmd === "BUY" ? " lit-buy" : ""}">BUY</div>
-          <div class="tactile${cmd === "WAIT" ? " lit-wait" : ""}">WAIT</div>
+          <div class="tactile${cmd === "WAIT" ? " lit-wait" : ""}">WAIT II</div>
           <div class="tactile${cmd === "SKIP" ? " lit-skip" : ""}">SKIP</div>
         </div>
         <p>${cmd === "WAIT" ? escapeHtml(waitLabel) : escapeHtml(chiefTicketLabel(t))}</p>
@@ -1134,7 +1202,8 @@
     if (desk.agent_status === "ERROR") {
       html = `<section class="zoom-monitor"><h3 class="error-badge">ERROR</h3><div class="zoom-scroll"><p>${escapeHtml(desk.agent_error || "Schema validation failed twice. Signal aborted.")}</p></div></section>` + html;
     }
-    zoomBody.innerHTML = html;
+    const layout = id === "chart" ? " charts-layout" : id === "vet" ? " risk-layout" : id === "chief" ? " decision-layout" : "";
+    zoomBody.innerHTML = `<div class="station-head">${escapeHtml(titles[id] || "LIVE DESK MONITORS")}</div><div class="station-grid${layout}">${html}</div>${stationBot(id)}`;
     paintZoomExtras(id);
     bindZoomControls();
     highlightDock(id);
@@ -1285,9 +1354,13 @@
     if (id === "social") {
       const gauge = zoomBody.querySelector(".gauge-canvas");
       if (gauge) paintGauge(gauge, sentimentScore());
-      const vol = document.getElementById("social-vol");
+      const barsBox = document.getElementById("social-vol-bars");
       const mentions = ((live().social || {}).mentions || []);
-      if (vol) paintSpark(vol, mentions.map((m) => Number(m.count || 0)).concat([1, 2]), "#18f27a");
+      if (barsBox) {
+        const vals = mentions.map((m) => Number(m.count || 0));
+        const maxV = Math.max.apply(null, vals.concat([1]));
+        barsBox.innerHTML = (vals.length ? vals : [2, 4, 3, 6, 5, 8]).map((v) => `<span style="height:${Math.max(8, (v / maxV) * 100)}%"></span>`).join("");
+      }
     }
     if (id === "vet") {
       const pie = zoomBody.querySelector(".pie-canvas");
