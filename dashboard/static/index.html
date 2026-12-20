@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Autonomous Trading Desk — 4-Agent Orbital Core</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="desk-shell">
+    <!-- TOP TELEMETRY HEADER -->
+    <header class="telemetry-bar">
+      <div class="brand-group">
+        <div class="brand-orb"></div>
+        <div class="brand-title">
+          <span class="title-main">AUTONOMOUS TRADING DESK</span>
+          <span class="title-sub">4-AGENT ALPACA CORE</span>
+        </div>
+        <span id="mode-badge" class="pill pill-demo">DEMO</span>
+        <span id="ws-status" class="ws-dot" title="WebSocket Stream"></span>
+      </div>
+
+      <div class="telemetry-metrics">
+        <div class="t-metric">
+          <span class="t-label">EQUITY</span>
+          <span id="hdr-equity" class="t-value mono">$100,000.00</span>
+        </div>
+        <div class="t-metric">
+          <span class="t-label">DAY P&amp;L</span>
+          <span id="hdr-pnl" class="t-value mono pos">+$0.00 (+0.00%)</span>
+        </div>
+        <div class="t-metric">
+          <span class="t-label">WIN RATE</span>
+          <span id="hdr-winrate" class="t-value mono">0.0%</span>
+        </div>
+        <div class="t-metric">
+          <span class="t-label">DAILY RISK</span>
+          <span id="hdr-risk" class="t-value mono">0.00% / 3.0%</span>
+        </div>
+        <div class="t-metric">
+          <span class="t-label">OPEN POS</span>
+          <span id="hdr-positions" class="t-value mono">0 / 5</span>
+        </div>
+        <div class="t-metric">
+          <span class="t-label">MARKET</span>
+          <span id="hdr-market" class="t-value mono accent-cyan">STANDBY</span>
+        </div>
+        <div class="t-metric">
+          <span class="t-label">CLOCK (UTC)</span>
+          <span id="hdr-clock" class="t-value mono">--:--:--</span>
+        </div>
+      </div>
+
+      <button id="kill-switch-btn" class="kill-btn" title="Emergency halt all new executions">
+        KILL SWITCH: OFF
+      </button>
+    </header>
+
+    <!-- TOP ROW: BALANCE HISTORY + LIVE TAPE & VOLUME SCANNER -->
+    <section class="top-grid">
+      <!-- Top-Left: Balance History -->
+      <article class="panel balance-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="dot dot-emerald"></span>
+            <span>BALANCE HISTORY</span>
+          </div>
+          <div class="panel-kpis">
+            <span class="kpi-chip">WIN <strong id="kpi-winrate" class="mono accent-emerald">0.0%</strong></span>
+            <span class="kpi-chip">AVG R:R <strong id="kpi-rr" class="mono accent-cyan">0.00</strong></span>
+            <span class="kpi-chip">P&amp;L <strong id="kpi-pnl" class="mono accent-emerald">+$0</strong></span>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="equity-canvas"></canvas>
+        </div>
+      </article>
+
+      <!-- Top-Right: The Tape & Unusual Volume Feed -->
+      <article class="panel tape-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="dot dot-cyan"></span>
+            <span>THE TAPE</span>
+            <span id="tape-symbol" class="tape-ticker mono">NVDA</span>
+            <span id="tape-price" class="tape-price mono">$0.00</span>
+            <span id="tape-change" class="tape-change mono">+0.00%</span>
+          </div>
+          <div class="panel-kpis">
+            <span class="kpi-chip">FILTER <strong class="mono accent-cyan">RVOL &gt; 2.5x</strong></span>
+            <span class="kpi-chip">SCANNED <strong id="kpi-scanned" class="mono">0</strong></span>
+          </div>
+        </div>
+        <div class="tape-split">
+          <div class="tape-chart-wrap">
+            <canvas id="tape-canvas"></canvas>
+          </div>
+          <div class="volume-feed-wrap">
+            <div class="feed-subhead">
+              <span>TICKER</span>
+              <span>RVOL</span>
+              <span>CHG</span>
+              <span>FLOW</span>
+            </div>
+            <div id="volume-feed" class="volume-feed-list"></div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- CENTERPIECE: AGENT CORE (ORBITAL VISUALIZATION + STAGE MINI-CARDS) -->
+    <section class="panel core-panel">
+      <div class="panel-header core-header">
+        <div class="panel-title">
+          <span class="dot dot-violet"></span>
+          <span>AGENT CORE — 4 SPECIALIZED AGENTS • SKEPTIC IS THE NUCLEUS</span>
+        </div>
+        <div class="panel-kpis">
+          <span class="kpi-chip">ACTIVE <strong id="core-active-sym" class="mono accent-cyan">---</strong></span>
+          <span class="kpi-chip">STAGE <strong id="core-stage" class="mono accent-amber">IDLE</strong></span>
+          <span class="kpi-chip">BUY/SELL/SKIP <strong id="core-counts" class="mono">0 / 0 / 0</strong></span>
+        </div>
+      </div>
+
+      <div class="core-grid">
+        <!-- Left Stage Mini-Cards -->
+        <div class="stage-col">
+          <div class="stage-card border-cyan" id="stage-scanner">
+            <div class="stage-card-head">
+              <span class="stage-tag tag-cyan">01 • VOLUME SCANNER</span>
+              <span id="sc-score" class="mono stage-badge">--/100</span>
+            </div>
+            <div id="sc-metrics" class="stage-metrics mono">RVOL -- | VWAP -- | Spread --</div>
+            <div id="sc-summary" class="stage-text">Awaiting unusual volume anomaly (&gt; 2.5x RVOL)...</div>
+          </div>
+
+          <div class="stage-card border-violet" id="stage-catalyst">
+            <div class="stage-card-head">
+              <span class="stage-tag tag-violet">02 • NEWS &amp; CATALYST</span>
+              <span id="cat-sent" class="mono stage-badge">SENT 0.00</span>
+            </div>
+            <div id="cat-metrics" class="stage-metrics mono">Category: -- | Verified: --</div>
+            <div id="cat-summary" class="stage-text">Waiting for ticker handoff from Volume Scanner...</div>
+          </div>
+        </div>
+
+        <!-- Center Orbital Atom Visualization -->
+        <div class="orbital-wrap">
+          <canvas id="orbital-canvas"></canvas>
+          <div class="nucleus-overlay" id="nucleus-overlay">
+            <div id="nuc-symbol" class="nuc-symbol mono">---</div>
+            <div id="nuc-cmd" class="nuc-cmd pill-skip">IDLE</div>
+            <div id="nuc-conf" class="nuc-conf mono">--% CONF</div>
+          </div>
+        </div>
+
+        <!-- Right Stage Mini-Cards -->
+        <div class="stage-col">
+          <div class="stage-card border-amber" id="stage-tactician">
+            <div class="stage-card-head">
+              <span class="stage-tag tag-amber">03 • ENTRY &amp; EXIT TACTICIAN</span>
+              <span id="tac-rr" class="mono stage-badge">R:R --</span>
+            </div>
+            <div id="tac-metrics" class="stage-metrics mono">Entry -- | SL -- | TP --</div>
+            <div id="tac-summary" class="stage-text">Deterministic sizing strictly capped at 1.0% max equity risk.</div>
+          </div>
+
+          <div class="stage-card border-emerald" id="stage-risk">
+            <div class="stage-card-head">
+              <span class="stage-tag tag-emerald">04 • RISK GUARD &amp; ALPACA EXEC</span>
+              <span id="rk-status" class="mono stage-badge">READY</span>
+            </div>
+            <div id="rk-metrics" class="stage-metrics mono">Max Risk 1.0% | Daily Cap 3.0%</div>
+            <div id="rk-summary" class="stage-text">Only Skeptic BUY/SELL verdicts above confidence &amp; R:R thresholds execute.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BOTTOM SECTION: 4 AGENT STATUS CARDS + SKEPTIC AUDIT LOG -->
+    <section class="bottom-section">
+      <div class="agent-cards-row">
+        <div class="agent-card" id="card-volume_scanner">
+          <div class="ac-top">
+            <span class="ac-name"><span class="dot dot-cyan"></span>VOLUME SCANNER</span>
+            <span class="ac-state mono" data-role="state">IDLE</span>
+          </div>
+          <div class="ac-summary" data-role="summary">Standby — scanning US equities</div>
+          <div class="ac-foot mono">
+            <span data-role="sym">---</span>
+            <span data-role="count">0 runs</span>
+          </div>
+        </div>
+
+        <div class="agent-card" id="card-news_catalyst">
+          <div class="ac-top">
+            <span class="ac-name"><span class="dot dot-violet"></span>NEWS &amp; CATALYST</span>
+            <span class="ac-state mono" data-role="state">IDLE</span>
+          </div>
+          <div class="ac-summary" data-role="summary">Standby — real-time news &amp; filings</div>
+          <div class="ac-foot mono">
+            <span data-role="sym">---</span>
+            <span data-role="count">0 runs</span>
+          </div>
+        </div>
+
+        <div class="agent-card" id="card-tactician">
+          <div class="ac-top">
+            <span class="ac-name"><span class="dot dot-amber"></span>ENTRY &amp; EXIT TACTICIAN</span>
+            <span class="ac-state mono" data-role="state">IDLE</span>
+          </div>
+          <div class="ac-summary" data-role="summary">Standby — 1% max risk math</div>
+          <div class="ac-foot mono">
+            <span data-role="sym">---</span>
+            <span data-role="count">0 runs</span>
+          </div>
+        </div>
+
+        <div class="agent-card" id="card-skeptic">
+          <div class="ac-top">
+            <span class="ac-name"><span class="dot dot-coral"></span>SKEPTIC (FINAL GATE)</span>
+            <span class="ac-state mono" data-role="state">IDLE</span>
+          </div>
+          <div class="ac-summary" data-role="summary">Standby — devil's advocate audit</div>
+          <div class="ac-foot mono">
+            <span data-role="sym">---</span>
+            <span data-role="count">0 runs</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Skeptic Decision & Flaw Audit Log -->
+      <article class="panel audit-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="dot dot-coral"></span>
+            <span>SKEPTIC DECISION &amp; FLAW AUDIT LOG</span>
+          </div>
+          <div class="panel-kpis">
+            <span class="kpi-chip">GUARDRAIL BLOCKS <strong id="kpi-blocks" class="mono accent-coral">0</strong></span>
+            <span class="kpi-chip">MIN CONF <strong class="mono">65%</strong></span>
+            <span class="kpi-chip">MIN R:R <strong class="mono">1.6</strong></span>
+          </div>
+        </div>
+        <div id="audit-log" class="audit-log"></div>
+      </article>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+"""Application configuration loaded from environment / .env via Pydantic Settings."""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+DEFAULT_WATCHLIST = (
+    "NVDA,TSLA,AMD,AAPL,MSFT,META,AMZN,PLTR,COIN,MSTR,"
+    "SMCI,SOFI,NFLX,AVGO,ARM,HOOD,RKLB,IONQ,MU,INTC"
+)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # Operating mode
+    demo_mode: bool = Field(default=False, description="Run with simulated live market feed")
+
+    # Alpaca Paper Trading
+    alpaca_api_key: str = Field(default="", description="Alpaca API key ID")
+    alpaca_secret_key: str = Field(default="", description="Alpaca API secret key")
+    alpaca_paper: bool = Field(default=True, description="Must be True for paper trading")
+    alpaca_data_feed: Literal["iex", "sip"] = Field(default="iex")
+
+    # LLM configuration (OpenAI or any OpenAI-compatible provider like xAI Grok)
+    llm_api_key: str = Field(default="", description="LLM API key")
+    llm_base_url: str = Field(default="https://api.openai.com/v1")
+    llm_model: str = Field(default="gpt-4o-mini")
+    llm_temperature: float = Field(default=0.1, ge=0.0, le=1.0)
+    llm_timeout_seconds: float = Field(default=30.0, ge=5.0, le=120.0)
+
+    # Secondary news feeds
+    finnhub_api_key: str = Field(default="")
+    sec_edgar_user_agent: str = Field(default="AutonomousTradingDesk contact@example.com")
+
+    # Telegram notifications
+    telegram_bot_token: str = Field(default="")
+    telegram_chat_id: str = Field(default="")
+
+    # Universe & scanning cadence
+    watchlist: str = Field(default=DEFAULT_WATCHLIST)
+    scan_interval_seconds: int = Field(default=30, ge=3, le=3600)
+    off_hours_heartbeat_seconds: int = Field(default=300, ge=30, le=3600)
+    min_relative_volume: float = Field(default=2.5, ge=1.0, le=50.0)
+    min_price: float = Field(default=5.0, ge=1.0)
+    max_spread_pct: float = Field(default=0.50, ge=0.01, le=5.0)
+
+    # Strict Risk Management & Skeptic Guardrails
+    max_risk_per_trade_pct: float = Field(default=1.0, gt=0.0, le=1.0)
+    max_daily_loss_pct: float = Field(default=3.0, gt=0.0, le=20.0)
+    max_open_positions: int = Field(default=5, ge=1, le=25)
+    max_single_position_pct: float = Field(default=20.0, gt=1.0, le=100.0)
+    ticker_cooldown_minutes: int = Field(default=45, ge=0, le=1440)
+    min_skeptic_confidence: int = Field(default=65, ge=50, le=100)
+    min_risk_reward: float = Field(default=1.6, ge=1.0, le=10.0)
+
+    # Dashboard & Logging
+    dashboard_host: str = Field(default="0.0.0.0")
+    dashboard_port: int = Field(default=8000, ge=1, le=65535)
+    log_level: str = Field(default="INFO")
+    log_dir: str = Field(default="logs")
+
+    @field_validator("alpaca_paper")
+    @classmethod
+    def enforce_paper_safety(cls, v: bool) -> bool:
+        # Paper trading is strongly encouraged; we allow config override only explicitly.
+        return v
+
+    @model_validator(mode="after")
+    def honor_platform_port(self) -> "Settings":
+        """Prefer Railway/Heroku-style PORT, then DASHBOARD_PORT, then 8000.
+
+        When PORT is injected by the platform, bind 0.0.0.0 so the public proxy
+        can reach the dashboard.
+        """
+        raw_port = os.environ.get("PORT", "").strip()
+        if raw_port:
+            try:
+                port = int(raw_port)
+            except ValueError as exc:
+                raise ValueError(f"PORT must be an integer, got {raw_port!r}") from exc
+            if not (1 <= port <= 65535):
+                raise ValueError(f"PORT must be between 1 and 65535, got {port}")
+            self.dashboard_port = port
+            self.dashboard_host = "0.0.0.0"
+        return self
+
+    @property
+    def watchlist_symbols(self) -> list[str]:
+        return [s.strip().upper() for s in self.watchlist.split(",") if s.strip()]
+
+    @property
+    def telegram_enabled(self) -> bool:
+        return bool(self.telegram_bot_token.strip() and self.telegram_chat_id.strip())
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(self.llm_api_key.strip())
+
+    @property
+    def alpaca_configured(self) -> bool:
+        return bool(self.alpaca_api_key.strip() and self.alpaca_secret_key.strip())
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

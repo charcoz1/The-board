@@ -1,0 +1,22 @@
+# Core runtime & config
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+python-dotenv>=1.0.1
+tenacity>=9.0.0
+httpx>=0.27.2
+
+# LangChain & OpenAI-compatible LLM support (OpenAI, xAI Grok, OpenRouter, Ollama)
+langchain-core>=0.3.20
+langchain-openai>=0.2.10
+
+# Alpaca Paper Trading & Market Data
+alpaca-py>=0.35.0
+
+# Dashboard Web Server & WebSockets
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+websockets>=13.1
+
+# Testing
+pytest>=8.3.0
+pytest-asyncio>=0.24.0

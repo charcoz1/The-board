@@ -1,0 +1,354 @@
+"""24/7 Autonomous Orchestrator driving the 4-agent trading pipeline.
+
+Coordinates:
+  1. Volume Scanner Agent -> detects unusual RVOL > 2.5x anomalies
+  2. News & Catalyst Reader Agent -> explains why it's moving + sentiment + dilution flag
+  3. Entry & Exit Tactician Agent -> precise entry/SL/TP + deterministic 1% risk sizing
+  4. Skeptic Agent (Sole Final Gate) -> strict devil's advocate + hard programmatic guardrails
+
+Market-hours aware: actively scans during regular/extended market hours, and runs
+low-frequency health checks / pre-market prep heartbeats off-hours.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from datetime import datetime, timezone
+
+from agents.news_catalyst import NewsCatalystAgent
+from agents.skeptic import SkepticAgent
+from agents.tactician import TacticianAgent
+from agents.volume_scanner import VolumeScannerAgent
+from config import Settings
+from core.broker import AlpacaPaperBroker
+from core.demo_feed import DemoMarketFeed
+from core.event_bus import EventBus
+from core.risk_manager import RiskManager
+from models.schemas import (
+    CatalystReport,
+    DecisionRecord,
+    EquityPoint,
+    OrderExecutionResult,
+    VolumeAnomaly,
+)
+from notifications.telegram import TelegramNotifier
+
+logger = logging.getLogger("trading_desk.orchestrator")
+audit_logger = logging.getLogger("trading_desk.audit")
+
+
+class TradingOrchestrator:
+    def __init__(
+        self,
+        settings: Settings,
+        event_bus: EventBus,
+        risk_manager: RiskManager | None = None,
+        broker: AlpacaPaperBroker | None = None,
+    ) -> None:
+        self.settings = settings
+        self.bus = event_bus
+        self.risk_manager = risk_manager or RiskManager(settings)
+        self.broker = broker or AlpacaPaperBroker(settings)
+        self.telegram = TelegramNotifier(settings)
+
+        # Strictly 4 specialized AI agents
+        self.volume_scanner = VolumeScannerAgent(settings)
+        self.news_catalyst = NewsCatalystAgent(settings)
+        self.tactician = TacticianAgent(settings, self.risk_manager)
+        self.skeptic = SkepticAgent(settings)
+
+        self.demo_feed = DemoMarketFeed() if settings.demo_mode else None
+        self._stop_event = asyncio.Event()
+        self._last_heartbeat = datetime.now(timezone.utc)
+
+    def stop(self) -> None:
+        self._stop_event.set()
+
+    def set_kill_switch(self, active: bool) -> None:
+        if active:
+            self.risk_manager.activate_kill_switch("dashboard_toggle")
+        else:
+            self.risk_manager.deactivate_kill_switch()
+        self.bus.kill_switch = active
+
+    async def run_forever(self) -> None:
+        """Main 24/7 autonomous daemon loop."""
+        logger.info(
+            "Starting Autonomous Trading Desk Orchestrator | mode=%s | watchlist=%d symbols",
+            "DEMO" if self.settings.demo_mode else "ALPACA_PAPER",
+            len(self.settings.watchlist_symbols),
+        )
+
+        if self.demo_feed:
+            # Seed initial equity curve and run an immediate warmup cycle so UI is alive on load
+            for t, eq in self.demo_feed.initial_equity_curve():
+                self.bus.equity_history.append(EquityPoint(time=t, equity=eq))
+            self.bus.stats["win_rate_pct"] = 66.7
+            self.bus.stats["wins"] = 8
+            self.bus.stats["losses"] = 4
+            await self.bus.push_account(self.demo_feed.get_account_snapshot())
+
+        if self.telegram.enabled:
+            await self.telegram.send_message(
+                f"🚀 <b>Autonomous Trading Desk Online</b>\n"
+                f"Mode: <code>{'DEMO' if self.settings.demo_mode else 'ALPACA PAPER'}</code>\n"
+                f"Watchlist: {len(self.settings.watchlist_symbols)} US equities | Max Risk: {self.settings.max_risk_per_trade_pct}%"
+            )
+
+        while not self._stop_event.is_set():
+            try:
+                if self.settings.demo_mode:
+                    await self.run_demo_cycle()
+                    await self._sleep_interruptible(min(self.settings.scan_interval_seconds, 6))
+                else:
+                    await self.run_paper_cycle()
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                logger.exception("Unhandled error in orchestrator loop: %s", exc)
+                await self._sleep_interruptible(15)
+
+        logger.info("Trading Orchestrator stopped cleanly.")
+
+    async def run_demo_cycle(self) -> DecisionRecord:
+        """Execute one full realistic 4-agent cycle in --demo mode."""
+        assert self.demo_feed is not None
+        account = self.demo_feed.get_account_snapshot()
+        await self.bus.push_account(account)
+
+        # Stage 1: Volume Scanner
+        await self.bus.update_agent("volume_scanner", "SCANNING", last_summary="Scanning US equities for RVOL > 2.5x...")
+        anomaly, catalyst, candles = self.demo_feed.next_scenario()
+        await self.bus.push_candles(anomaly.symbol, candles)
+        await self.bus.push_volume_anomaly(anomaly)
+        await self.bus.update_agent(
+            "volume_scanner",
+            "COMPLETE",
+            active_symbol=anomaly.symbol,
+            last_summary=f"{anomaly.symbol}: {anomaly.relative_volume:.1f}x RVOL ({anomaly.order_flow_bias})",
+            increment=True,
+        )
+        await self.bus.update_pipeline(
+            symbol=anomaly.symbol,
+            stage="VOLUME_SCANNER",
+            beam_from="volume_scanner",
+            anomaly=anomaly.model_dump(mode="json"),
+            catalyst=None,
+            plan=None,
+            verdict=None,
+            risk_check=None,
+            execution=None,
+        )
+        await asyncio.sleep(0.6)
+
+        return await self._evaluate_candidate(anomaly, prebuilt_catalyst=catalyst, is_demo=True)
+
+    async def run_paper_cycle(self) -> None:
+        """Execute one live Alpaca Paper Trading scan & evaluation cycle (market-hours aware)."""
+        if not self.broker.is_connected:
+            logger.error("Alpaca broker not connected. Check ALPACA_API_KEY / ALPACA_SECRET_KEY in .env.")
+            await self._sleep_interruptible(self.settings.off_hours_heartbeat_seconds)
+            return
+
+        account = await asyncio.to_thread(self.broker.get_account_snapshot)
+        await self.bus.push_account(account)
+
+        if not account.market_open:
+            now = datetime.now(timezone.utc)
+            await self.bus.update_agent(
+                "volume_scanner",
+                "IDLE",
+                last_summary="US Market CLOSED — off-hours health heartbeat active",
+            )
+            if (now - self._last_heartbeat).total_seconds() >= self.settings.off_hours_heartbeat_seconds:
+                self._last_heartbeat = now
+                logger.info(
+                    "Off-hours heartbeat | Market CLOSED | Equity=${:,.2f} | Open Positions=%d",
+                    account.equity,
+                    len(account.open_positions),
+                )
+            await self._sleep_interruptible(min(60, self.settings.off_hours_heartbeat_seconds))
+            return
+
+        # Market is OPEN: run Agent 1 (Volume Scanner)
+        await self.bus.update_agent("volume_scanner", "SCANNING", last_summary="Scanning Alpaca market data...")
+        anomalies = await self.volume_scanner.scan_universe()
+        if not anomalies:
+            await self.bus.update_agent(
+                "volume_scanner",
+                "IDLE",
+                last_summary=f"No tickers > {self.settings.min_relative_volume:.1f}x RVOL this cycle",
+            )
+            await self._sleep_interruptible(self.settings.scan_interval_seconds)
+            return
+
+        # Evaluate top 2 highest-scoring anomalies per cycle
+        for anomaly in anomalies[:2]:
+            if self._stop_event.is_set():
+                break
+            candles = await asyncio.to_thread(self.volume_scanner.fetch_intraday_candles, anomaly.symbol)
+            if candles:
+                await self.bus.push_candles(anomaly.symbol, candles)
+            await self.bus.push_volume_anomaly(anomaly)
+            await self.bus.update_agent(
+                "volume_scanner",
+                "COMPLETE",
+                active_symbol=anomaly.symbol,
+                last_summary=f"{anomaly.symbol}: {anomaly.relative_volume:.1f}x RVOL ({anomaly.order_flow_bias})",
+                increment=True,
+            )
+            await self._evaluate_candidate(anomaly, prebuilt_catalyst=None, is_demo=False)
+
+        await self._sleep_interruptible(self.settings.scan_interval_seconds)
+
+    async def _evaluate_candidate(
+        self,
+        anomaly: VolumeAnomaly,
+        prebuilt_catalyst: CatalystReport | None = None,
+        is_demo: bool = False,
+    ) -> DecisionRecord:
+        """Run Agents 2 -> 3 -> RiskGate -> Agent 4 (Skeptic) -> Broker Execution."""
+        account = self.bus.account
+
+        # Stage 2: News & Catalyst Reader Agent
+        await self.bus.update_agent(
+            "news_catalyst",
+            "ANALYZING",
+            active_symbol=anomaly.symbol,
+            last_summary=f"Reading live news & filings for {anomaly.symbol}...",
+        )
+        catalyst = prebuilt_catalyst or await self.news_catalyst.analyze(anomaly)
+        await self.bus.update_agent(
+            "news_catalyst",
+            "COMPLETE",
+            active_symbol=anomaly.symbol,
+            last_summary=f"{anomaly.symbol}: {catalyst.catalyst_category} (sent {catalyst.sentiment_score:+.2f})",
+            increment=True,
+        )
+        await self.bus.update_pipeline(
+            stage="NEWS_CATALYST",
+            beam_from="news_catalyst",
+            catalyst=catalyst.model_dump(mode="json"),
+        )
+        if is_demo:
+            await asyncio.sleep(0.5)
+
+        # Stage 3: Entry & Exit Tactician Agent (strict 1% deterministic risk sizing)
+        await self.bus.update_agent(
+            "tactician",
+            "COMPUTING",
+            active_symbol=anomaly.symbol,
+            last_summary=f"Calculating levels & 1% max risk sizing for {anomaly.symbol}...",
+        )
+        plan = await self.tactician.build_plan(anomaly, catalyst, account)
+        await self.bus.update_agent(
+            "tactician",
+            "COMPLETE",
+            active_symbol=anomaly.symbol,
+            last_summary=(
+                f"{plan.direction} {plan.position_size}sh @ ${plan.entry_price:.2f} | "
+                f"R:R {plan.risk_reward_ratio:.2f} | Risk {plan.risk_pct_of_equity:.2f}%"
+            ),
+            increment=True,
+        )
+        await self.bus.update_pipeline(
+            stage="TACTICIAN",
+            beam_from="tactician",
+            plan=plan.model_dump(mode="json"),
+        )
+        if is_demo:
+            await asyncio.sleep(0.5)
+
+        # Deterministic Pre-Trade Risk Gate
+        risk_check = self.risk_manager.evaluate_trade(plan, account)
+
+        # Stage 4: Skeptic Agent (Sole Final Decision Maker)
+        await self.bus.update_agent(
+            "skeptic",
+            "DELIBERATING",
+            active_symbol=anomaly.symbol,
+            last_summary=f"Auditing {anomaly.symbol} {plan.direction} for traps & risk flaws...",
+        )
+        verdict = await self.skeptic.deliberate(anomaly, catalyst, plan, account, risk_check)
+        await self.bus.update_agent(
+            "skeptic",
+            "COMPLETE",
+            active_symbol=anomaly.symbol,
+            last_summary=f"{verdict.command} {anomaly.symbol} ({verdict.confidence}% conf)",
+            increment=True,
+        )
+
+        # Execution: ONLY allowed when Skeptic explicitly outputs BUY or SELL (and no guardrail override)
+        execution: OrderExecutionResult
+        if verdict.command in ("BUY", "SELL") and not verdict.guardrail_override:
+            if is_demo and self.demo_feed:
+                side = "buy" if verdict.command == "BUY" else "sell"
+                self.demo_feed.simulate_fill(anomaly.symbol, side, plan.position_size, plan.entry_price)
+                self.risk_manager.record_trade_timestamp(anomaly.symbol)
+                execution = OrderExecutionResult(
+                    executed=True,
+                    symbol=anomaly.symbol,
+                    side=side,
+                    qty=plan.position_size,
+                    entry_price=plan.entry_price,
+                    stop_loss=plan.stop_loss,
+                    take_profit=plan.take_profit,
+                    order_id=f"DEMO-{uuid.uuid4().hex[:8].upper()}",
+                    status="filled_simulated",
+                )
+            else:
+                execution = await asyncio.to_thread(self.broker.submit_bracket_order, plan, verdict)
+                if execution.executed:
+                    self.risk_manager.record_trade_timestamp(anomaly.symbol)
+        else:
+            execution = OrderExecutionResult(
+                executed=False,
+                symbol=anomaly.symbol,
+                status="skipped_by_skeptic",
+            )
+
+        record = DecisionRecord(
+            id=uuid.uuid4().hex[:10],
+            symbol=anomaly.symbol,
+            anomaly=anomaly,
+            catalyst=catalyst,
+            plan=plan,
+            verdict=verdict,
+            risk_check=risk_check,
+            execution=execution,
+        )
+
+        await self.bus.update_pipeline(
+            stage="SKEPTIC_VERDICT",
+            beam_from="skeptic",
+            verdict=verdict.model_dump(mode="json"),
+            risk_check=risk_check.model_dump(mode="json"),
+            execution=execution.model_dump(mode="json"),
+        )
+        await self.bus.push_decision(record)
+
+        audit_logger.info(
+            "VERDICT=%s | SYM=%s | CONF=%d%% | RR=%.2f | QTY=%d | RISK=%.2f%% | OVERRIDE=%s | EXEC=%s | FLAWS=%s",
+            verdict.command,
+            anomaly.symbol,
+            verdict.confidence,
+            plan.risk_reward_ratio,
+            plan.position_size,
+            plan.risk_pct_of_equity,
+            verdict.guardrail_override,
+            execution.status,
+            verdict.flaws_identified,
+        )
+
+        if self.telegram.enabled and (verdict.command in ("BUY", "SELL") or verdict.guardrail_override):
+            await self.telegram.send_decision_alert(record)
+
+        return record
+
+    async def _sleep_interruptible(self, seconds: float) -> None:
+        try:
+            await asyncio.wait_for(self._stop_event.wait(), timeout=seconds)
+        except asyncio.TimeoutError:
+            pass
