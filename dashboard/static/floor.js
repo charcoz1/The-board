@@ -1,4 +1,4 @@
-/* Crisp 16-bit pixel-art trading office: Cray, Alex, AJ, Aiden, Tim, Elijah */
+/* Cyber-pixel 6-bot command room: SCOUT/NEWS/SENTIMENT/CHARTS/RISK/DECISION */
 
 (function () {
   const canvas = document.getElementById("floor-canvas");
@@ -14,40 +14,54 @@
   const tooltip = document.getElementById("floor-tooltip");
 
   const W = 1440;
-  const H = 900;
+  const H = 780;
   canvas.width = W;
   canvas.height = H;
 
-  const OUT = "#14121d";
-  const OUT2 = "#1b1826";
-  const DESK_ORDER = ["news", "social", "chart", "size", "vet", "chief"];
+  const OUT = "#050a14";
+  const PAL = {
+    abyss: "#050a14",
+    navy: "#091222",
+    slate: "#0e1a30",
+    steel: "#14233d",
+    line: "#1d3252",
+    green: "#18f27a",
+    green2: "#00d96b",
+    red: "#ff3b5c",
+    cyan: "#22d3ee",
+    amber: "#ff9f1c",
+    gold: "#facc15",
+    purple: "#c04bff",
+  };
+  const DESK_ORDER = ["size", "news", "social", "chart", "vet", "chief"];
   const CAST = {
-    news: { name: "Cray", role: "NEWS", color: "#3dff9a", shirt: "#1d4e89", shirtHi: "#2f6cb0", shirtSh: "#14365e", hair: "#6b3f24", hairHi: "#8a5532", hairSh: "#4a2a16", skin: "#f2d2b6", skinHi: "#ffe6d0", skinSh: "#d4b094", pants: "#1b2233", glasses: true },
-    social: { name: "Alex", role: "SOCIAL", color: "#ff9f43", shirt: "#1aa6a6", shirtHi: "#2ec4c4", shirtSh: "#127878", hair: "#e6d08a", hairHi: "#f4e4b0", hairSh: "#c4ae68", skin: "#f2d2b6", skinHi: "#ffe6d0", skinSh: "#d4b094", pants: "#3a2a58", headphones: true },
-    chart: { name: "AJ", role: "CHART", color: "#7dffb0", shirt: "#1f8a4c", shirtHi: "#2eae64", shirtSh: "#146338", hair: "#1a1a1a", hairHi: "#333", hairSh: "#0d0d0d", skin: "#f2d2b6", skinHi: "#ffe6d0", skinSh: "#d4b094", pants: "#1b2233", cap: true },
-    size: { name: "Aiden", role: "SIZE / RISK", color: "#4cc9ff", shirt: "#c98412", shirtHi: "#e0a02a", shirtSh: "#8a5c0c", hair: "#3b2a1d", hairHi: "#56402c", hairSh: "#241810", skin: "#f2d2b6", skinHi: "#ffe6d0", skinSh: "#d4b094", pants: "#2a2e38", glasses: true, vest: true },
-    vet: { name: "Tim", role: "VET", color: "#d4a5ff", shirt: "#7a1f3d", shirtHi: "#9a2d52", shirtSh: "#541428", hair: "#1a120c", hairHi: "#2c2218", hairSh: "#0c0806", skin: "#6b4226", skinHi: "#8a5a38", skinSh: "#4a2c18", pants: "#1b1826", headset: true },
-    chief: { name: "Elijah", role: "CHIEF", color: "#ffb347", shirt: "#1d2a4a", shirtHi: "#2c3e68", shirtSh: "#121a30", hair: "#2a1a10", hairHi: "#3e2818", hairSh: "#180e08", skin: "#e0b894", skinHi: "#f0d0b0", skinSh: "#c49a74", pants: "#1b1826", suit: true },
+    size: { name: "Aiden", role: "SIZE", neon: "SCOUT", num: "01", color: "#ffd43b", plate: "SCOUT" },
+    news: { name: "Cray", role: "NEWS", neon: "NEWS", num: "02", color: "#ff4d5a", plate: "NEWS" },
+    social: { name: "Alex", role: "SOCIAL", neon: "SENTIMENT", num: "03", color: "#c04bff", plate: "SENTIMENT", headphones: true },
+    chart: { name: "AJ", role: "CHART", neon: "CHARTS", num: "04", color: "#2b9cff", plate: "CHARTS" },
+    vet: { name: "Tim", role: "VET", neon: "RISK", num: "05", color: "#22e57b", plate: "RISK" },
+    chief: { name: "Elijah", role: "CHIEF", neon: "DECISION", num: "06", color: "#ff8c24", plate: "DECISION", armor: true },
   };
   const desks = {
-    news: { x: 36, y: 318, w: 228, h: 168, role: "NEWS", color: "#3dff9a", monitors: 3, pace: 3700, seatX: 118, seatY: 326 },
-    social: { x: 292, y: 318, w: 228, h: 168, role: "SOCIAL", color: "#ff9f43", monitors: 3, pace: 2900, seatX: 374, seatY: 326 },
-    chart: { x: 548, y: 318, w: 228, h: 168, role: "CHART", color: "#7dffb0", monitors: 3, pace: 5300, seatX: 630, seatY: 326 },
-    size: { x: 72, y: 538, w: 228, h: 168, role: "SIZE", color: "#4cc9ff", monitors: 3, pace: 4400, seatX: 154, seatY: 546 },
-    vet: { x: 400, y: 538, w: 228, h: 168, role: "VET", color: "#d4a5ff", monitors: 3, pace: 6100, seatX: 482, seatY: 546 },
-    chief: { x: 292, y: 748, w: 292, h: 176, role: "CHIEF", color: "#ffb347", monitors: 3, pace: 4900, seatX: 406, seatY: 756 },
+    size: { x: 92, y: 268, w: 248, h: 156, role: "SIZE", color: "#ffd43b", monitors: 3, pace: 4400, seatX: 176, seatY: 276 },
+    news: { x: 392, y: 268, w: 248, h: 156, role: "NEWS", color: "#ff4d5a", monitors: 3, pace: 3700, seatX: 476, seatY: 276 },
+    social: { x: 692, y: 268, w: 248, h: 156, role: "SOCIAL", color: "#c04bff", monitors: 3, pace: 2900, seatX: 776, seatY: 276 },
+    chart: { x: 92, y: 478, w: 248, h: 156, role: "CHART", color: "#2b9cff", monitors: 3, pace: 5300, seatX: 176, seatY: 486 },
+    vet: { x: 392, y: 478, w: 248, h: 156, role: "VET", color: "#22e57b", monitors: 3, pace: 6100, seatX: 476, seatY: 486 },
+    chief: { x: 692, y: 478, w: 268, h: 164, role: "CHIEF", color: "#ff8c24", monitors: 3, pace: 4900, seatX: 786, seatY: 486 },
   };
-  const MEETING = { x: 1088, y: 548, w: 332, h: 332 };
+  const MEETING = { x: 430, y: 668, w: 420, h: 100 };
   const MEETING_SEATS = {
-    chief: { x: 1220, y: 700 },
-    news: { x: 1124, y: 640 },
-    social: { x: 1124, y: 760 },
-    chart: { x: 1316, y: 640 },
-    size: { x: 1316, y: 760 },
-    vet: { x: 1220, y: 800 },
+    size: { x: 470, y: 700 },
+    news: { x: 530, y: 700 },
+    social: { x: 590, y: 700 },
+    chart: { x: 650, y: 700 },
+    vet: { x: 710, y: 700 },
+    chief: { x: 770, y: 700 },
   };
   const WALL_H = 196;
-  const GIANT = { x: 508, y: 12, w: 400, h: 168 };
+  const GIANT = { x: 268, y: 14, w: 904, h: 172 };
+  const SKYLINE = [{ x: 4, w: 28, h: 62 }];
 
   let latest = window.deskState || {};
   let papers = [];
@@ -60,8 +74,9 @@
   let lastClosed = -1;
   let meeting = { active: false, phase: "idle", started: 0, speaker: 0, nextSpeak: 0, trigger: "" };
   let nextMeetingAt = performance.now() + 60 * 60 * 1000;
-  let play = { kind: null, from: null, to: null, t: 0, until: 0, nextAt: performance.now() + 14000 + Math.random() * 12000 };
+  let play = { kind: null, from: null, to: null, t: 0, until: 0, nextAt: performance.now() + 14000 };
   let runJob = null;
+  let chartTf = "5m";
   const agents = {};
   DESK_ORDER.forEach((id, idx) => {
     agents[id] = {
@@ -72,7 +87,6 @@
       speechAlpha: 0,
       cursor: 0,
       scroll: 0,
-      articleScroll: 0,
       typed: 0,
       vetTick: 0,
       goldCycle: 0,
@@ -83,9 +97,7 @@
       path: [],
       pathI: 0,
       frame: 0,
-      spin: 0,
-      duck: 0,
-      bonk: 0,
+      bob: 0,
     };
   });
 
@@ -102,6 +114,7 @@
   }
   function live() { return (latest && latest.live_desks) || {}; }
   function screenState() { return (latest && latest.market_screen) || {}; }
+  function cognition() { return (live().cognition || latest.cognition || {}); }
   function clipText(str, n) {
     const s = String(str || "");
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
@@ -133,230 +146,99 @@
     rect(g, x + 1, y + 1, w - 2, h - 2, fillColor);
   }
 
-  function bakeChair(boss) {
-    const { c, g } = makeSheet(32, 36);
-    const back = boss ? "#8a4a22" : "#3a4258";
-    const backHi = boss ? "#b86a34" : "#55607a";
-    const seat = boss ? "#a85a28" : "#2c3348";
-    const seatHi = boss ? "#d08040" : "#454e66";
-    outlineRect(g, 8, 1, 16, 14, back);
-    rect(g, 10, 3, 12, 3, backHi);
-    rect(g, 10, 10, 12, 3, boss ? "#6a3416" : "#242a3a");
-    outlineRect(g, 5, 14, 22, 8, seat);
-    rect(g, 7, 16, 18, 2, seatHi);
-    rect(g, 14, 22, 4, 6, "#6a7184");
-    rect(g, 15, 22, 2, 6, "#9aa3b8");
-    [[4, 30], [10, 32], [16, 33], [22, 32], [26, 30]].forEach(([wx, wy]) => {
-      outlineRect(g, wx, wy, 4, 3, "#2a2e38");
-      plot(g, wx + 1, wy + 1, "#8a90a0");
-    });
-    return c;
-  }
-  function bakeChairArms(boss) {
-    const { c, g } = makeSheet(32, 36);
-    const arm = boss ? "#8a4a22" : "#3a4258";
-    outlineRect(g, 2, 14, 5, 8, arm);
-    outlineRect(g, 25, 14, 5, 8, arm);
-    return c;
-  }
-  function bakeDesk(boss) {
-    const { c, g } = makeSheet(boss ? 96 : 80, 28);
-    const top = boss ? "#6b3a22" : "#6b3f24";
-    const hi = boss ? "#8a4e2c" : "#8a5532";
-    const sh = boss ? "#4a2614" : "#4a2a16";
-    outlineRect(g, 0, 0, c.width, 10, top);
-    rect(g, 2, 2, c.width - 4, 2, hi);
-    rect(g, 2, 8, c.width - 4, 2, sh);
-    outlineRect(g, 4, 10, 6, 16, sh);
-    outlineRect(g, c.width - 10, 10, 6, 16, sh);
-    outlineRect(g, 18, 4, 16, 5, "#1a2233");
-    rect(g, 20, 5, 12, 1, "#3a465c");
-    outlineRect(g, 40, 5, 8, 4, "#2a3348");
-    rect(g, 50, 4, 10, 6, "#1a2233");
-    outlineRect(g, 64, 3, 6, 6, "#c45f1c");
-    rect(g, 65, 4, 4, 2, "#f0a050");
-    if (boss) {
-      outlineRect(g, 74, 2, 16, 6, "#c9a227");
-      rect(g, 76, 4, 12, 2, "#ffe08a");
+  function bakeBlob(id) {
+    const spec = CAST[id];
+    const { c, g } = makeSheet(18, 20);
+    const body = spec.color;
+    outlineRect(g, 3, 2, 12, 12, body);
+    rect(g, 5, 3, 8, 2, "#ffffff");
+    rect(g, 6, 7, 2, 4, OUT);
+    rect(g, 10, 7, 2, 4, OUT);
+    outlineRect(g, 1, 12, 3, 4, body);
+    outlineRect(g, 14, 12, 3, 4, body);
+    outlineRect(g, 5, 14, 3, 4, "#1d3252");
+    outlineRect(g, 10, 14, 3, 4, "#1d3252");
+    if (spec.headphones) {
+      rect(g, 2, 6, 2, 6, "#14233d");
+      rect(g, 14, 6, 2, 6, "#14233d");
+      rect(g, 4, 4, 10, 2, "#1d3252");
     }
+    if (spec.armor) {
+      rect(g, 4, 11, 10, 2, "#ff9f1c");
+      rect(g, 7, 1, 4, 2, "#facc15");
+    }
+    plot(g, 8, 12, "#050a14");
+    return c;
+  }
+  function bakeChair() {
+    const { c, g } = makeSheet(28, 30);
+    outlineRect(g, 6, 1, 16, 12, "#14233d");
+    rect(g, 8, 3, 12, 2, "#1d3252");
+    outlineRect(g, 4, 13, 20, 7, "#0e1a30");
+    rect(g, 13, 20, 3, 6, "#1d3252");
+    outlineRect(g, 8, 26, 12, 3, "#14233d");
+    return c;
+  }
+  function bakeDesk() {
+    const { c, g } = makeSheet(84, 22);
+    outlineRect(g, 0, 0, 84, 8, "#0e1a30");
+    rect(g, 2, 2, 80, 2, "#1d3252");
+    outlineRect(g, 6, 8, 6, 12, "#14233d");
+    outlineRect(g, 72, 8, 6, 12, "#14233d");
+    outlineRect(g, 20, 3, 18, 4, "#091222");
+    outlineRect(g, 44, 2, 8, 5, "#14233d");
+    outlineRect(g, 56, 2, 6, 5, "#ff9f1c");
     return c;
   }
   function bakeMonitor() {
-    const { c, g } = makeSheet(28, 26);
-    outlineRect(g, 1, 0, 26, 18, "#1a2233");
-    rect(g, 3, 2, 22, 14, "#071018");
-    rect(g, 12, 18, 4, 5, "#3a4258");
-    outlineRect(g, 8, 22, 12, 3, "#2a3348");
+    const { c, g } = makeSheet(28, 24);
+    outlineRect(g, 1, 0, 26, 16, "#14233d");
+    rect(g, 3, 2, 22, 12, "#050a14");
+    rect(g, 12, 16, 4, 4, "#1d3252");
+    outlineRect(g, 8, 20, 12, 3, "#14233d");
     return c;
   }
-  function bakeTable() {
-    const { c, g } = makeSheet(80, 36);
-    outlineRect(g, 4, 4, 72, 18, "#5a3a22");
-    rect(g, 6, 6, 68, 3, "#7a5230");
-    rect(g, 6, 18, 68, 2, "#3e2614");
-    outlineRect(g, 10, 22, 6, 12, "#3e2614");
-    outlineRect(g, 64, 22, 6, 12, "#3e2614");
+  function bakePlant() {
+    const { c, g } = makeSheet(12, 16);
+    outlineRect(g, 3, 10, 6, 5, "#14233d");
+    rect(g, 5, 2, 2, 9, "#00d96b");
+    rect(g, 2, 4, 3, 3, "#18f27a");
+    rect(g, 7, 3, 3, 3, "#18f27a");
+    rect(g, 4, 1, 4, 2, "#22d3ee");
     return c;
   }
-  function bakePaper() {
-    const { c, g } = makeSheet(10, 8);
-    outlineRect(g, 0, 0, 10, 8, "#f4f0d8");
-    rect(g, 2, 2, 6, 1, "#1a1208");
-    rect(g, 2, 4, 5, 1, "#1a1208");
+  function bakeShiba() {
+    const { c, g } = makeSheet(14, 12);
+    outlineRect(g, 2, 4, 10, 7, "#d4a05a");
+    rect(g, 3, 2, 3, 3, "#d4a05a");
+    rect(g, 8, 2, 3, 3, "#d4a05a");
+    plot(g, 5, 6, OUT);
+    plot(g, 9, 6, OUT);
+    rect(g, 6, 8, 2, 1, "#ff4d5a");
+    rect(g, 4, 10, 6, 1, "#f4e4c8");
     return c;
   }
-  function bakeBall() {
-    const { c, g } = makeSheet(6, 6);
-    outlineRect(g, 0, 0, 6, 6, "#f4f0d8");
-    plot(g, 2, 2, "#d8d0b0");
-    return c;
-  }
-
-  function bakeChar(id, pose, frame) {
-    const spec = CAST[id];
-    const { c, g } = makeSheet(32, 48);
-    const walk = pose === "walk" || pose === "run";
-    const sit = pose === "sit";
-    const legShift = walk ? (frame ? 2 : -2) : 0;
-    const armShift = walk ? (frame ? -1 : 1) : 0;
-    // hair / cap
-    outlineRect(g, 8, 2, 16, 6, spec.hair);
-    rect(g, 10, 3, 12, 2, spec.hairHi);
-    rect(g, 9, 6, 14, 2, spec.hairSh);
-    if (spec.cap) {
-      outlineRect(g, 7, 3, 18, 4, "#1f8a4c");
-      rect(g, 20, 5, 6, 2, "#146338");
-    }
-    if (id === "vet") {
-      rect(g, 8, 2, 16, 3, spec.hair);
-      rect(g, 7, 5, 2, 6, spec.hairSh);
-      rect(g, 23, 5, 2, 6, spec.hairSh);
-    }
-    // head
-    outlineRect(g, 9, 7, 14, 12, spec.skin);
-    rect(g, 11, 8, 10, 2, spec.skinHi);
-    rect(g, 10, 16, 12, 2, spec.skinSh);
-    // eyes
-    if (spec.glasses) {
-      outlineRect(g, 11, 11, 4, 3, "#dce6ff");
-      outlineRect(g, 17, 11, 4, 3, "#dce6ff");
-      plot(g, 12, 12, "#1a1a1a");
-      plot(g, 18, 12, "#1a1a1a");
-      rect(g, 15, 12, 2, 1, OUT);
-    } else {
-      rect(g, 12, 12, 2, 2, "#1a1a1a");
-      rect(g, 18, 12, 2, 2, "#1a1a1a");
-    }
-    plot(g, 15, 15, spec.skinSh);
-    if (spec.headphones) {
-      outlineRect(g, 6, 10, 3, 8, "#222");
-      outlineRect(g, 23, 10, 3, 8, "#222");
-      rect(g, 8, 8, 16, 2, "#333");
-    }
-    if (spec.headset) {
-      outlineRect(g, 23, 11, 3, 6, "#222");
-      rect(g, 20, 16, 6, 1, "#444");
-    }
-    // neck + collar
-    rect(g, 14, 19, 4, 3, spec.skin);
-    outlineRect(g, 10, 21, 12, 3, spec.suit ? "#e8eefc" : spec.shirtHi);
-    // torso
-    outlineRect(g, 8, 23, 16, 12, spec.shirt);
-    rect(g, 10, 24, 12, 2, spec.shirtHi);
-    rect(g, 10, 32, 12, 2, spec.shirtSh);
-    if (spec.vest) {
-      rect(g, 9, 24, 3, 10, "#2a2e38");
-      rect(g, 20, 24, 3, 10, "#2a2e38");
-    }
-    if (spec.suit) {
-      rect(g, 15, 24, 2, 10, "#c9a227");
-      rect(g, 8, 23, 3, 12, spec.shirtSh);
-      rect(g, 21, 23, 3, 12, spec.shirtSh);
-    }
-    // arms / hands
-    outlineRect(g, 4, 24 + armShift, 4, 10, spec.shirt);
-    outlineRect(g, 24, 24 - armShift, 4, 10, spec.shirt);
-    outlineRect(g, 4, 33 + armShift, 4, 3, spec.skin);
-    outlineRect(g, 24, 33 - armShift, 4, 3, spec.skin);
-    // legs / shoes
-    if (sit) {
-      outlineRect(g, 10, 35, 5, 6, spec.pants);
-      outlineRect(g, 17, 35, 5, 6, spec.pants);
-      outlineRect(g, 9, 40, 7, 3, "#1b1826");
-      outlineRect(g, 16, 40, 7, 3, "#1b1826");
-    } else {
-      outlineRect(g, 10 + (legShift < 0 ? legShift : 0), 35, 5, 9, spec.pants);
-      outlineRect(g, 17 + (legShift > 0 ? legShift : 0), 35, 5, 9, spec.pants);
-      outlineRect(g, 9 + (legShift < 0 ? legShift : 0), 43, 7, 3, "#1b1826");
-      outlineRect(g, 16 + (legShift > 0 ? legShift : 0), 43, 7, 3, "#1b1826");
-    }
-    return c;
-  }
-
-  function bakeCharBack(id) {
-    const spec = CAST[id];
-    const { c, g } = makeSheet(32, 48);
-    outlineRect(g, 8, 2, 16, 10, spec.hair);
-    rect(g, 10, 3, 12, 3, spec.hairHi);
-    rect(g, 9, 9, 14, 3, spec.hairSh);
-    if (spec.cap) {
-      outlineRect(g, 7, 3, 18, 5, "#1f8a4c");
-      rect(g, 8, 7, 16, 2, "#146338");
-    }
-    outlineRect(g, 9, 10, 14, 10, spec.skinSh);
-    rect(g, 11, 12, 10, 6, spec.hair);
-    if (spec.headphones) {
-      outlineRect(g, 6, 10, 3, 8, "#222");
-      outlineRect(g, 23, 10, 3, 8, "#222");
-      rect(g, 8, 8, 16, 2, "#333");
-    }
-    if (spec.headset) {
-      outlineRect(g, 23, 11, 3, 6, "#222");
-    }
-    rect(g, 14, 19, 4, 3, spec.skinSh);
-    outlineRect(g, 10, 21, 12, 3, spec.suit ? "#e8eefc" : spec.shirtHi);
-    outlineRect(g, 8, 23, 16, 12, spec.shirt);
-    rect(g, 10, 24, 12, 2, spec.shirtHi);
-    rect(g, 10, 32, 12, 2, spec.shirtSh);
-    if (spec.vest) {
-      rect(g, 9, 24, 3, 10, "#2a2e38");
-      rect(g, 20, 24, 3, 10, "#2a2e38");
-    }
-    if (spec.suit) {
-      rect(g, 8, 23, 3, 12, spec.shirtSh);
-      rect(g, 21, 23, 3, 12, spec.shirtSh);
-    }
-    outlineRect(g, 4, 24, 4, 10, spec.shirt);
-    outlineRect(g, 24, 24, 4, 10, spec.shirt);
-    outlineRect(g, 10, 35, 5, 6, spec.pants);
-    outlineRect(g, 17, 35, 5, 6, spec.pants);
-    outlineRect(g, 9, 40, 7, 3, "#1b1826");
-    outlineRect(g, 16, 40, 7, 3, "#1b1826");
+  function bakeSofa() {
+    const { c, g } = makeSheet(72, 24);
+    outlineRect(g, 2, 6, 68, 14, "#14233d");
+    outlineRect(g, 2, 2, 10, 16, "#0e1a30");
+    outlineRect(g, 60, 2, 10, 16, "#0e1a30");
+    rect(g, 14, 8, 14, 8, "#1d3252");
+    rect(g, 30, 8, 14, 8, "#1d3252");
+    rect(g, 46, 8, 12, 8, "#1d3252");
     return c;
   }
 
   const SPRITES = { chars: {} };
   function bootSprites() {
-    SPRITES.chair = bakeChair(false);
-    SPRITES.bossChair = bakeChair(true);
-    SPRITES.chairArms = bakeChairArms(false);
-    SPRITES.bossArms = bakeChairArms(true);
-    SPRITES.desk = bakeDesk(false);
-    SPRITES.bossDesk = bakeDesk(true);
+    SPRITES.chair = bakeChair();
+    SPRITES.desk = bakeDesk();
     SPRITES.monitor = bakeMonitor();
-    SPRITES.table = bakeTable();
-    SPRITES.paper = bakePaper();
-    SPRITES.ball = bakeBall();
+    SPRITES.plant = bakePlant();
+    SPRITES.shiba = bakeShiba();
+    SPRITES.sofa = bakeSofa();
     DESK_ORDER.forEach((id) => {
-      SPRITES.chars[id] = {
-        sit: bakeChar(id, "sit", 0),
-        sitBack: bakeCharBack(id),
-        stand: bakeChar(id, "stand", 0),
-        walk0: bakeChar(id, "walk", 0),
-        walk1: bakeChar(id, "walk", 1),
-        run0: bakeChar(id, "run", 0),
-        run1: bakeChar(id, "run", 1),
-      };
+      SPRITES.chars[id] = { sit: bakeBlob(id), stand: bakeBlob(id), walk0: bakeBlob(id), walk1: bakeBlob(id) };
     });
   }
   bootSprites();
@@ -366,23 +248,7 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(sprite, px(x), px(y), sprite.width * s, sprite.height * s);
   }
-  function importantFinding(id, finding) {
-    const textValue = String(finding || "");
-    if (id === "news") return /cpi|fed|fomc|earnings|sec |fda|halt|surge|plunge/i.test(textValue);
-    if (id === "chart") return /breakout|OFFLINE/i.test(textValue);
-    if (id === "vet") return /pass|approve|fail|skip/i.test(textValue);
-    if (id === "size") return /red|yellow|risk/i.test(textValue);
-    if (id === "social") return /chatter \+[2-9]|chatter \+1\.[5-9]/i.test(textValue);
-    return false;
-  }
 
-  function etNow() {
-    try {
-      return new Date().toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", second: "2-digit" }) + " ET";
-    } catch (e) {
-      return new Date().toISOString().slice(11, 19) + " UTC";
-    }
-  }
   function etHour() {
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hour12: false }).formatToParts(new Date());
     return Number((parts.find((p) => p.type === "hour") || {}).value || 12);
@@ -390,6 +256,13 @@
   function etMinute() {
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", minute: "2-digit" }).formatToParts(new Date());
     return String((parts.find((p) => p.type === "minute") || {}).value || "00").padStart(2, "0");
+  }
+  function etNow() {
+    try {
+      return new Date().toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", second: "2-digit" }) + " ET";
+    } catch (e) {
+      return new Date().toISOString().slice(11, 19) + " UTC";
+    }
   }
   function marketSign() {
     const session = ((latest.account || {}).market_session || "").toUpperCase();
@@ -403,6 +276,14 @@
     if (h >= 10 && h < 16) return "OPEN";
     if (h >= 16 && h < 20) return "AFTER HOURS";
     return "CLOSED";
+  }
+  function sessionHub() {
+    const feat = cognition().features || {};
+    if (feat.session) return feat.session;
+    const h = etHour();
+    if (h >= 19 || h < 3) return "Asia";
+    if (h >= 3 && h < 9) return "London";
+    return "NY";
   }
 
   function findingFor(id) {
@@ -421,7 +302,7 @@
       const mons = ((data.chart || {}).monitors || []);
       const m = mons[0] || {};
       if (!m.last) return m.source_badge || "OFFLINE / STALE";
-      return (m.symbol || "BTC-USD") + " " + Number(m.last).toFixed(2) + " " + (m.price_timestamp || "");
+      return (m.symbol || "BTC-USD") + " " + Number(m.last).toFixed(2);
     }
     if (id === "size") return (data.size && data.size.size_label) ? ("Size: " + data.size.size_label) : "";
     if (id === "vet") return (data.vet && data.vet.summary) || "";
@@ -448,47 +329,20 @@
     if (id === "chart") {
       const m = (((data.chart || {}).monitors || [])[0]) || {};
       const lv = m.levels || m;
-      return (m.symbol || "BTC") + " S " + Number(lv.support || 0).toFixed(1) + " R " + Number(lv.resistance || 0).toFixed(1) + " VWAP " + Number(lv.vwap || 0).toFixed(1);
+      return (m.symbol || "BTC") + " S " + Number(lv.support || 0).toFixed(1) + " R " + Number(lv.resistance || 0).toFixed(1);
     }
     if (id === "size") {
       const meter = ((data.size || {}).risk_meter) || {};
-      return "Risk used " + Number(meter.value || 0).toFixed(0) + "% · daily buffer " + Math.max(0, 3 - Number(meter.drawdown_pct || 0)).toFixed(2) + "%";
+      return "Risk used " + Number(meter.value || 0).toFixed(0) + "% · 1% rail";
     }
     if (id === "vet") return (data.vet && (data.vet.summary || data.vet.verdict)) || "Vet checklist pending";
     const t = ((data.chief || {}).ticket) || {};
-    const learn = latest.learning_summary || {};
-    if (t.status === "CLOSED · IDLE" || t.side === "IDLE") {
-      return "CLOSED · IDLE · " + Number(learn.closed_trades || 0) + " closed";
-    }
-    return "Last " + (t.status || "IDLE") + " " + (t.ticker || "") + " · " + Number(learn.closed_trades || 0) + " closed";
+    if (t.status === "CLOSED · IDLE" || t.side === "IDLE") return "CLOSED · IDLE";
+    return "Last " + (t.status || "IDLE") + " " + (t.ticker || "");
   }
 
   function pushLog(line, bottom) {
     if (typeof window.pushActivity === "function") window.pushActivity(line, bottom ? { bottom: true } : undefined);
-  }
-
-  function aislePath(from, to) {
-    const lanes = [492, 708, 868];
-    const nearest = (y) => lanes.reduce((best, lane) => (Math.abs(lane - y) < Math.abs(best - y) ? lane : best), lanes[0]);
-    const y1 = nearest(from.y);
-    const y2 = nearest(to.y);
-    const path = [{ x: from.x, y: from.y }, { x: from.x, y: y1 }];
-    if (y1 !== y2) {
-      path.push({ x: 980, y: y1 });
-      path.push({ x: 980, y: y2 });
-    } else if (Math.abs(from.x - to.x) > 40) {
-      path.push({ x: 980, y: y1 });
-    }
-    path.push({ x: to.x, y: y2 });
-    path.push({ x: to.x, y: to.y });
-    return path;
-  }
-
-  function startWalk(id, dest, mode) {
-    const ag = agents[id];
-    ag.mode = mode || "walk";
-    ag.path = aislePath({ x: ag.x, y: ag.y }, dest);
-    ag.pathI = 0;
   }
 
   function snapHome(id) {
@@ -497,31 +351,14 @@
     ag.x = desks[id].seatX;
     ag.y = desks[id].seatY;
     ag.path = [];
-    ag.pathI = 0;
   }
-
-  function everyoneHome() {
-    DESK_ORDER.forEach(snapHome);
-  }
+  function everyoneHome() { DESK_ORDER.forEach(snapHome); }
 
   function startMeeting(trigger) {
     if (meeting.active) return;
-    runJob = null;
-    cancelPlay();
-    papers = [];
-    meeting = { active: true, phase: reduced() ? "talk" : "walk", started: performance.now(), speaker: 0, nextSpeak: performance.now() + 400, trigger: trigger || "manual", pipelineAtStart: ((latest.active_pipeline || {}).stage || "IDLE") };
-    if (reduced()) {
-      DESK_ORDER.forEach((id) => {
-        agents[id].mode = "sit";
-        agents[id].x = MEETING_SEATS[id].x;
-        agents[id].y = MEETING_SEATS[id].y;
-      });
-    } else {
-      DESK_ORDER.forEach((id) => startWalk(id, MEETING_SEATS[id], "walk"));
-    }
+    meeting = { active: true, phase: "talk", started: performance.now(), speaker: 0, nextSpeak: performance.now() + 400, trigger: trigger || "manual", pipelineAtStart: ((latest.active_pipeline || {}).stage || "IDLE") };
     pushLog("Team meeting called (" + meeting.trigger + ")");
   }
-
   function endMeeting() {
     if (!meeting.active) return;
     const speeches = {};
@@ -532,128 +369,27 @@
       body: JSON.stringify({ trigger: meeting.trigger, speeches: speeches }),
     }).then((r) => r.json()).then((note) => {
       const pending = (note.pending_proposals || []).length;
-      pushLog("Meeting Note · " + (note.speeches && note.speeches.Cray ? note.speeches.Cray : "desk recap") + " · pending proposals " + pending + " (never auto-applied)", true);
+      pushLog("Meeting Note · desk recap · pending proposals " + pending + " (never auto-applied)", true);
     }).catch(() => {
       pushLog("Meeting Note · desk recap · proposals still require Eli approval", true);
     });
     meeting.active = false;
     meeting.phase = "idle";
     nextMeetingAt = performance.now() + 60 * 60 * 1000;
-    if (reduced()) everyoneHome();
-    else DESK_ORDER.forEach((id) => startWalk(id, { x: desks[id].seatX, y: desks[id].seatY }, "walk"));
+    everyoneHome();
   }
-
   function interruptMeeting(reasonId) {
     if (!meeting.active) return;
     meeting.active = false;
     meeting.phase = "idle";
-    if (reduced()) everyoneHome();
-    else DESK_ORDER.forEach((id) => startWalk(id, { x: desks[id].seatX, y: desks[id].seatY }, "run"));
-    pushLog((CAST[reasonId] ? CAST[reasonId].name : "Desk") + " sprinted back — live setup");
+    everyoneHome();
+    pushLog((CAST[reasonId] ? CAST[reasonId].name : "Desk") + " returned — live setup");
   }
-
   function startPaperRun(id) {
     if (id === "chief" || reduced() || lockedSerious() || meeting.active) return;
-    if (runJob) return;
-    runJob = { id: id, phase: "to", t: 0 };
-    startWalk(id, { x: desks.chief.seatX - 48, y: desks.chief.seatY + 8 }, "run");
     elijah.state = "SETUP";
     elijah.lookDesk = id;
     elijah.until = performance.now() + 2600;
-  }
-
-  function cancelPlay() {
-    play.kind = null;
-    DESK_ORDER.forEach((id) => { agents[id].spin = 0; agents[id].duck = 0; agents[id].bonk = 0; });
-  }
-
-  function maybePlay(now) {
-    if (reduced() || lockedSerious() || meeting.active || runJob) {
-      if (lockedSerious()) cancelPlay();
-      return;
-    }
-    if (play.kind) {
-      play.t += 0.03;
-      if (play.kind === "toss" && play.t >= 1) {
-        const target = agents[play.to];
-        const roll = Math.random();
-        if (roll < 0.34) target.duck = now + 700;
-        else if (roll < 0.67) target.bonk = now + 700;
-        else {
-          play.from = play.to;
-          play.to = play.from === "news" ? "social" : "news";
-          play.t = 0;
-          return;
-        }
-        play.kind = null;
-        play.nextAt = now + 16000 + Math.random() * 18000;
-      }
-      if (play.kind === "spin" && now > play.until) {
-        play.kind = null;
-        play.nextAt = now + 16000 + Math.random() * 18000;
-      }
-      if (play.kind === "snack" && play.t >= 1) {
-        snapHome(play.from);
-        play.kind = null;
-        play.nextAt = now + 18000 + Math.random() * 16000;
-      }
-      return;
-    }
-    if (now < play.nextAt) return;
-    const kinds = ["toss", "spin", "snack", "bump"];
-    const kind = kinds[Math.floor(Math.random() * kinds.length)];
-    const ids = DESK_ORDER.filter((id) => id !== "chief");
-    const a = ids[Math.floor(Math.random() * ids.length)];
-    let b = ids[Math.floor(Math.random() * ids.length)];
-    if (b === a) b = ids[(ids.indexOf(a) + 1) % ids.length];
-    play = { kind: kind, from: a, to: b, t: 0, until: now + 900, nextAt: now + 20000 };
-    if (kind === "spin") agents[a].spin = now + 800;
-    if (kind === "snack") startWalk(a, { x: desks[b].seatX + 20, y: desks[b].seatY }, "walk");
-    if (kind === "bump") agents[a].bonk = now + 500;
-  }
-
-  function stepWalkers(now) {
-    DESK_ORDER.forEach((id) => {
-      const ag = agents[id];
-      if (!ag.path.length) return;
-      const dest = ag.path[Math.min(ag.pathI, ag.path.length - 1)];
-      const speed = ag.mode === "run" ? 4.2 : 2.2;
-      const dx = dest.x - ag.x;
-      const dy = dest.y - ag.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < speed) {
-        ag.x = dest.x;
-        ag.y = dest.y;
-        ag.pathI += 1;
-        if (ag.pathI >= ag.path.length) {
-          ag.path = [];
-          ag.mode = "sit";
-        }
-      } else {
-        ag.x += (dx / dist) * speed;
-        ag.y += (dy / dist) * speed;
-        ag.frame = Math.floor(now / (ag.mode === "run" ? 90 : 140)) % 2;
-      }
-    });
-    if (meeting.active && meeting.phase === "walk" && DESK_ORDER.every((id) => agents[id].mode === "sit")) {
-      meeting.phase = "talk";
-      meeting.nextSpeak = now + 200;
-    }
-    if (runJob) {
-      const ag = agents[runJob.id];
-      if (runJob.phase === "to" && ag.mode === "sit") {
-        runJob.phase = "slap";
-        papers.push({ t: 0, x1: ag.x, y1: ag.y, x2: desks.chief.seatX, y2: desks.chief.seatY - 10, slap: true });
-        elijah.state = "SETUP";
-        setTimeout(() => {
-          if (!runJob) return;
-          startWalk(runJob.id, { x: desks[runJob.id].seatX, y: desks[runJob.id].seatY }, "run");
-          runJob.phase = "back";
-        }, 280);
-      } else if (runJob.phase === "back" && ag.mode === "sit") {
-        runJob = null;
-      }
-    }
   }
 
   function stepAgents(now) {
@@ -663,8 +399,6 @@
       if (now >= ag.nextAt) {
         ag.monitor = (ag.monitor + 1) % spec.monitors;
         ag.nextAt = now + jitter(spec.pace);
-        ag.typed = 0;
-        ag.vetTick = 0;
         if (id === "chart") ag.goldCycle = (ag.goldCycle + 1) % 2;
         const finding = findingFor(id);
         if (finding && finding !== ag.lastFinding) {
@@ -675,31 +409,17 @@
             elijah.state = lockedSerious() ? "LOCKED" : "SETUP";
             elijah.lookDesk = id;
             elijah.until = now + 2600;
-            if (importantFinding(id, finding)) {
-              startPaperRun(id);
-              if (meeting.active && meeting.trigger !== "demo" && meeting.trigger !== "corner") interruptMeeting(id);
-            }
           }
           pushLog(CAST[id].name + ": " + finding);
         }
       }
-      ag.cursor = (ag.cursor + 0.03) % 1;
-      ag.scroll = (ag.scroll + 0.012) % 1;
-      ag.articleScroll += reduced() ? 0 : 0.18;
-      ag.typed = Math.min(5, ag.typed + 0.02);
-      ag.vetTick = Math.min(7, ag.vetTick + 0.018);
+      ag.bob = reduced() ? 0 : Math.round(Math.sin(now / 280 + spec.pace) * 2);
       if (ag.speech && now > ag.speechUntil) ag.speechAlpha = Math.max(0, ag.speechAlpha - 0.04);
       else if (ag.speech) ag.speechAlpha = Math.min(1, ag.speechAlpha + 0.08);
       if (ag.speechAlpha <= 0 && now > ag.speechUntil) ag.speech = "";
     });
     if (elijah.until && now > elijah.until && elijah.state !== "LOCKED") elijah.state = "IDLE";
     if (tradeFx.until && now > tradeFx.until) tradeFx.mode = null;
-    papers.forEach((p) => { p.t = Math.min(1, p.t + 0.03); });
-    papers = papers.filter((p) => p.t < 1);
-    confetti.forEach((c) => { c.y += c.vy; c.x += c.vx; c.life -= 1; });
-    confetti = confetti.filter((c) => c.life > 0);
-    if (!reduced()) stepWalkers(now);
-    maybePlay(now);
     if (!meeting.active && now >= nextMeetingAt) startMeeting("hourly");
     if (meeting.active && meeting.phase === "talk") {
       if (now >= meeting.nextSpeak) {
@@ -715,18 +435,6 @@
       }
     }
     if (meeting.active && meeting.phase === "wrap" && now >= meeting.nextSpeak) endMeeting();
-    const pipeline = latest.active_pipeline || {};
-    if (
-      meeting.active &&
-      meeting.trigger !== "demo" &&
-      meeting.trigger !== "corner" &&
-      pipeline.stage &&
-      pipeline.stage !== "IDLE" &&
-      meeting.pipelineAtStart &&
-      pipeline.stage !== meeting.pipelineAtStart
-    ) {
-      interruptMeeting("chief");
-    }
     watchTrades();
   }
 
@@ -739,9 +447,7 @@
       if (exec.executed) {
         triggerTradeFx("open");
         elijah.state = "LOCKED";
-        cancelPlay();
         if (meeting.active) interruptMeeting("vet");
-        startPaperRun("vet");
         pushLog("Tim: VET handed to Elijah · " + (rec.symbol || ""));
       }
     }
@@ -757,26 +463,10 @@
     tradeFx.mode = kind;
     tradeFx.win = Boolean(win);
     tradeFx.until = performance.now() + (kind === "open" ? 2200 : 1800);
-    if (kind === "open") {
-      elijah.state = "LOCKED";
-      cancelPlay();
-    }
+    if (kind === "open") elijah.state = "LOCKED";
     if (kind === "close" && win) {
       elijah.state = "WIN";
       elijah.until = performance.now() + 1600;
-      if (!reduced()) {
-        for (let i = 0; i < 40; i++) {
-          confetti.push({
-            x: desks.chief.x + 180 + Math.random() * 80,
-            y: desks.chief.y,
-            vx: Math.random() * 2 - 1,
-            vy: Math.random() * 2 + 0.4,
-            life: 50 + Math.random() * 20,
-            color: i % 2 ? "#39ff88" : "#fff6c2",
-          });
-        }
-        play = { kind: "highfive", from: "vet", to: "size", t: 0, until: performance.now() + 900, nextAt: play.nextAt };
-      }
     } else if (kind === "close") {
       elijah.state = "LOSS";
       elijah.until = performance.now() + 1400;
@@ -786,119 +476,104 @@
   window.floorTradeFx = triggerTradeFx;
   window.floorCallMeeting = function () { startMeeting("demo"); };
 
-  function skyPalette() {
-    const h = etHour();
-    if (h >= 7 && h < 17) return { sky: "#4aa3e0", skyHi: "#7ec4ee", sun: "#ffe08a", night: false, sunset: false, bldg: "#2a4a78", bldgHi: "#3a6298", winLit: "#d7f1ff", winDim: "#1a3358" };
-    if (h >= 17 && h < 20) return { sky: "#d46a4a", skyHi: "#f0a060", sun: "#ffbf3c", night: false, sunset: true, bldg: "#4a2a38", bldgHi: "#6a3a48", winLit: "#ffe08a", winDim: "#2a1820" };
-    return { sky: "#0b1530", skyHi: "#152448", sun: "#dce6ff", night: true, sunset: false, bldg: "#101828", bldgHi: "#1a2740", winLit: "#ffe08a", winDim: "#0a1220" };
+  function drawSkyline() {
+    /* KEY LEVELS live on the giant wall; skyline helper retained for pixel office tests. */
+    return SKYLINE.length;
   }
 
-  const SKYLINE = [
-    { x: 4, w: 28, h: 62, roof: "flat", tower: false },
-    { x: 30, w: 22, h: 98, roof: "spire", tower: false },
-    { x: 50, w: 36, h: 70, roof: "step", tower: true },
-    { x: 84, w: 18, h: 118, roof: "spire", tower: false },
-    { x: 100, w: 32, h: 80, roof: "flat", tower: true },
-    { x: 130, w: 24, h: 104, roof: "step", tower: false },
-    { x: 152, w: 40, h: 56, roof: "flat", tower: false },
-    { x: 190, w: 20, h: 90, roof: "spire", tower: true },
+  function drawServerRack(x, y, h, now) {
+    fill(x, y, 52, h, PAL.steel);
+    fill(x + 2, y + 2, 48, h - 4, PAL.navy);
+    for (let row = 10; row < h - 12; row += 14) {
+      fill(x + 6, y + row, 40, 8, PAL.slate);
+      for (let i = 0; i < 6; i++) {
+        const on = reduced() ? i % 2 === 0 : ((Math.floor(now / 240) + i + row) % 3 !== 0);
+        fill(x + 10 + i * 6, y + row + 2, 3, 3, on ? (i % 2 ? PAL.cyan : PAL.green) : "#102033");
+      }
+    }
+  }
+
+  const WORLD_LAND = [
+    "000000000011111000000000",
+    "000000001111111100111100",
+    "000000011111111111111110",
+    "000000001111011111111100",
+    "000000000110001111110000",
+    "000000000100000111100000",
+    "000000000000000011000000",
+    "000000000000000001000000",
   ];
-
-  function drawSkyline(wx, wy, ww, wh, pal) {
-    fill(wx, wy, ww, wh, pal.sky);
-    fill(wx, wy, ww, 22, pal.skyHi);
-    fill(wx + ww - 26, wy + 8, 12, 12, pal.sun);
-    const base = wy + wh - 4;
-    SKYLINE.forEach((b, i) => {
-      const bx = wx + 4 + Math.round((b.x / 214) * (ww - 8));
-      const bw = Math.max(14, Math.round((b.w / 214) * (ww - 8)));
-      const bh = Math.round((b.h / 128) * (wh - 18));
-      const by = base - bh;
-      fill(bx, by, bw, bh, i % 2 ? pal.bldgHi : pal.bldg);
-      fill(bx, by, bw, 3, pal.bldgHi);
-      if (b.roof === "step") {
-        fill(bx + 5, by - 10, bw - 10, 10, pal.bldg);
-        fill(bx + 10, by - 18, Math.max(6, bw - 20), 8, pal.bldgHi);
-      } else if (b.roof === "spire") {
-        fill(bx + Math.floor(bw / 2) - 1, by - 18, 3, 18, "#d8dee8");
-        fill(bx + Math.floor(bw / 2) - 3, by - 22, 7, 5, pal.sun);
-      }
-      if (b.tower) {
-        fill(bx + bw - 10, by - 12, 8, 12, pal.bldgHi);
-        fill(bx + bw - 8, by - 16, 4, 4, pal.bldg);
-      }
-      for (let row = 10; row < bh - 8; row += 12) {
-        for (let col = 5; col < bw - 6; col += 8) {
-          const lit = pal.night ? ((col + row + i) % 4 !== 0) : ((col + i) % 3 === 0);
-          fill(bx + col, by + row, 3, 4, lit ? pal.winLit : pal.winDim);
-        }
-      }
-    });
-    fill(wx, base, ww, 4, pal.night ? "#0a1220" : "#1a3358");
+  function landAt(c, r) {
+    const row = WORLD_LAND[r] || "";
+    return row.charAt(c) === "1";
   }
-
-  function drawWindowPane(x, y, w, h, pal) {
-    fill(x - 4, y - 4, w + 8, h + 8, "#3a4258");
-    fill(x - 2, y - 2, w + 4, h + 4, "#8a93a8");
-    drawSkyline(x, y, w, h, pal);
-    fill(x + Math.floor(w / 2) - 1, y, 3, h, "#c5cede");
-    fill(x, y + Math.floor(h / 2) - 1, w, 3, "#c5cede");
-    fill(x - 2, y + h, w + 4, 6, "#6b3f24");
-  }
-
-  function drawWhiteboard(x, y, w, h) {
-    fill(x, y, w, h, OUT);
-    fill(x + 3, y + 3, w - 6, h - 6, "#eef3ea");
-    fill(x + 3, y + 3, w - 6, 18, "#d7e4d0");
-    text("KEY LEVELS", x + 12, y + 16, "#1a1208", 12);
-    const chart = live().chart || {};
-    const rows = (chart.monitors || []).slice(0, 3);
-    const labels = ["BTC", "QQQ", "NVDA"];
-    rows.forEach((m, i) => {
-      const lv = m.levels || m;
-      const name = labels[i] || clipText(m.symbol || "LVL", 6);
-      const yy = y + 42 + i * 40;
-      const line = name + " S" + Number(lv.support || 0).toFixed(0) + " R" + Number(lv.resistance || 0).toFixed(0);
-      text(line, x + 14, yy, "#1a1208", 13);
-      text("VWAP " + Number(lv.vwap || 0).toFixed(0), x + 14, yy + 16, "#243044", 12);
-    });
-    if (!rows.length) text("Waiting on live levels", x + 12, y + 48, "#5a4a28", 12);
-  }
-
-  function drawRoom() {
-    const pal = skyPalette();
-    fill(0, 0, W, H, "#0b1020");
-    fill(0, 0, W, WALL_H, "#1a2744");
-    for (let x = 0; x < W; x += 16) {
-      fill(x, 0, 16, WALL_H, x % 32 === 0 ? "#1c2c4c" : "#182642");
+  function drawWorldMini(x, y, w, h, pins) {
+    fill(x, y, w, h, PAL.abyss);
+    fill(x, y, w, 1, PAL.line);
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 24; c++) {
+        if (!landAt(c, r)) continue;
+        fill(x + 4 + c * 4, y + 8 + r * 6, 3, 4, pins ? PAL.red : PAL.green2);
+      }
     }
-    drawWindowPane(16, 16, 200, 156, pal);
-    drawWhiteboard(228, 14, 264, 168);
-    drawWindowPane(924, 16, 210, 156, pal);
-    fill(1152, 20, 120, 64, "#1a2233");
-    fill(1160, 28, 104, 48, "#0b1220");
-    text(String(etHour()).padStart(2, "0") + ":" + etMinute() + " ET", 1168, 56, "#9fffe0", 12);
-    const sign = marketSign();
-    fill(1152, 96, 260, 36, sign === "OPEN" ? "#0f3d28" : "#3d1520");
-    text(sign, 1168, 120, sign === "OPEN" ? "#39ff88" : "#ffbf3c", 12);
-    fill(0, WALL_H, W, 6, "#6b3f24");
-    fill(0, WALL_H + 6, W, H - WALL_H - 6, "#3a2a4a");
-    for (let y = WALL_H + 6; y < H; y += 16) {
+    const hub = sessionHub();
+    const hx = hub === "Asia" ? x + 78 : hub === "London" ? x + 48 : x + 22;
+    fill(hx, y + 26, 6, 6, PAL.cyan);
+  }
+
+  function drawRoom(now) {
+    fill(0, 0, W, H, PAL.abyss);
+    fill(0, 0, W, WALL_H, PAL.navy);
+    for (let x = 0; x < W; x += 16) fill(x, 0, 1, WALL_H, PAL.line);
+    for (let i = 0; i < 4; i++) {
+      const lx = 220 + i * 260;
+      fill(lx, 6, 120, 8, "#d7f6ff");
+      fill(lx + 8, 14, 104, 4, "rgba(34,211,238,0.18)");
+    }
+    drawServerRack(8, 28, 188, now);
+    drawServerRack(W - 60, 28, 188, now);
+    fill(68, 36, 18, 48, "#0e1a30");
+    fill(70, 40, 14, 28, "#14233d");
+    text("↗", 72, 58, "#ffffff", 12);
+    fill(70, 92, 28, 18, PAL.steel);
+    blit(SPRITES.shiba, 72, 78, 2);
+    blit(SPRITES.plant, 100, 86, 2);
+    blit(SPRITES.plant, 18, 200, 2);
+    blit(SPRITES.plant, 68, 200, 2);
+    fill(W - 168, 36, 96, 36, PAL.steel);
+    fill(W - 164, 40, 88, 28, PAL.abyss);
+    text(String(etHour()).padStart(2, "0") + ":" + etMinute(), W - 154, 60, PAL.green, 14);
+    text("ET", W - 96, 60, PAL.cyan, 10);
+    drawWorldMini(W - 168, 80, 96, 64, false);
+    fill(W - 78, 156, 28, 64, PAL.steel);
+    fill(W - 74, 162, 20, 8, PAL.green);
+    fill(0, WALL_H, W, 4, PAL.line);
+    fill(0, WALL_H + 4, W, H - WALL_H - 4, PAL.navy);
+    for (let y = WALL_H + 4; y < H; y += 16) {
       for (let x = 0; x < W; x += 16) {
-        fill(x, y, 16, 16, ((x + y) / 16) % 2 === 0 ? "#3a2a4a" : "#433254");
-        fill(x, y, 16, 1, "#2a1e38");
+        fill(x, y, 16, 1, PAL.line);
+        fill(x, y, 1, 16, "#0c1830");
       }
     }
-    fill(860, 214, 200, 660, "#433254");
-    fill(24, 492, 820, 28, "#4a3a5c");
-    fill(24, 708, 820, 28, "#4a3a5c");
+    blit(SPRITES.plant, 24, 700, 3);
+    blit(SPRITES.plant, 1380, 700, 3);
+    blit(SPRITES.sofa, 560, 688, 3);
+    fill(640, 730, 80, 18, "#0e1a30");
+    fill(648, 734, 64, 10, PAL.abyss);
+    text("↗", 672, 743, PAL.green, 10);
+    blit(SPRITES.plant, 500, 692, 3);
+    blit(SPRITES.plant, 860, 692, 3);
+    if (meeting.active) text("MEETING", 620, 676, PAL.amber, 12);
   }
 
   function drawCandles(bars, x, y, w, h, opts) {
     opts = opts || {};
-    fill(x, y, w, h, "#071018");
-    if (!bars || !bars.length) {
-      text("OFFLINE / STALE", x + 6, y + h / 2, "#ffbf3c", 9);
+    fill(x, y, w, h, "#050a14");
+    for (let gx = 0; gx < w; gx += 16) fill(x + gx, y, 1, h, "#102033");
+    for (let gy = 0; gy < h; gy += 16) fill(x, y + gy, w, 1, "#102033");
+    bars = (bars || []).filter((b) => Number(b.high) > 0 && Number(b.low) > 0 && Number(b.close) > 0);
+    if (!bars.length) {
+      text("OFFLINE / STALE", x + 6, y + h / 2, PAL.amber, 9);
       return;
     }
     const view = opts.zoomRecent ? bars.slice(-Math.min(bars.length, opts.zoomRecent)) : bars;
@@ -909,57 +584,87 @@
       if (levels[k]) { minP = Math.min(minP, Number(levels[k])); maxP = Math.max(maxP, Number(levels[k])); }
     });
     const span = Math.max(0.01, maxP - minP);
+    const volH = opts.volume ? 18 : 0;
+    const plotH = h - volH;
     const step = w / Math.max(view.length, 1);
-    const yOf = (price) => y + 4 + (1 - (Number(price) - minP) / span) * (h - 8);
+    const yOf = (price) => y + 4 + (1 - (Number(price) - minP) / span) * (plotH - 8);
+    let maxV = 1;
+    view.forEach((b) => { maxV = Math.max(maxV, Number(b.volume || 0)); });
     view.forEach((b, i) => {
       const cx = x + i * step + step / 2;
       const up = Number(b.close) >= Number(b.open);
-      ctx.strokeStyle = up ? "#39ff88" : "#ff4d6d";
-      ctx.beginPath(); ctx.moveTo(cx, yOf(b.high)); ctx.lineTo(cx, yOf(b.low)); ctx.stroke();
-      fill(cx - Math.max(1, step * 0.28), Math.min(yOf(b.open), yOf(b.close)), Math.max(2, step * 0.56), Math.max(1, Math.abs(yOf(b.close) - yOf(b.open))), up ? "#39ff88" : "#ff4d6d");
+      fill(cx, yOf(b.high), 1, Math.max(1, yOf(b.low) - yOf(b.high)), up ? PAL.green : PAL.red);
+      fill(cx - Math.max(2, step * 0.32), Math.min(yOf(b.open), yOf(b.close)), Math.max(3, step * 0.64), Math.max(2, Math.abs(yOf(b.close) - yOf(b.open))), up ? PAL.green : PAL.red);
+      if (opts.volume) {
+        const bh = Math.max(1, (Number(b.volume || 0) / maxV) * (volH - 2));
+        fill(cx - 1, y + h - bh, 3, bh, up ? PAL.green2 : PAL.red);
+      }
     });
-    const line = (price, color) => {
+    const dash = (price, color) => {
       if (!price) return;
-      ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(x + 2, yOf(price)); ctx.lineTo(x + w - 2, yOf(price)); ctx.stroke();
+      const yy = yOf(price);
+      for (let dx = 2; dx < w - 2; dx += 6) fill(x + dx, yy, 3, 1, color);
     };
-    line(levels.support, "#39ff88");
-    line(levels.resistance, "#ff4d6d");
-    line(levels.vwap, "#ffbf3c");
+    dash(levels.support, PAL.green);
+    dash(levels.resistance, PAL.red);
+    dash(levels.vwap, PAL.amber);
+    dash(levels.entry, PAL.cyan);
+    dash(levels.stop, PAL.red);
+    dash(levels.target, PAL.gold);
+    if (opts.axis) {
+      text(maxP.toFixed(2), x + w - 46, y + 12, PAL.muted || "#8ea0c4", 9);
+      text(minP.toFixed(2), x + w - 46, y + plotH - 4, "#8ea0c4", 9);
+    }
+  }
+
+  function sparkline(values, x, y, w, h, color) {
+    fill(x, y, w, h, PAL.abyss);
+    if (!values || values.length < 2) return;
+    const min = Math.min.apply(null, values);
+    const max = Math.max.apply(null, values);
+    const span = Math.max(0.01, max - min);
+    for (let i = 1; i < values.length; i++) {
+      const x1 = x + ((i - 1) / (values.length - 1)) * w;
+      const x2 = x + (i / (values.length - 1)) * w;
+      const y1 = y + h - 2 - ((values[i - 1] - min) / span) * (h - 4);
+      const y2 = y + h - 2 - ((values[i] - min) / span) * (h - 4);
+      fill(x1, Math.min(y1, y2), Math.max(1, x2 - x1), Math.max(1, Math.abs(y2 - y1) + 1), color);
+    }
   }
 
   function drawGiantScreen() {
+    drawSkyline();
     const screen = screenState();
     const big = (screen.desks && screen.desks.big_screen) || {};
     const symbol = big.symbol || screen.active_symbol || "NVDA";
     const bars = big.bars || screen.active_bars || [];
     const price = Number(big.price || (bars.length ? bars[bars.length - 1].close : 0));
-    fill(GIANT.x, GIANT.y, GIANT.w, GIANT.h, "#0a0f18");
-    fill(GIANT.x + 6, GIANT.y + 6, GIANT.w - 12, GIANT.h - 12, "#05080f");
-    text(symbol + " · GIANT WALL SCREEN", GIANT.x + 16, GIANT.y + 22, "#9fffe0", 12);
+    fill(GIANT.x, GIANT.y, GIANT.w, GIANT.h, PAL.steel);
+    fill(GIANT.x + 6, GIANT.y + 6, GIANT.w - 12, GIANT.h - 12, PAL.abyss);
+    text(symbol + " · GIANT WALL SCREEN", GIANT.x + 16, GIANT.y + 22, PAL.cyan, 12);
     const badge = big.source_badge || screen.source_label || (screen.real_data ? "LIVE" : "OFFLINE / STALE");
-    text(badge, GIANT.x + 280, GIANT.y + 22, screen.real_data ? "#39ff88" : "#ffbf3c", 10);
-    text(big.price_timestamp || screen.price_timestamp || etNow(), GIANT.x + 16, GIANT.y + 38, "#8ea0c4", 10);
-    drawCandles(bars, GIANT.x + 14, GIANT.y + 46, GIANT.w - 90, GIANT.h - 60, {});
-    text(price ? price.toFixed(2) : "OFFLINE", GIANT.x + GIANT.w - 70, GIANT.y + 110, screen.real_data ? "#ffbf3c" : "#ff4d6d", 14);
+    text(badge, GIANT.x + 280, GIANT.y + 22, screen.real_data ? PAL.green : PAL.amber, 10);
+    text("KEY LEVELS", GIANT.x + 430, GIANT.y + 22, PAL.gold, 10);
+    const chartW = Math.floor((GIANT.w - 28) * 0.7);
+    drawCandles(bars, GIANT.x + 14, GIANT.y + 32, chartW, GIANT.h - 46, { volume: true, axis: true });
+    const sideX = GIANT.x + 20 + chartW;
+    const tickers = (screen.tickers || []).slice(0, 6);
+    tickers.forEach((row, i) => {
+      const chg = Number(row.change_pct || 0);
+      text(clipText(row.symbol, 7) + " " + Number(row.price || 0).toFixed(1), sideX, GIANT.y + 46 + i * 14, chg >= 0 ? PAL.green : PAL.red, 10);
+    });
+    const closes = bars.map((b) => Number(b.close || 0)).filter((n) => n > 0);
+    sparkline(closes, sideX, GIANT.y + 136, GIANT.w - chartW - 40, 42, PAL.green);
+    text(price ? price.toFixed(2) : "OFFLINE", GIANT.x + GIANT.w - 78, GIANT.y + 22, PAL.amber, 12);
   }
 
   function drawMonitor(x, y, w, h, glow, active) {
-    fill(x + Math.floor(w / 2) - 3, y + h, 6, 8, "#3a4258");
-    fill(x + Math.floor(w / 2) - 10, y + h + 7, 20, 4, "#2a3348");
-    fill(x - 2, y - 2, w + 4, h + 4, "#1a2233");
-    fill(x, y, w, h, active ? "#0b1a14" : "#071018");
-    ctx.strokeStyle = active ? "#fff6c2" : (glow || "#3df0ff");
+    fill(x + Math.floor(w / 2) - 3, y + h, 6, 8, PAL.steel);
+    fill(x - 2, y - 2, w + 4, h + 4, PAL.steel);
+    fill(x, y, w, h, active ? "#071820" : PAL.abyss);
+    ctx.strokeStyle = active ? PAL.gold : (glow || PAL.cyan);
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  }
-
-  function charSprite(id, ag) {
-    const pack = SPRITES.chars[id];
-    if (ag.mode === "run") return ag.frame ? pack.run1 : pack.run0;
-    if (ag.mode === "walk") return ag.frame ? pack.walk1 : pack.walk0;
-    if (ag.mode === "stand") return pack.stand;
-    if (ag.back) return pack.sitBack;
-    return pack.sit;
   }
 
   function chartMonitor(idx) {
@@ -969,47 +674,78 @@
     if (idx === 2 && agents.chart.goldCycle && (chart.cycle || [])[0]) mon = chart.cycle[0];
     return mon;
   }
+  function chartTicker() {
+    return String(cognition().ticker || screenState().active_symbol || (live().size || {}).symbol || "NVDA").toUpperCase();
+  }
+  function barsForTicker(ticker) {
+    const screen = screenState();
+    const mapped = (screen.bars || {})[ticker];
+    if (mapped && mapped.length) return mapped;
+    if (String(screen.active_symbol || "").toUpperCase() === ticker) return screen.active_bars || [];
+    const mon = ((live().chart || {}).monitors || []).find((m) => String(m.symbol || "").toUpperCase() === ticker);
+    return (mon && mon.bars) || [];
+  }
+  function levelsFromBars(bars) {
+    const view = (bars || []).filter((b) => Number(b.close) > 0).slice(-30);
+    if (!view.length) return { support: 0, resistance: 0, vwap: 0, last: 0 };
+    const lows = view.map((b) => Number(b.low));
+    const highs = view.map((b) => Number(b.high));
+    let pv = 0;
+    let vol = 0;
+    view.forEach((b) => {
+      const typical = (Number(b.high) + Number(b.low) + Number(b.close)) / 3;
+      const v = Math.max(1, Number(b.volume || 1));
+      pv += typical * v;
+      vol += v;
+    });
+    return {
+      support: Math.min.apply(null, lows),
+      resistance: Math.max.apply(null, highs),
+      vwap: vol ? pv / vol : Number(view[view.length - 1].close),
+      last: Number(view[view.length - 1].close),
+    };
+  }
 
   function monitorBoxes(id) {
     const spec = desks[id];
-    const boss = id === "chief";
-    const mw = boss ? 78 : 62;
-    const mh = boss ? 50 : 42;
+    const mw = 70;
+    const mh = 48;
     const gap = 8;
     const total = mw * 3 + gap * 2;
     const left = spec.x + Math.floor((spec.w - total) / 2);
-    const top = spec.y - mh + 4;
+    const top = spec.y - mh + 2;
     return [0, 1, 2].map((i) => [left + i * (mw + gap), top, mw, mh]);
   }
 
+  function paintScoutMonitors(boxes) {
+    const tickers = (screenState().tickers || []).slice(0, 4);
+    tickers.forEach((row, i) => text(clipText(row.symbol, 6) + " " + Number(row.change_pct || 0).toFixed(1), boxes[0][0] + 3, boxes[0][1] + 12 + i * 8, Number(row.change_pct || 0) >= 0 ? PAL.green : PAL.red, 8));
+    if (!tickers.length) text("SCAN", boxes[0][0] + 4, boxes[0][1] + 24, PAL.amber, 8);
+    drawWorldMini(boxes[1][0] + 2, boxes[1][1] + 4, boxes[1][2] - 4, boxes[1][3] - 8, false);
+    const scan = (screenState().desks || {}).scan || {};
+    drawCandles(scan.bars || screenState().active_bars || [], boxes[2][0] + 2, boxes[2][1] + 10, boxes[2][2] - 4, boxes[2][3] - 14, { zoomRecent: 16 });
+  }
   function paintNewsMonitors(boxes) {
     const news = live().news || {};
-    const headlines = news.headlines || [];
-    const article = news.article || {};
-    const sentiment = news.sentiment || [];
-    headlines.slice(0, 3).forEach((h, i) => text(clipText(h.title, 10), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, "#d7ffe8", 8));
-    if (!headlines.length) text("FETCHING", boxes[0][0] + 4, boxes[0][1] + 24, "#ffbf3c", 8);
-    const body = String(article.body || article.title || "Opening article…");
-    (body.match(/.{1,10}/g) || []).slice(0, 3).forEach((ln, i) => text(ln, boxes[1][0] + 3, boxes[1][1] + 12 + i * 12, "#d7ffe8", 8));
-    sentiment.slice(0, 3).forEach((row, i) => text(row.symbol, boxes[2][0] + 4, boxes[2][1] + 14 + i * 12, "#b8ffd4", 8));
+    (news.headlines || []).slice(0, 3).forEach((h, i) => text(clipText(h.title, 10), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, "#ffd0d8", 8));
+    if (!(news.headlines || []).length) text("FETCHING", boxes[0][0] + 4, boxes[0][1] + 24, PAL.amber, 8);
+    drawWorldMini(boxes[1][0] + 2, boxes[1][1] + 4, boxes[1][2] - 4, boxes[1][3] - 8, true);
+    (news.headlines || []).slice(0, 3).forEach((h, i) => text(clipText(h.published || h.source || "CAT", 10), boxes[2][0] + 3, boxes[2][1] + 12 + i * 12, PAL.amber, 8));
   }
-
   function paintSocialMonitors(boxes) {
     const social = live().social || {};
-    const posts = social.posts || [];
-    const reddit = social.reddit || [];
+    (social.posts || []).slice(0, 3).forEach((p, i) => text(clipText(p.text || "", 10), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, "#f0d0ff", 8));
+    if (!(social.posts || []).length) text("SOCIAL…", boxes[0][0] + 4, boxes[0][1] + 24, PAL.amber, 8);
+    const score = sentimentScore();
+    text(String(score), boxes[1][0] + 18, boxes[1][1] + 28, PAL.purple, 14);
     const mentions = social.mentions || [];
-    posts.slice(0, 3).forEach((p, i) => text(clipText(p.text || "", 10), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, "#ffe0b8", 8));
-    if (!posts.length) text("SOCIAL…", boxes[0][0] + 4, boxes[0][1] + 24, "#ffbf3c", 8);
-    reddit.slice(0, 3).forEach((r, i) => text(clipText(r.title, 10), boxes[1][0] + 3, boxes[1][1] + 12 + i * 12, "#f4e4c8", 8));
     const bars = (mentions[0] && mentions[0].bars) || mentions.map((m) => Number(m.count || 0));
     const maxV = Math.max.apply(null, (bars.length ? bars : [1]).concat([1]));
     (bars.length ? bars : [1, 1, 1, 1]).slice(-6).forEach((v, i) => {
       const bh = Math.max(3, (v / maxV) * 28);
-      fill(boxes[2][0] + 6 + i * 8, boxes[2][1] + boxes[2][3] - 6 - bh, 6, bh, "#ff9f43");
+      fill(boxes[2][0] + 6 + i * 8, boxes[2][1] + boxes[2][3] - 6 - bh, 6, bh, PAL.green);
     });
   }
-
   function paintChartMonitors(boxes) {
     boxes.forEach((m, i) => {
       const mon = chartMonitor(i);
@@ -1017,61 +753,40 @@
       text(clipText(mon.symbol || "CHART", 8), m[0] + 3, m[1] + 10, "#d7ffe8", 8);
     });
   }
-
-  function paintSizeMonitors(boxes) {
-    const size = live().size || {};
-    const steps = size.steps || [];
-    const meter = size.risk_meter || {};
-    steps.slice(0, 3).forEach((st, i) => text(clipText(st.label + " " + st.value, 11), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, "#9fe7ff", 8));
-    const val = Number(meter.value || 0);
-    fill(boxes[1][0] + 4, boxes[1][1] + 16, boxes[1][2] - 8, 8, "#1a2233");
-    fill(boxes[1][0] + 4, boxes[1][1] + 16, Math.max(3, val / 100 * (boxes[1][2] - 8)), 8, meter.color === "red" ? "#ff4d6d" : "#39ff88");
-    text((meter.color || "green").toUpperCase() + " " + val.toFixed(0) + "%", boxes[1][0] + 4, boxes[1][1] + 36, "#e8eefc", 8);
-    text(clipText(size.size_label || "SIZE", 11), boxes[2][0] + 3, boxes[2][1] + 24, "#e8eefc", 8);
-  }
-
   function paintVetMonitors(boxes) {
+    const size = live().size || {};
+    const meter = size.risk_meter || {};
+    text(clipText(size.size_label || "SIZE", 11), boxes[0][0] + 3, boxes[0][1] + 16, PAL.green, 8);
+    const val = Number(meter.value || 0);
+    fill(boxes[1][0] + 4, boxes[1][1] + 16, boxes[1][2] - 8, 8, PAL.steel);
+    fill(boxes[1][0] + 4, boxes[1][1] + 16, Math.max(3, val / 100 * (boxes[1][2] - 8)), 8, meter.color === "red" ? PAL.red : PAL.green);
+    text("3% / 1%", boxes[1][0] + 4, boxes[1][1] + 36, "#e8eefc", 8);
     const vet = live().vet || {};
-    (vet.items || []).slice(0, 3).forEach((it, i) => {
-      const col = it.status === "pass" ? "#39ff88" : it.status === "fail" ? "#ff4d6d" : "#ffbf3c";
-      text(clipText(it.label, 10), boxes[0][0] + 3, boxes[0][1] + 12 + i * 12, col, 8);
-    });
-    text(vet.verdict || "PENDING", boxes[1][0] + 6, boxes[1][1] + 26, "#f0ddff", 11);
-    text(clipText(vet.summary || "", 11), boxes[2][0] + 3, boxes[2][1] + 24, "#f0ddff", 8);
+    text(vet.verdict || "PENDING", boxes[2][0] + 6, boxes[2][1] + 26, PAL.green, 10);
   }
-
   function chiefTicketLabel(ticket) {
     if (!ticket) return "CLOSED · IDLE";
     if (ticket.status === "CLOSED · IDLE" || ticket.side === "IDLE" || ticket.label === "CLOSED · IDLE") return "CLOSED · IDLE";
     return ((ticket.side || "—") + " " + (ticket.ticker || "")).trim();
   }
-
   function paintChiefMonitors(boxes) {
     const chief = live().chief || {};
     const ticket = chief.ticket || {};
-    const positions = chief.positions || [];
-    const pnl = chief.pnl || {};
-    text("TICKET", boxes[0][0] + 4, boxes[0][1] + 12, "#ffe7b0", 8);
+    text("FLOW", boxes[0][0] + 4, boxes[0][1] + 12, PAL.amber, 8);
     text(clipText(chiefTicketLabel(ticket), 12), boxes[0][0] + 4, boxes[0][1] + 26, "#fff6c2", 9);
-    text(clipText(ticket.status || "", 12), boxes[0][0] + 4, boxes[0][1] + 38, "#e8eefc", 8);
-    text("BOOK", boxes[1][0] + 4, boxes[1][1] + 12, "#ffe7b0", 8);
-    if (!positions.length) text("FLAT", boxes[1][0] + 4, boxes[1][1] + 28, "#8ea0c4", 9);
-    positions.slice(0, 2).forEach((p, i) => text((p.symbol || "") + " " + (p.qty || 0), boxes[1][0] + 4, boxes[1][1] + 26 + i * 12, "#e8eefc", 8));
-    text("P&L", boxes[2][0] + 4, boxes[2][1] + 12, "#ffe7b0", 8);
-    text("U " + Number(pnl.unrealized || 0).toFixed(1), boxes[2][0] + 4, boxes[2][1] + 28, "#39ff88", 9);
+    const cmd = decisionCommand();
+    text(cmd, boxes[1][0] + 8, boxes[1][1] + 28, cmd === "BUY" ? PAL.green : cmd === "WAIT" ? PAL.amber : PAL.red, 12);
     if (elijah.state === "LOCKED") text("LOCKED IN", boxes[1][0] + 8, boxes[1][1] + 40, "#fff6c2", 8);
-    const banner = chief.similar_trades_banner || ((live().cognition || {}).similar_trades_banner) || "";
-    if (banner) {
-      const flash = Math.floor(performance.now() / 400) % 2 === 0 || reduced();
-      text(clipText(banner, 18), boxes[2][0] + 4, boxes[2][1] + 42, flash ? "#ffe08a" : "#ffb347", 7);
-    }
+    const banner = chief.similar_trades_banner || cognition().similar_trades_banner || "";
+    if (banner) text(clipText(banner, 16), boxes[2][0] + 3, boxes[2][1] + 24, PAL.gold, 7);
+    else text("CHECK", boxes[2][0] + 4, boxes[2][1] + 24, PAL.amber, 8);
   }
 
   function paintDeskContent(id, boxes) {
-    if (id === "news") paintNewsMonitors(boxes);
+    if (id === "size") paintScoutMonitors(boxes);
+    else if (id === "news") paintNewsMonitors(boxes);
     else if (id === "social") paintSocialMonitors(boxes);
     else if (id === "chart") paintChartMonitors(boxes);
-    else if (id === "size") paintSizeMonitors(boxes);
     else if (id === "vet") paintVetMonitors(boxes);
     else paintChiefMonitors(boxes);
     const desk = live()[id] || {};
@@ -1080,7 +795,7 @@
       text("ERROR", boxes[0][0] + 6, boxes[0][1] + 12, "#ffd0d8", 8);
     }
     if (id === "chart") {
-      const see = desk.what_i_see || ((live().cognition || {}).what_i_see) || "";
+      const see = desk.what_i_see || cognition().what_i_see || "";
       if (see && boxes[2]) text(clipText(see, 16), boxes[2][0] + 4, boxes[2][1] + 50, "#7dffb0", 7);
     }
   }
@@ -1088,132 +803,55 @@
   function drawWorkstation(id) {
     const spec = desks[id];
     const ag = agents[id];
-    const boss = id === "chief";
-    const occupied = !meeting.active && ag.mode === "sit";
-    const duck = occupied && ag.duck > performance.now() ? 4 : 0;
-    const sc = 2;
-    const chairX = spec.x + Math.floor(spec.w / 2) - 32;
-    const chairY = spec.y - 78;
-    fill(spec.x + 10, spec.y + 46, spec.w - 20, 10, "rgba(0,0,0,0.28)");
-    fill(chairX + 18, chairY - 18, 28, 22, boss ? "#8a4a22" : "#3a4258");
-    fill(chairX + 20, chairY - 16, 24, 4, boss ? "#b86a34" : "#55607a");
-    blit(boss ? SPRITES.bossChair : SPRITES.chair, chairX, chairY, sc);
-    if (occupied) {
-      blit(charSprite(id, { mode: "sit", frame: 0, back: true }), chairX + 16, chairY - 58 + duck, sc);
-    }
-    blit(boss ? SPRITES.bossArms : SPRITES.chairArms, chairX, chairY, sc);
-    const top = boss ? "#6b3a22" : "#6b3f24";
-    const hi = boss ? "#8a4e2c" : "#8a5532";
-    const sh = boss ? "#4a2614" : "#4a2a16";
-    fill(spec.x, spec.y, spec.w, 18, top);
-    fill(spec.x + 2, spec.y + 2, spec.w - 4, 3, hi);
-    fill(spec.x + 2, spec.y + 14, spec.w - 4, 3, sh);
-    fill(spec.x + 8, spec.y + 18, 8, 28, sh);
-    fill(spec.x + spec.w - 16, spec.y + 18, 8, 28, sh);
-    fill(spec.x + 28, spec.y + 4, 36, 8, "#1a2233");
-    fill(spec.x + 30, spec.y + 6, 32, 2, "#3a465c");
-    fill(spec.x + 70, spec.y + 5, 10, 6, "#2a3348");
-    fill(spec.x + spec.w - 48, spec.y + 3, 10, 10, "#c45f1c");
-    fill(spec.x + spec.w - 46, spec.y + 5, 6, 3, "#f0a050");
-    if (boss) {
-      fill(spec.x + spec.w - 78, spec.y + 4, 22, 8, "#c9a227");
-      fill(spec.x + spec.w - 76, spec.y + 6, 18, 3, "#ffe08a");
-    }
+    const bob = ag.bob || 0;
+    const chairX = spec.x + Math.floor(spec.w / 2) - 28;
+    const chairY = spec.y - 70;
+    fill(spec.x + 10, spec.y + 46, spec.w - 20, 8, "rgba(0,0,0,0.28)");
+    blit(SPRITES.chair, chairX, chairY, 2);
+    blit(SPRITES.chars[id].sit, chairX + 10, chairY - 28 + bob, 3);
+    fill(chairX + 18, chairY - 8, 4, 4, PAL.cyan);
+    blit(SPRITES.desk, spec.x + 20, spec.y, 2);
+    fill(spec.x, spec.y, spec.w, 16, PAL.slate);
+    fill(spec.x + 2, spec.y + 2, spec.w - 4, 2, PAL.line);
+    fill(spec.x + 8, spec.y + 16, 8, 28, PAL.steel);
+    fill(spec.x + spec.w - 16, spec.y + 16, 8, 28, PAL.steel);
     const boxes = monitorBoxes(id);
     boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
     paintDeskContent(id, boxes);
-    fill(spec.x + Math.floor(spec.w / 2) - 36, spec.y + 20, 72, 14, "#c9a227");
-    text(CAST[id].name.toUpperCase(), spec.x + Math.floor(spec.w / 2) - 28, spec.y + 31, "#1a1208", 10);
-    if (boss && elijah.state === "IDLE" && occupied && !meeting.active) {
-      text("IDLE", spec.x + 12, spec.y + 14, "#ffe7b0", 8);
+    fill(spec.x + Math.floor(spec.w / 2) - 48, spec.y + 20, 96, 14, PAL.steel);
+    fill(spec.x + Math.floor(spec.w / 2) - 44, spec.y + 24, 6, 6, PAL.green);
+    text("■ " + CAST[id].plate, spec.x + Math.floor(spec.w / 2) - 34, spec.y + 31, spec.color, 9);
+    const desk = live()[id] || {};
+    if (desk.agent_status === "ERROR") {
+      fill(spec.x + spec.w - 52, spec.y + 20, 46, 14, "#7a1020");
+      text("ERROR", spec.x + spec.w - 48, spec.y + 31, "#ffd0d8", 8);
     }
-    if (boss) {
-      const banner = ((live().chief || {}).similar_trades_banner) || ((live().cognition || {}).similar_trades_banner) || "";
+    if (id === "chief") {
+      const banner = ((live().chief || {}).similar_trades_banner) || cognition().similar_trades_banner || "";
       if (banner) {
         const flash = Math.floor(performance.now() / 400) % 2 === 0 || reduced();
-        fill(spec.x + 16, spec.y + 36, Math.min(spec.w - 32, 12 + banner.length * 5), 14, "#1a1208");
-        text(clipText(banner, 32), spec.x + 20, spec.y + 47, flash ? "#ffe08a" : "#ffb347", 8);
+        fill(spec.x + 8, spec.y + 36, Math.min(spec.w - 16, 12 + banner.length * 5), 14, PAL.abyss);
+        text(clipText(banner, 32), spec.x + 12, spec.y + 47, flash ? PAL.gold : PAL.amber, 8);
       }
+      if (elijah.state === "IDLE") text("IDLE", spec.x + 12, spec.y + 14, PAL.amber, 8);
     }
-  }
-
-  function drawWalker(id) {
-    const ag = agents[id];
-    if (ag.mode === "sit") return;
-    const duck = ag.duck > performance.now() ? 6 : 0;
-    blit(charSprite(id, ag), ag.x, ag.y - 96 + duck, 2);
-    if (ag.spin > performance.now()) fill(ag.x + 20, ag.y - 10, 8, 8, "#fff6c2");
-    if (ag.bonk > performance.now()) text("!", ag.x + 28, ag.y - 100, "#ffbf3c", 14);
-  }
-
-  function drawMeetingPerson(id) {
-    const ag = agents[id];
-    if (!(meeting.active && ag.mode === "sit")) return;
-    const seat = MEETING_SEATS[id];
-    blit(id === "chief" ? SPRITES.bossChair : SPRITES.chair, seat.x, seat.y - 10, 2);
-    blit(charSprite(id, { mode: "sit", frame: 0 }), seat.x + 10, seat.y - 64, 2);
   }
 
   function drawSpeech(id) {
     const ag = agents[id];
     if (!ag.speech || ag.speechAlpha <= 0) return;
-    const label = clipText(ag.speech, meeting.active ? 36 : 24);
-    const sittingDesk = !meeting.active && ag.mode === "sit";
-    const x = sittingDesk ? desks[id].x + 8 : ag.x;
-    const y = sittingDesk ? desks[id].y - 148 : ag.y - 112;
+    const label = clipText(ag.speech, 24);
+    const x = desks[id].x + 8;
+    const y = desks[id].y - 148;
     ctx.globalAlpha = ag.speechAlpha;
-    fill(x, y, Math.min(200, 16 + label.length * 6), 16, "#f4f0d8");
-    fill(x, y, Math.min(200, 16 + label.length * 6), 1, OUT);
-    text(label, x + 6, y + 12, "#1a1208", 9);
+    fill(x, y, Math.min(200, 16 + label.length * 6), 16, "#e8eefc");
+    text(label, x + 6, y + 12, "#050a14", 9);
     ctx.globalAlpha = 1;
   }
 
   function drawMeetingRoom() {
-    const x = MEETING.x;
-    const y = MEETING.y;
-    const w = MEETING.w;
-    const h = MEETING.h;
-    fill(x, y, w, h, "#2c3348");
-    fill(x + 8, y + 8, w - 16, h - 16, "#3a2a4a");
-    fill(x, y, w, 8, "#8a93a8");
-    fill(x, y + h - 8, w, 8, "#8a93a8");
-    fill(x + w - 8, y, 8, h, "#8a93a8");
-    fill(x, y, 8, 118, "#8a93a8");
-    fill(x, y + 198, 8, h - 198, "#8a93a8");
-    fill(x + 10, y + 10, w - 20, h - 20, "rgba(140, 190, 220, 0.18)");
-    for (let gx = x + 28; gx < x + w - 16; gx += 48) fill(gx, y + 8, 3, h - 16, "#9aa6bc");
-    fill(x + 8, y + 118, 10, 80, "#c5cede");
-    fill(x + 168, y + 28, 140, 70, "#eef3ea");
-    fill(x + 168, y + 28, 140, 2, OUT);
-    text("HUDDLE", x + 210, y + 46, "#1a1208", 11);
-    text("6 SEATS", x + 206, y + 64, "#243044", 10);
-    fill(x + 86, y + 128, 160, 56, "#5a3a22");
-    fill(x + 90, y + 132, 152, 8, "#7a5230");
-    fill(x + 96, y + 184, 8, 28, "#3e2614");
-    fill(x + 228, y + 184, 8, 28, "#3e2614");
-    [[x + 70, y + 108], [x + 150, y + 100], [x + 230, y + 108], [x + 70, y + 200], [x + 150, y + 214], [x + 230, y + 200]].forEach(([cx, cy]) => {
-      blit(SPRITES.chair, cx, cy, 2);
-    });
-    text("MEETING", x + 128, y + 24, "#ffe7b0", 12);
-    if (meeting.active) text("IN SESSION", x + 122, y + h - 22, "#39ff88", 11);
-  }
-
-  function drawPapers() {
-    papers.forEach((p) => {
-      const t = p.t;
-      const x = p.x1 + (p.x2 - p.x1) * t;
-      const y = p.y1 + (p.y2 - p.y1) * t - Math.sin(t * Math.PI) * 40;
-      blit(SPRITES.paper, x, y, 3);
-    });
-    if (play.kind === "toss") {
-      const a = desks[play.from];
-      const b = desks[play.to];
-      const t = play.t;
-      const x = a.seatX + (b.seatX - a.seatX) * t;
-      const y = a.seatY + (b.seatY - a.seatY) * t - Math.sin(t * Math.PI) * 50;
-      blit(SPRITES.ball, x, y, 3);
-    }
-    if (!reduced()) confetti.forEach((c) => fill(c.x, c.y, 4, 4, c.color));
+    fill(MEETING.x, MEETING.y, MEETING.w, 8, PAL.line);
+    if (meeting.active) text("IN SESSION", MEETING.x + 160, MEETING.y + 24, PAL.green, 11);
   }
 
   function hitTest(mx, my) {
@@ -1222,7 +860,6 @@
       if (mx >= d.x - 8 && mx <= d.x + d.w + 8 && my >= d.y - 120 && my <= d.y + 52) return id;
     }
     if (mx >= GIANT.x && mx <= GIANT.x + GIANT.w && my >= GIANT.y && my <= GIANT.y + GIANT.h) return "screen";
-    if (mx >= 228 && mx <= 492 && my >= 14 && my <= 182) return "whiteboard";
     if (mx >= MEETING.x && mx <= MEETING.x + MEETING.w && my >= MEETING.y && my <= MEETING.y + MEETING.h) return "meeting";
     return null;
   }
@@ -1231,10 +868,9 @@
     return { x: ((ev.clientX - rect.left) / rect.width) * W, y: ((ev.clientY - rect.top) / rect.height) * H };
   }
   function tooltipText(id) {
-    if (CAST[id]) return CAST[id].name + " · " + CAST[id].role + " desk";
+    if (CAST[id]) return CAST[id].num + " · " + CAST[id].neon + " · " + CAST[id].name + " · " + CAST[id].role;
     if (id === "screen") return "Giant Wall Screen · live candles and trade levels";
-    if (id === "whiteboard") return "Whiteboard · live support and resistance";
-    if (id === "meeting") return "Corner meeting table · real-data team huddle";
+    if (id === "meeting") return "Lounge · CALL MEETING huddle";
     return "";
   }
 
@@ -1251,129 +887,487 @@
     return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
+  function sentimentScore() {
+    const social = live().social || {};
+    const posts = social.posts || [];
+    if (!posts.length) {
+      const news = ((live().news || {}).sentiment || [])[0];
+      return Math.max(0, Math.min(100, 50 + Number((news && news.score) || 0)));
+    }
+    let bull = 0;
+    posts.forEach((p) => {
+      const t = String(p.text || "").toLowerCase();
+      if (/bull|moon|call|long|breakout/.test(t)) bull += 1;
+      if (/bear|short|puts|dump/.test(t)) bull -= 1;
+    });
+    return Math.max(0, Math.min(100, Math.round(50 + (bull / Math.max(posts.length, 1)) * 50)));
+  }
+  function decisionCommand() {
+    const t = ((live().chief || {}).ticket) || {};
+    if (t.status === "CLOSED · IDLE" || t.side === "IDLE") return "WAIT";
+    if (t.side === "BUY") return "BUY";
+    if (t.side === "SKIP" || t.status === "SKIP") return "SKIP";
+    return "WAIT";
+  }
+  function impactOf(h) {
+    const title = String((h && h.title) || "").toLowerCase();
+    if (/cpi|fed|fomc|earnings|fda|halt|sec /.test(title)) return "high";
+    if (/upgrade|guidance|surge|plunge/.test(title)) return "med";
+    return "low";
+  }
+
+  function worldMapHtml(pins) {
+    let html = `<div class="world-map" aria-hidden="true">`;
+    const rows = [
+      "000000000011111000000000",
+      "000000001111111100111100",
+      "000000011111111111111110",
+      "000000001111011111111100",
+      "000000000110001111110000",
+      "000000000100000111100000",
+      "000000000000000011000000",
+      "000000000000000001000000",
+      "000000000000000000000000",
+      "000000000000000000000000",
+    ];
+    for (let r = 0; r < 10; r++) {
+      for (let c = 0; c < 24; c++) {
+        const land = (rows[r] || "").charAt(c) === "1";
+        const hub = (sessionHub() === "NY" && c === 6 && r === 4) || (sessionHub() === "London" && c === 12 && r === 3) || (sessionHub() === "Asia" && c === 18 && r === 3);
+        const pin = pins && land && ((c + r) % 7 === 0);
+        html += `<i class="${hub ? "hub" : pin ? "pin" : land ? "on" : ""}"></i>`;
+      }
+    }
+    html += `</div><p class="muted-line">SESSION ${escapeHtml(sessionHub())}</p>`;
+    return html;
+  }
+
+  function pipeline(steps) {
+    return `<div class="pipeline-strip">${steps.map((s, i) => `<span>${i + 1}. ${s}</span>`).join("<span>→</span>")}</div>`;
+  }
+
   function renderZoom(id) {
     const data = live();
     const titles = {
-      news: "CRAY · NEWS DESK · LIVE HEADLINES / ARTICLE / SENTIMENT",
-      social: "ALEX · SOCIAL DESK · STOCKTWITS / COMMUNITY / MENTIONS",
-      chart: "AJ · CHART DESK · BTC 1m / NQ 5m / GOLD 15m",
-      size: "AIDEN · SIZE / RISK DESK · ATR CALCULATOR / RISK METER",
-      vet: "TIM · VET DESK · LIVE TRADE-IDEA CHECKLIST",
-      chief: "ELIJAH · CHIEF DESK · ORDER TICKET / POSITIONS / P&L",
+      size: "01 · SCOUT · AIDEN · FINDS THE OPPORTUNITIES",
+      news: "02 · NEWS · CRAY · CHECKS WHAT JUST HAPPENED",
+      social: "03 · SENTIMENT · ALEX · READS WHAT PEOPLE ARE SAYING",
+      chart: "04 · CHARTS · AJ · MARKS THE KEY LEVELS",
+      vet: "05 · RISK · TIM · PROTECTS THE ACCOUNT",
+      chief: "06 · DECISION · ELIJAH · MAKES THE FINAL CALL",
     };
     zoomTitle.textContent = titles[id] || "LIVE DESK MONITORS";
+    zoomBody.className = "desk-zoom-body" + (id === "chart" ? " charts-layout" : id === "vet" ? " risk-layout" : id === "chief" ? " decision-layout" : "");
     let html = "";
-    if (id === "news") {
-      const news = data.news || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · HEADLINE FEED · ${escapeHtml(news.source)}</h3><div class="zoom-scroll">`;
-      (news.headlines || []).forEach((h) => {
-        html += `<div class="headline-row"><strong>${escapeHtml(h.title)}</strong><div class="muted-line">${escapeHtml(h.source)} · ${escapeHtml(h.symbol || "")} · ${escapeHtml(h.published || "")}</div></div>`;
+    if (id === "size") {
+      const tickers = (screenState().tickers || []).slice();
+      tickers.sort((a, b) => Math.abs(Number(b.change_pct || 0)) - Math.abs(Number(a.change_pct || 0)));
+      html += `<section class="zoom-monitor theme-scout"><h3>MARKET SCANNER</h3><div class="zoom-scroll">`;
+      tickers.forEach((row, i) => {
+        html += `<div class="scan-row${i < 3 ? " mover" : ""}"><strong>${escapeHtml(row.symbol)}</strong> $${Number(row.price || 0).toFixed(2)} · vol ${Number(row.volume || 0).toLocaleString()} · ${Number(row.change_pct || 0).toFixed(2)}%</div>`;
+      });
+      if (!tickers.length) html += `<p>Waiting on live watchlist quotes…</p>`;
+      html += `</div></section>`;
+      html += `<section class="zoom-monitor theme-scout"><h3>GLOBAL MARKETS</h3><div class="zoom-scroll">${worldMapHtml(false)}</div></section>`;
+      html += `<section class="zoom-monitor theme-scout"><h3>OPPORTUNITIES</h3><div class="zoom-scroll">`;
+      tickers.slice(0, 3).forEach((row, i) => {
+        html += `<div class="headline-row"><strong>#${i + 1} ${escapeHtml(row.symbol)}</strong> ${Number(row.change_pct || 0).toFixed(2)}%<canvas class="spark-canvas" data-spark="${escapeHtml(row.symbol)}" width="280" height="64"></canvas></div>`;
       });
       html += `</div></section>`;
-      const art = news.article || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 2 · ARTICLE READER</h3><div class="zoom-scroll"><p><strong>${escapeHtml(art.title || "Waiting for article")}</strong></p>`;
-      (art.key_lines || []).forEach((ln) => { html += `<div class="key-line">${escapeHtml(ln)}</div>`; });
-      html += `<p>${escapeHtml(art.body || "")}</p></div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 3 · SENTIMENT</h3><div class="zoom-scroll">`;
-      (news.sentiment || []).forEach((row) => { html += `<div class="headline-row"><strong>${escapeHtml(row.symbol)}</strong> ${Number(row.score || 0)}</div>`; });
+      html += pipeline(["VOLUME (Finds surges in trading volume)", "MOVEMENT (Detects unusual price movement)", "MOMENTUM (Confirms strength & trend)"]);
+    } else if (id === "news") {
+      const news = data.news || {};
+      const cray = ((data.news || {}).agent_output) || {};
+      html += `<section class="zoom-monitor theme-news"><h3>LIVE NEWS FEED · ${escapeHtml(news.source)}</h3><div class="zoom-scroll">`;
+      (news.headlines || []).forEach((h) => {
+        const impact = cray.impact || impactOf(h);
+        html += `<div class="headline-row"><span class="impact-dot impact-${impact}"></span><strong>${escapeHtml(h.title)}</strong><div class="muted-line">${escapeHtml(h.source)} · ${escapeHtml(h.published || "")} · sentiment ${cray.sentiment != null ? cray.sentiment : ""} ${cray.time_sensitive ? "· TIME SENSITIVE" : ""}</div></div>`;
+      });
       html += `</div></section>`;
+      html += `<section class="zoom-monitor theme-news"><h3>GLOBAL NEWS + MARKET SUMMARY</h3><div class="zoom-scroll">${worldMapHtml(true)}<p>${escapeHtml(((news.article || {}).title) || ((news.headlines || [])[0] || {}).title || "Waiting on live headlines")}</p><p>${escapeHtml((news.article || {}).body || "")}</p></div></section>`;
+      const mins = ((cognition().features || {}).minutes_to_next_news);
+      html += `<section class="zoom-monitor theme-news"><h3>CATALYST TIMELINE</h3><div class="zoom-scroll"><p>Minutes to next news: <strong>${mins == null ? "—" : mins}</strong></p>`;
+      (news.headlines || []).slice(0, 8).forEach((h) => {
+        html += `<div class="headline-row">${escapeHtml(h.published || "")} · ${escapeHtml(h.title)}</div>`;
+      });
+      html += `</div></section>`;
+      html += pipeline(["HEADLINES", "CATALYST", "CONTEXT"]);
     } else if (id === "social") {
       const social = data.social || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · STOCKTWITS · ${escapeHtml(social.source)}</h3><div class="zoom-scroll">`;
-      (social.posts || []).forEach((p) => {
-        html += `<div class="post-row"><strong>@${escapeHtml(p.handle)}</strong><div>${escapeHtml(p.text)}</div><div class="muted-line">${escapeHtml(p.source_label || p.source)} · ${escapeHtml(p.created_at)}</div></div>`;
+      const score = sentimentScore();
+      const posts = social.posts || [];
+      let bull = 0, bear = 0, hype = 0;
+      posts.forEach((p) => {
+        const t = String(p.text || "").toLowerCase();
+        if (/hype|moon|squeeze/.test(t)) hype += 1;
+        else if (/bear|short|dump/.test(t)) bear += 1;
+        else bull += 1;
       });
-      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 2 · COMMUNITY · ${escapeHtml(social.reddit_source)}</h3><div class="zoom-scroll">`;
+      const total = Math.max(1, posts.length);
+      html += `<section class="zoom-monitor theme-sentiment"><h3>LIVE SOCIAL FEED · ${escapeHtml(social.source)}</h3><div class="zoom-scroll">`;
+      posts.forEach((p) => {
+        const t = String(p.text || "").toLowerCase();
+        const arrow = /bear|short|dump/.test(t) ? "▼" : "▲";
+        html += `<div class="post-row"><strong>@${escapeHtml(p.handle)}</strong> ${arrow}<div>${escapeHtml(p.text)}</div><div class="muted-line">${escapeHtml(p.source_label || p.source)} · ${escapeHtml(p.created_at)}</div></div>`;
+      });
       (social.reddit || []).forEach((r) => {
-        html += `<div class="reddit-row"><span class="upvote-badge">▲ ${Number(r.upvotes || 0)}</span> ${escapeHtml(r.source_label || ("r/" + r.subreddit))}<div><strong>${escapeHtml(r.title)}</strong></div></div>`;
+        html += `<div class="reddit-row"><span class="upvote-badge">▲ ${Number(r.upvotes || 0)}</span> ${escapeHtml(r.title)}</div>`;
       });
-      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 3 · MENTION VOLUME</h3><div class="zoom-scroll">`;
+      html += `</div></section>`;
+      html += `<section class="zoom-monitor theme-sentiment"><h3>SENTIMENT GAUGE</h3><div class="zoom-scroll gauge-wrap"><canvas class="gauge-canvas" width="320" height="180"></canvas><div class="gauge-score">${score}</div><p>${score >= 60 ? "BULLISH" : score <= 40 ? "BEARISH" : "HYPE"}</p><div class="stat-boxes"><div>% BULLISH<br><strong>${Math.round(bull / total * 100)}</strong></div><div>% BEARISH<br><strong>${Math.round(bear / total * 100)}</strong></div><div>% HYPE<br><strong>${Math.round(hype / total * 100)}</strong></div></div></div></section>`;
+      html += `<section class="zoom-monitor theme-sentiment"><h3>DISCUSSION VOLUME + TRENDING KEYWORDS</h3><div class="zoom-scroll"><canvas class="spark-canvas" id="social-vol" width="320" height="90"></canvas>`;
       (social.mentions || []).forEach((m) => {
         html += `<div class="headline-row"><strong>$${escapeHtml(m.symbol)}</strong> count ${Number(m.count || 0)} · spike ${Number(m.spike || 1).toFixed(2)}x</div>`;
       });
       html += `</div></section>`;
+      html += pipeline(["POSTS", "MOOD", "HYPE CHECK"]);
     } else if (id === "chart") {
-      ["0", "1", "2"].forEach((idx) => {
-        const mon = chartMonitor(Number(idx));
-        html += `<section class="zoom-monitor"><h3>${escapeHtml(mon.label || mon.symbol || "CHART")} · ${escapeHtml(mon.source_badge || mon.source || "")}</h3>
-          <canvas class="zoom-chart" data-idx="${idx}" width="400" height="240"></canvas>
-          <div class="zoom-scroll"><p>Last ${mon.last ? Number(mon.last).toFixed(4) : "OFFLINE / STALE"} · ${escapeHtml(mon.price_timestamp || "")}</p>
-          <p>Support ${Number((mon.levels || mon).support || 0).toFixed(4)} · Resistance ${Number((mon.levels || mon).resistance || 0).toFixed(4)} · VWAP ${Number((mon.levels || mon).vwap || 0).toFixed(4)}</p></div></section>`;
-      });
-      const see = (data.chart || {}).what_i_see || ((data.cognition || {}).what_i_see) || "";
-      const png = (data.chart || {}).chart_png || "/api/charts/NVDA/5m.png";
-      html += `<section class="zoom-monitor"><h3>AJ CHART READ</h3><div class="zoom-scroll">
-        <p class="what-i-see"><strong>what_i_see:</strong> ${escapeHtml(see || "Waiting for AJ chart read")}</p>
-        <p><img alt="AJ rendered candlestick chart" src="${escapeHtml(png)}" style="max-width:100%;image-rendering:pixelated;background:#05080f" /></p>
-      </div></section>`;
-    } else if (id === "size") {
+      const mon = chartMonitor(chartTf === "1m" ? 0 : chartTf === "15m" || chartTf === "1h" ? 2 : 1);
+      const ticker = chartTicker();
+      const tickerBars = barsForTicker(ticker);
+      if (tickerBars.length) mon.bars = tickerBars;
+      const feat = cognition().features || {};
+      const featMatch = String(feat.ticker || cognition().ticker || "").toUpperCase() === ticker;
+      const localLv = levelsFromBars(tickerBars);
+      const sizeDesk = data.size || {};
+      const sizeMatches = String(sizeDesk.symbol || "").toUpperCase() === ticker;
+      const lastPx = Number(localLv.last || feat.last || 0);
+      const support = featMatch && feat.support ? feat.support : localLv.support;
+      const resistance = featMatch && feat.resistance ? feat.resistance : localLv.resistance;
+      const vwap = featMatch && feat.vwap ? feat.vwap : localLv.vwap;
+      const levels = {
+        support: support,
+        resistance: resistance,
+        vwap: vwap,
+        entry: sizeMatches ? sizeDesk.entry : lastPx,
+        stop: sizeMatches ? sizeDesk.stop : support,
+        target: sizeMatches ? sizeDesk.target : resistance,
+      };
+      const see = (data.chart || {}).what_i_see || cognition().what_i_see || "";
+      const pngTf = chartTf === "1h" ? "15m" : chartTf;
+      const png = `/api/charts/${encodeURIComponent(ticker)}/${pngTf}.png`;
+      html += `<section class="zoom-monitor theme-charts"><h3>04 · CHARTS · ${escapeHtml(ticker)} · ${escapeHtml(chartTf)}</h3>
+        <div class="level-legend"><span class="res">RESISTANCE</span><span class="sup">SUPPORT</span><span class="trend">TREND</span><span>VWAP</span><span class="entry">ENTRY</span><span class="stop">STOP</span><span class="target">TARGET</span></div>
+        <canvas class="zoom-chart" id="chart-main" width="960" height="360"></canvas>
+        <div class="zoom-scroll"><p class="what-i-see"><strong>what_i_see:</strong> ${escapeHtml(see || "Waiting for AJ chart read")}</p>
+        <p><img class="aj-chart-png" alt="AJ rendered candlestick chart" src="${escapeHtml(png)}" /></p></div></section>`;
+      html += `<section class="zoom-monitor theme-charts"><h3>FEATURES + TIMEFRAME</h3><div class="zoom-scroll">
+        <div class="tf-row">${["1m", "5m", "15m", "1h"].map((tf) => `<button type="button" class="action-btn${tf === chartTf ? " active" : ""}" data-tf="${tf}">${tf}</button>`).join("")}</div>
+        <p>RSI ${Number(feat.rsi_14 || 0).toFixed(1)}</p>
+        <p>ATR ${Number(feat.atr_14 || (data.size || {}).atr || 0).toFixed(2)}</p>
+        <p>VWAP % ${Number(feat.price_vs_vwap_pct || 0).toFixed(2)}</p>
+        <p>Vol vs 20-bar ${Number(feat.volume_vs_20bar_avg || 0).toFixed(2)}x</p>
+        <p>Trend ${escapeHtml(feat.trend_5m || "")} / ${escapeHtml(feat.trend_15m || "")} / ${escapeHtml(feat.trend_1h || "")}</p>
+        <canvas class="spark-canvas" id="chart-vol" width="280" height="80"></canvas>
+        </div></section>`;
+      html += pipeline(["TREND", "LEVELS", "TRADE PLAN"]);
+      html += `<div class="what-i-see-banner"><strong>AJ what_i_see:</strong> ${escapeHtml(see || "Waiting for AJ chart read")}</div>`;
+    } else if (id === "vet") {
       const size = data.size || {};
       const meter = size.risk_meter || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · LIVE CALCULATOR</h3><div class="zoom-scroll">`;
-      (size.steps || []).forEach((st) => { html += `<div class="headline-row"><strong>${escapeHtml(st.label)}</strong> ${escapeHtml(st.value)}</div>`; });
-      html += `<p>ATR ${Number(size.atr || 0).toFixed(4)} · 1% risk $${Number(size.risk_dollars || 0).toFixed(2)}</p></div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 2 · RISK METER</h3><div class="zoom-scroll"><p>${escapeHtml(((meter.color || "green").toUpperCase()))} ${Number(meter.value || 0).toFixed(1)}%</p></div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 3 · SIZE OUTPUT</h3><div class="zoom-scroll"><p>${escapeHtml(size.size_label || "")}</p></div></section>`;
-    } else if (id === "vet") {
       const vet = data.vet || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · CHECKLIST</h3><div class="zoom-scroll">`;
-      (vet.items || []).forEach((it) => { html += `<div class="check-row"><strong>${escapeHtml(it.label)}</strong><div>${escapeHtml(it.observed)}</div><div class="muted-line">${escapeHtml(it.reason)}</div></div>`; });
-      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 2 · VERDICT</h3><div class="zoom-scroll"><p>${escapeHtml(vet.verdict || "")}</p><p>${escapeHtml(vet.summary || "")}</p></div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 3 · INPUTS</h3><div class="zoom-scroll"><p>Pass ${vet.pass_count || 0} / ${vet.total || 6}</p></div></section>`;
+      const acct = latest.account || {};
+      html += `<div class="risk-limits"><p class="immutable">RISK LIMITS · IMMUTABLE · HUMAN-ONLY</p>
+        <p>MAX DAILY LOSS: 3% · MAX POSITION SIZE: 1% · ACCOUNT EXPOSURE ${Number(meter.exposure_pct || 0).toFixed(2)}% · CORRELATION LIMIT locked</p></div>`;
+      html += `<section class="zoom-monitor theme-risk"><h3>POSITION SIZE</h3><div class="zoom-scroll">
+        <p>${escapeHtml(size.size_label || "")}</p>
+        <p>Shares ${escapeHtml(size.shares || size.size || 0)} · Stop dist ${Number(size.stop_dist || 0).toFixed(4)} · R:R ${Number(size.risk_reward || 0).toFixed(2)}</p>
+        <p>1% risk $${Number(size.risk_dollars || 0).toFixed(2)}</p>
+        <canvas class="pie-canvas" width="220" height="180"></canvas>
+        </div></section>`;
+      html += `<section class="zoom-monitor theme-risk"><h3>MAX LOSS &amp; ACCOUNT EXPOSURE</h3><div class="zoom-scroll">
+        <p>Daily drawdown ${Number(meter.drawdown_pct || 0).toFixed(2)}% vs 3% circuit breaker</p>
+        <div class="seg-bar" data-fill="${Math.min(10, Math.round(Number(meter.drawdown_pct || 0) / 3 * 10))}"></div>
+        <p>Open exposure ${Number(meter.exposure_pct || 0).toFixed(2)}%</p>
+        <div class="seg-bar" data-fill="${Math.min(10, Math.round(Number(meter.exposure_pct || 0) / 10))}"></div>
+        <p>Day P&amp;L $${Number(acct.day_pnl || 0).toFixed(2)}</p>
+        </div></section>`;
+      const verdict = String(vet.verdict || "PENDING").toUpperCase();
+      html += `<section class="zoom-monitor theme-risk"><h3>TRADE REVIEW</h3><div class="zoom-scroll">
+        <p>Tim vet score <strong>${vet.pass_count || 0}/${vet.total || 6} PASS</strong></p>
+        <div class="verdict-row">
+          <div class="tactile${verdict === "APPROVE" ? " lit-approve" : ""}">✓ APPROVE</div>
+          <div class="tactile${verdict === "REDUCE" ? " lit-reduce" : ""}">↓ REDUCE</div>
+          <div class="tactile${verdict !== "APPROVE" && verdict !== "REDUCE" ? " lit-reject" : ""}">✕ REJECT</div>
+        </div>
+        <button type="button" id="zoom-kill-switch" class="kill-btn zoom-kill">RISK STOP · KILL SWITCH</button>
+        <p>${escapeHtml(vet.summary || "")}</p>`;
+      (vet.items || []).forEach((it) => {
+        html += `<div class="check-row"><strong>${escapeHtml(it.label)}</strong> ${escapeHtml(it.status)}<div class="muted-line">${escapeHtml(it.reason)}</div></div>`;
+      });
+      html += `</div></section>`;
+      html += pipeline(["SIZE", "LOSS LIMIT", "EXPOSURE"]);
     } else if (id === "chief") {
       const chief = data.chief || {};
       const t = chief.ticket || {};
-      const pnl = chief.pnl || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · ORDER TICKET</h3><div class="zoom-scroll"><p><strong>${escapeHtml(chiefTicketLabel(t))}</strong> · ${escapeHtml(t.status)}</p><p>Qty ${escapeHtml(t.qty)} · Entry ${Number(t.entry || 0).toFixed(4)}</p><p>Stop ${Number(t.stop || 0).toFixed(4)} · Target ${Number(t.target || 0).toFixed(4)}</p><p class="similar-flash">${escapeHtml(chief.similar_trades_banner || ((data.cognition || {}).similar_trades_banner) || "0 similar past trades")}</p></div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 2 · POSITIONS</h3><div class="zoom-scroll">`;
-      (chief.positions || []).forEach((p) => { html += `<div class="pos-row"><strong>${escapeHtml(p.symbol)}</strong> ${escapeHtml(p.qty)}</div>`; });
-      if (!(chief.positions || []).length) html += `<p>No open positions on the live/paper book.</p>`;
-      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 3 · P&amp;L</h3><div class="zoom-scroll"><p>Unrealized ${Number(pnl.unrealized || 0).toFixed(2)}</p><p>Equity $${Number(pnl.equity || 0).toLocaleString()}</p></div></section>`;
+      const cmd = decisionCommand();
+      const waitLabel = (t.status === "CLOSED · IDLE" || t.side === "IDLE") ? "CLOSED · IDLE" : "SIGNALS MIXED · WAITING";
+      const outputs = cognition().outputs || {};
+      const elijahOut = outputs.elijah || ((data.chief || {}).agent_output) || {};
+      html += `<div class="signal-bus">
+        <div class="signal-node"><strong style="color:#ffd43b">SCOUT</strong>${escapeHtml((data.size || {}).size_label || "scan")}</div>
+        <div class="signal-node"><strong style="color:#ff4d5a">NEWS</strong>${escapeHtml((((data.news || {}).headlines || [])[0] || {}).title || "headlines")}</div>
+        <div class="signal-node"><strong style="color:#c04bff">SENTIMENT</strong>${sentimentScore()}</div>
+        <div class="signal-node"><strong style="color:#22d3ee">CHARTS</strong>${escapeHtml((data.chart || {}).what_i_see || "levels")}</div>
+        <div class="signal-node"><strong style="color:#22e57b">RISK</strong>${escapeHtml((data.vet || {}).verdict || "vet")}</div>
+        <div class="chief-bot" title="06 DECISION · Elijah"></div>
+      </div>`;
+      html += `<section class="zoom-monitor theme-decision"><h3>COMMAND CONSOLE</h3><div class="zoom-scroll">
+        <div class="decision-row">
+          <div class="tactile${cmd === "BUY" ? " lit-buy" : ""}">BUY</div>
+          <div class="tactile${cmd === "WAIT" ? " lit-wait" : ""}">WAIT</div>
+          <div class="tactile${cmd === "SKIP" ? " lit-skip" : ""}">SKIP</div>
+        </div>
+        <p>${cmd === "WAIT" ? escapeHtml(waitLabel) : escapeHtml(chiefTicketLabel(t))}</p>
+        <p>Ticket ${escapeHtml(t.status || "")} · ${escapeHtml(t.ticker || "")}</p>
+      </div></section>`;
+      html += `<section class="zoom-monitor theme-decision"><h3>CONTEXT</h3><div class="zoom-scroll">
+        <p>main_reason: ${escapeHtml(elijahOut.main_reason || chief.summary || "")}</p>
+        <p>main_risk: ${escapeHtml(elijahOut.main_risk || "")}</p>
+        <p>confidence: ${escapeHtml(elijahOut.confidence != null ? elijahOut.confidence : (t.confidence || "—"))}</p>
+        <p>prompt_versions: ${escapeHtml(Object.entries(cognition().prompt_versions || {}).map(([k, v]) => k + " " + v).join(" · ") || "v1.0")}</p>
+        <p class="similar-flash">${escapeHtml(chief.similar_trades_banner || cognition().similar_trades_banner || "0 similar past trades")}</p>
+      </div></section>`;
+      html += `<div class="similar-banner">${escapeHtml(chief.similar_trades_banner || cognition().similar_trades_banner || "5 similar past trades")}</div>`;
     }
     const desk = data[id] || {};
     if (desk.agent_status === "ERROR") {
       html = `<section class="zoom-monitor"><h3 class="error-badge">ERROR</h3><div class="zoom-scroll"><p>${escapeHtml(desk.agent_error || "Schema validation failed twice. Signal aborted.")}</p></div></section>` + html;
     }
     zoomBody.innerHTML = html;
-    if (id === "chart") paintZoomCharts();
+    paintZoomExtras(id);
+    bindZoomControls();
+    highlightDock(id);
+  }
+
+  function paintGauge(cv, score) {
+    const c = cv.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = "#050a14";
+    c.fillRect(0, 0, cv.width, cv.height);
+    const cx = cv.width / 2;
+    const cy = cv.height - 16;
+    for (let a = 180; a <= 360; a += 3) {
+      const rad = a * Math.PI / 180;
+      const col = a < 240 ? "#ff3b5c" : a < 300 ? "#c04bff" : "#18f27a";
+      const x = cx + Math.cos(rad) * 70;
+      const y = cy + Math.sin(rad) * 70;
+      c.fillStyle = col;
+      c.fillRect(x, y, 4, 4);
+    }
+    const needle = 180 + (score / 100) * 180;
+    const nrad = needle * Math.PI / 180;
+    c.fillStyle = "#facc15";
+    c.fillRect(cx + Math.cos(nrad) * 50, cy + Math.sin(nrad) * 50, 5, 5);
+  }
+
+  function paintPie(cv) {
+    const c = cv.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = "#050a14";
+    c.fillRect(0, 0, cv.width, cv.height);
+    const positions = ((live().chief || {}).positions) || [];
+    const colors = ["#18f27a", "#22d3ee", "#ffd43b", "#c04bff", "#ff8c24"];
+    if (!positions.length) {
+      c.fillStyle = "#1d3252";
+      c.fillRect(70, 50, 80, 80);
+      c.fillStyle = "#8ea0c4";
+      c.fillText("FLAT", 96, 94);
+      return;
+    }
+    positions.slice(0, 5).forEach((p, i) => {
+      c.fillStyle = colors[i % colors.length];
+      c.fillRect(20, 20 + i * 28, 40 + Math.min(120, Math.abs(Number(p.qty || 1)) * 4), 18);
+      c.fillStyle = "#e8eefc";
+      c.fillText(String(p.symbol || ""), 24, 34 + i * 28);
+    });
+  }
+
+  function paintSpark(cv, values, color) {
+    const c = cv.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = "#050a14";
+    c.fillRect(0, 0, cv.width, cv.height);
+    if (!values || values.length < 2) return;
+    const min = Math.min.apply(null, values);
+    const max = Math.max.apply(null, values);
+    const span = Math.max(0.01, max - min);
+    c.fillStyle = color || "#18f27a";
+    values.forEach((v, i) => {
+      const x = (i / (values.length - 1)) * (cv.width - 4);
+      const y = cv.height - 4 - ((v - min) / span) * (cv.height - 8);
+      c.fillRect(x, y, 3, 3);
+    });
   }
 
   function paintZoomCharts() {
-    zoomBody.querySelectorAll("canvas.zoom-chart").forEach((cv) => {
-      const mon = chartMonitor(Number(cv.getAttribute("data-idx") || 0));
-      const c = cv.getContext("2d");
-      c.imageSmoothingEnabled = false;
-      c.fillStyle = "#05080f";
-      c.fillRect(0, 0, cv.width, cv.height);
-      const bars = mon.bars || [];
-      if (!bars.length) {
-        c.fillStyle = "#ffbf3c";
-        c.font = "13px 'Share Tech Mono', monospace";
-        c.fillText("OFFLINE / STALE", 12, 24);
-        return;
+    const cv = document.getElementById("chart-main");
+    if (!cv) return;
+    const mon = chartMonitor(chartTf === "1m" ? 0 : chartTf === "15m" || chartTf === "1h" ? 2 : 1);
+    const feat = cognition().features || {};
+    const size = live().size || {};
+    const ticker = chartTicker();
+    const sizeMatches = String(size.symbol || "").toUpperCase() === ticker;
+    const featMatch = String(feat.ticker || cognition().ticker || "").toUpperCase() === ticker;
+    const c = cv.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = "#05080f";
+    c.fillRect(0, 0, cv.width, cv.height);
+    const rawBars = barsForTicker(ticker).length ? barsForTicker(ticker) : (mon.bars || []);
+    const bars = rawBars.filter((b) => Number(b.high) > 0 && Number(b.low) > 0 && Number(b.close) > 0);
+    const localLv = levelsFromBars(bars);
+    if (!bars.length) {
+      c.fillStyle = "#ff9f1c";
+      c.font = "13px monospace";
+      c.fillText("OFFLINE / STALE", 12, 24);
+      return;
+    }
+    const view = bars.slice(-36);
+    let minP = Math.min.apply(null, view.map((b) => Number(b.low)));
+    let maxP = Math.max.apply(null, view.map((b) => Number(b.high)));
+    const lastPx = Number((view[view.length - 1] || {}).close || 0);
+    const supportPx = Number((featMatch && feat.support) || localLv.support || 0);
+    const resistPx = Number((featMatch && feat.resistance) || localLv.resistance || 0);
+    const vwapPx = Number((featMatch && feat.vwap) || localLv.vwap || 0);
+    const entryPx = sizeMatches ? size.entry : lastPx;
+    const stopPx = sizeMatches ? size.stop : supportPx;
+    const targetPx = sizeMatches ? size.target : resistPx;
+    [supportPx, resistPx, vwapPx, entryPx, stopPx, targetPx].forEach((v) => {
+      const n = Number(v);
+      if (n > 0 && lastPx > 0 && Math.abs(n - lastPx) / lastPx <= 0.18) {
+        minP = Math.min(minP, n);
+        maxP = Math.max(maxP, n);
       }
-      const view = bars.slice(-36);
-      let minP = Math.min.apply(null, view.map((b) => Number(b.low)));
-      let maxP = Math.max.apply(null, view.map((b) => Number(b.high)));
-      const span = Math.max(0.01, maxP - minP);
-      const yOf = (p) => 8 + (1 - (Number(p) - minP) / span) * (cv.height - 16);
-      const step = cv.width / view.length;
-      view.forEach((b, i) => {
-        const cx = i * step + step / 2;
-        c.strokeStyle = Number(b.close) >= Number(b.open) ? "#39ff88" : "#ff4d6d";
-        c.beginPath(); c.moveTo(cx, yOf(b.high)); c.lineTo(cx, yOf(b.low)); c.stroke();
-        c.fillStyle = Number(b.close) >= Number(b.open) ? "#39ff88" : "#ff4d6d";
-        c.fillRect(cx - 3, Math.min(yOf(b.open), yOf(b.close)), 6, Math.max(1, Math.abs(yOf(b.close) - yOf(b.open))));
+    });
+    const span = Math.max(0.01, maxP - minP);
+    const yOf = (p) => 8 + (1 - (Number(p) - minP) / span) * (cv.height - 40);
+    const step = cv.width / view.length;
+    view.forEach((b, i) => {
+      const cx = i * step + step / 2;
+      const up = Number(b.close) >= Number(b.open);
+      c.fillStyle = up ? "#18f27a" : "#ff3b5c";
+      c.fillRect(cx, yOf(b.high), 1, Math.max(1, yOf(b.low) - yOf(b.high)));
+      c.fillRect(cx - 3, Math.min(yOf(b.open), yOf(b.close)), 6, Math.max(1, Math.abs(yOf(b.close) - yOf(b.open))));
+    });
+    const dash = (price, color, label) => {
+      if (!price) return;
+      const y = yOf(price);
+      c.fillStyle = color;
+      for (let x = 4; x < cv.width - 8; x += 8) c.fillRect(x, y, 5, 2);
+      c.fillText(label, 8, y - 2);
+    };
+    dash(resistPx, "#ff3b5c", "RESISTANCE");
+    dash(supportPx, "#18f27a", "SUPPORT");
+    dash(vwapPx, "#ff9f1c", "VWAP");
+    dash(entryPx, "#22d3ee", "ENTRY");
+    dash(stopPx, "#ff3b5c", "STOP");
+    dash(targetPx, "#facc15", "TARGET");
+    if (view.length > 2) {
+      c.fillStyle = "#18f27a";
+      const y1 = yOf(view[0].close);
+      const y2 = yOf(view[view.length - 1].close);
+      for (let i = 0; i < 24; i++) {
+        const t = i / 23;
+        c.fillRect(8 + t * (cv.width - 16), y1 + (y2 - y1) * t, 3, 1);
+      }
+      c.fillText("TREND", cv.width - 56, y2 - 4);
+    }
+  }
+
+  function paintZoomExtras(id) {
+    if (id === "chart") {
+      paintZoomCharts();
+      const vol = document.getElementById("chart-vol");
+      const mon = chartMonitor(1);
+      const volBars = (barsForTicker(chartTicker()).length ? barsForTicker(chartTicker()) : (mon.bars || [])).map((b) => Number(b.volume || 0));
+      if (vol) paintSpark(vol, volBars.length ? volBars : [1, 2, 1], "#2b9cff");
+    }
+    if (id === "social") {
+      const gauge = zoomBody.querySelector(".gauge-canvas");
+      if (gauge) paintGauge(gauge, sentimentScore());
+      const vol = document.getElementById("social-vol");
+      const mentions = ((live().social || {}).mentions || []);
+      if (vol) paintSpark(vol, mentions.map((m) => Number(m.count || 0)).concat([1, 2]), "#18f27a");
+    }
+    if (id === "vet") {
+      const pie = zoomBody.querySelector(".pie-canvas");
+      if (pie) paintPie(pie);
+      zoomBody.querySelectorAll(".seg-bar").forEach((bar) => {
+        const n = Number(bar.getAttribute("data-fill") || 0);
+        bar.innerHTML = Array.from({ length: 10 }, (_, i) => `<span class="${i < n ? (n > 7 ? "hot" : "on") : ""}"></span>`).join("");
       });
+    }
+    if (id === "size") {
+      zoomBody.querySelectorAll("canvas[data-spark]").forEach((cv) => {
+        const bars = ((screenState().bars || {})[cv.getAttribute("data-spark")] || screenState().active_bars || []);
+        paintSpark(cv, bars.map((b) => Number(b.close || 0)), "#ffd43b");
+      });
+    }
+  }
+
+  function bindZoomControls() {
+    zoomBody.querySelectorAll("[data-tf]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        chartTf = btn.getAttribute("data-tf") || "5m";
+        renderZoom("chart");
+      });
+    });
+    const kill = document.getElementById("zoom-kill-switch");
+    if (kill) {
+      kill.addEventListener("click", () => {
+        const header = document.getElementById("kill-switch-btn");
+        if (header) header.click();
+      });
+    }
+  }
+
+  function highlightDock(id) {
+    document.querySelectorAll(".dock-slot").forEach((slot) => {
+      slot.classList.toggle("active", slot.getAttribute("data-desk") === id);
+    });
+  }
+
+  function refreshDock() {
+    document.querySelectorAll("#bot-dock .dock-slot, #zoom-dock .dock-slot").forEach((slot) => {
+      const id = slot.getAttribute("data-desk");
+      const desk = live()[id] || {};
+      const led = slot.querySelector("[data-role='led']");
+      const err = desk.agent_status === "ERROR";
+      slot.classList.toggle("agent-error", err);
+      if (!led) return;
+      led.className = "dock-led" + (err ? " error" : desk.agent_status === "IDLE" || !desk.agent_status ? " wait" : "");
+      if (err) {
+        let badge = slot.querySelector(".error-badge");
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.className = "error-badge";
+          badge.textContent = "ERROR";
+          slot.appendChild(badge);
+        }
+      } else {
+        const badge = slot.querySelector(".error-badge");
+        if (badge) badge.remove();
+      }
+    });
+  }
+
+  function cloneDock() {
+    const src = document.getElementById("bot-dock");
+    const dest = document.getElementById("zoom-dock");
+    if (!src || !dest || dest.childElementCount) return;
+    dest.innerHTML = src.innerHTML;
+    dest.querySelectorAll(".dock-slot").forEach((slot) => {
+      slot.addEventListener("click", () => openZoom(slot.getAttribute("data-desk")));
     });
   }
 
   function openZoom(id) {
     zoomDesk = id;
     zoomRoot.hidden = false;
+    cloneDock();
     renderZoom(id);
   }
-  function closeZoom() { zoomDesk = null; zoomRoot.hidden = true; }
+  function closeZoom() { zoomDesk = null; zoomRoot.hidden = true; highlightDock(null); }
   function shiftZoom(dir) {
     if (!zoomDesk) return;
     const i = DESK_ORDER.indexOf(zoomDesk);
@@ -1388,7 +1382,7 @@
   function renderMobileLabels() {
     const box = document.getElementById("floor-mobile-labels");
     if (!box) return;
-    box.innerHTML = DESK_ORDER.map((id) => `<button type="button" data-desk="${id}">${CAST[id].name} · ${CAST[id].role}</button>`).join("");
+    box.innerHTML = DESK_ORDER.map((id) => `<button type="button" data-desk="${id}">${CAST[id].num} · ${CAST[id].neon}</button>`).join("");
     box.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => openZoom(btn.getAttribute("data-desk"))));
   }
 
@@ -1396,17 +1390,14 @@
     latest = window.deskState || latest;
     ctx.imageSmoothingEnabled = false;
     stepAgents(now);
-    drawRoom();
+    drawRoom(now);
     drawGiantScreen();
     drawMeetingRoom();
     DESK_ORDER.forEach((id) => drawWorkstation(id));
-    DESK_ORDER.forEach((id) => drawMeetingPerson(id));
-    DESK_ORDER.forEach((id) => drawWalker(id));
     DESK_ORDER.forEach((id) => drawSpeech(id));
-    drawPapers();
     if (tradeFx.mode === "close" && !tradeFx.win && !reduced()) {
       ctx.globalAlpha = 0.18;
-      fill(0, 0, W, H, "#ff4d6d");
+      fill(0, 0, W, H, "#ff3b5c");
       ctx.globalAlpha = 1;
     }
     if (zoomDesk && !zoomRoot.hidden && Math.floor(now / 1000) !== Math.floor((now - 16) / 1000)) renderZoom(zoomDesk);
@@ -1452,14 +1443,20 @@
   });
   const meetBtn = document.getElementById("call-meeting-btn");
   if (meetBtn) meetBtn.addEventListener("click", () => startMeeting("demo"));
+  document.querySelectorAll("#bot-dock .dock-slot").forEach((slot) => {
+    slot.addEventListener("click", () => openZoom(slot.getAttribute("data-desk")));
+  });
 
   window.floorOnState = function (st) {
     latest = st || latest;
     renderMobileLabels();
+    refreshDock();
     if (zoomDesk && !zoomRoot.hidden) renderZoom(zoomDesk);
   };
   window.floorOnPipeline = function () { startPaperRun("news"); };
   window.floorInspect = inspect;
   window.floorOpenZoom = openZoom;
+  renderMobileLabels();
+  refreshDock();
   requestAnimationFrame(frame);
 })();

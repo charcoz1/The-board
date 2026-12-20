@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Trading Desk — Pixel Floor</title>
+  <title>AI Trading Desk — Cyber Command Room</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=12" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=13" />
   <style>
-    .floor-canvas-wrap { position: relative; width: 100%; min-height: 620px; background: #0b1020; }
+    .floor-canvas-wrap { position: relative; width: 100%; min-height: 620px; background: #050a14; }
     .floor-canvas-wrap canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
     @media (max-width: 980px) {
       .floor-canvas-wrap { min-height: 480px; }
@@ -31,7 +31,8 @@
         <div class="brand-mark" aria-hidden="true"></div>
         <div>
           <div class="brand-title">AI TRADING DESK</div>
-          <div class="brand-sub">PIXEL FLOOR · CRAY · ALEX · AJ · AIDEN · TIM · ELIJAH</div>
+          <div class="brand-sub">CYBER COMMAND · 01 SCOUT · 02 NEWS · 03 SENTIMENT · 04 CHARTS · 05 RISK · 06 DECISION</div>
+          <div class="brand-crew">CRAY · ALEX · AJ · AIDEN · TIM · ELIJAH</div>
         </div>
         <span id="mode-badge" class="pill pill-demo">DEMO</span>
         <span id="market-status" class="pill pill-market">MARKET CLOSED</span>
@@ -62,7 +63,7 @@
     <main class="floor-layout">
       <section class="floor-stage panel" role="region" aria-label="Pixel-art trading floor room">
         <div class="stage-toolbar">
-          <div class="stage-title">TRADING FLOOR · GIANT WALL SCREEN</div>
+          <div class="stage-title">CYBER COMMAND ROOM · GIANT WALL SCREEN</div>
           <div class="stage-kpis">
             <span>ACTIVE <strong id="stage-symbol" class="mono accent-cyan">NVDA</strong></span>
             <span>SOURCE <strong id="stage-source" class="mono accent-emerald">REAL DATA</strong></span>
@@ -70,9 +71,9 @@
           </div>
         </div>
         <div class="floor-canvas-wrap" id="floor-canvas-wrap">
-          <canvas id="floor-canvas" width="1440" height="900" tabindex="0" role="application" aria-label="Pixel-art trading floor. Click Cray, Alex, AJ, Aiden, Tim, or Elijah to zoom live monitors. Click a ticker to put it on the giant wall screen."></canvas>
+          <canvas id="floor-canvas" width="1440" height="780" tabindex="0" role="application" aria-label="Cyber-pixel command room. Click 01 SCOUT, 02 NEWS, 03 SENTIMENT, 04 CHARTS, 05 RISK, or 06 DECISION to zoom live monitors. Crew: Aiden, Cray, Alex, AJ, Tim, Elijah."></canvas>
           <div id="floor-tooltip" class="floor-tooltip" hidden></div>
-          <div class="floor-hint">Click Cray, Alex, AJ, Aiden, Tim, or Elijah to zoom monitors</div>
+          <div class="floor-hint">Click a glowing bot desk or dock slot to open its command station</div>
           <aside id="review-inspector" class="review-inspector" hidden role="dialog" aria-modal="false" aria-labelledby="inspector-title">
             <div class="inspector-head">
               <h2 id="inspector-title">Live Review Inspector</h2>
@@ -81,74 +82,111 @@
             <div id="inspector-body" class="inspector-body"></div>
           </aside>
         </div>
+        <div id="bot-dock" class="bot-dock" role="toolbar" aria-label="Six bot command dock">
+          <button type="button" class="dock-slot" data-desk="size" data-bot-num="01">
+            <span class="dock-blob blob-scout" aria-hidden="true"></span>
+            <span class="dock-copy"><strong>01 · SCOUT</strong><em>Aiden</em></span>
+            <span class="dock-led" data-role="led"></span>
+          </button>
+          <button type="button" class="dock-slot" data-desk="news" data-bot-num="02">
+            <span class="dock-blob blob-news" aria-hidden="true"></span>
+            <span class="dock-copy"><strong>02 · NEWS</strong><em>Cray</em></span>
+            <span class="dock-led" data-role="led"></span>
+          </button>
+          <button type="button" class="dock-slot" data-desk="social" data-bot-num="03">
+            <span class="dock-blob blob-sentiment" aria-hidden="true"></span>
+            <span class="dock-copy"><strong>03 · SENTIMENT</strong><em>Alex</em></span>
+            <span class="dock-led" data-role="led"></span>
+          </button>
+          <button type="button" class="dock-slot" data-desk="chart" data-bot-num="04">
+            <span class="dock-blob blob-charts" aria-hidden="true"></span>
+            <span class="dock-copy"><strong>04 · CHARTS</strong><em>AJ</em></span>
+            <span class="dock-led" data-role="led"></span>
+          </button>
+          <button type="button" class="dock-slot" data-desk="vet" data-bot-num="05">
+            <span class="dock-blob blob-risk" aria-hidden="true"></span>
+            <span class="dock-copy"><strong>05 · RISK</strong><em>Tim</em></span>
+            <span class="dock-led" data-role="led"></span>
+          </button>
+          <button type="button" class="dock-slot" data-desk="chief" data-bot-num="06">
+            <span class="dock-blob blob-decision" aria-hidden="true"></span>
+            <span class="dock-copy"><strong>06 · DECISION</strong><em>Elijah</em></span>
+            <span class="dock-led" data-role="led"></span>
+          </button>
+        </div>
         <div id="floor-mobile-labels" class="floor-mobile-labels" aria-hidden="true"></div>
         <div id="desk-status-strip" class="desk-status-strip mono">LIVE DESK • 0 OPEN • 0W 0L • MARKET CLOSED</div>
-        <div id="activity-log" class="activity-log" aria-label="Agent activity log"></div>
       </section>
 
       <aside class="command-sidebar" aria-label="Live command sidebar">
         <div class="bot-cards" id="bot-cards">
-          <article class="bot-card" data-bot="chief" tabindex="0">
+          <article class="bot-card" data-bot="size" tabindex="0" title="Aiden · 01 SCOUT">
             <div class="bot-card-top">
-              <span class="bot-badge badge-chief">ELIJAH</span>
+              <span class="bot-badge badge-scout">01 SCOUT</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
-            <p class="bot-metric" data-role="metric">Order ticket · positions · P&amp;L</p>
+            <p class="bot-crew">Aiden · opportunity scanner</p>
+            <p class="bot-metric" data-role="metric">Volume · movement · momentum</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>FRESH</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">—</strong></div>
             </div>
           </article>
-          <article class="bot-card" data-bot="news" tabindex="0">
+          <article class="bot-card" data-bot="news" tabindex="0" title="Cray · 02 NEWS">
             <div class="bot-card-top">
-              <span class="bot-badge badge-news">CRAY</span>
+              <span class="bot-badge badge-news">02 NEWS</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
+            <p class="bot-crew">Cray · news desk</p>
             <p class="bot-metric" data-role="metric">Headlines · article · sentiment</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>FRESH</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">—</strong></div>
             </div>
           </article>
-          <article class="bot-card" data-bot="social" tabindex="0">
+          <article class="bot-card" data-bot="social" tabindex="0" title="Alex · 03 SENTIMENT">
             <div class="bot-card-top">
-              <span class="bot-badge badge-social">ALEX</span>
+              <span class="bot-badge badge-social">03 SENTIMENT</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
+            <p class="bot-crew">Alex · social desk</p>
             <p class="bot-metric" data-role="metric">Stocktwits · Reddit · mentions</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>FRESH</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">—</strong></div>
             </div>
           </article>
-          <article class="bot-card" data-bot="chart" tabindex="0">
+          <article class="bot-card" data-bot="chart" tabindex="0" title="AJ · 04 CHARTS">
             <div class="bot-card-top">
-              <span class="bot-badge badge-chart">AJ</span>
+              <span class="bot-badge badge-chart">04 CHARTS</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
+            <p class="bot-crew">AJ · chart desk</p>
             <p class="bot-metric" data-role="metric">BTC 1m · NQ 5m · GOLD 15m</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>FRESH</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">—</strong></div>
             </div>
           </article>
-          <article class="bot-card" data-bot="size" tabindex="0">
+          <article class="bot-card" data-bot="vet" tabindex="0" title="Tim · 05 RISK">
             <div class="bot-card-top">
-              <span class="bot-badge badge-size">AIDEN</span>
+              <span class="bot-badge badge-vet">05 RISK</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
-            <p class="bot-metric" data-role="metric">ATR calculator · risk meter</p>
+            <p class="bot-crew">Tim · vet &amp; risk</p>
+            <p class="bot-metric" data-role="metric">Live 6-point vetting checklist</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>FRESH</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">—</strong></div>
             </div>
           </article>
-          <article class="bot-card" data-bot="vet" tabindex="0">
+          <article class="bot-card" data-bot="chief" tabindex="0" title="Elijah · 06 DECISION">
             <div class="bot-card-top">
-              <span class="bot-badge badge-vet">TIM</span>
+              <span class="bot-badge badge-chief">06 DECISION</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
-            <p class="bot-metric" data-role="metric">Live 6-point vetting checklist</p>
+            <p class="bot-crew">Elijah · chief decision</p>
+            <p class="bot-metric" data-role="metric">Order ticket · positions · P&amp;L</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>FRESH</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">—</strong></div>
@@ -193,6 +231,16 @@
             <a id="download-journal-csv" class="action-btn" href="/api/learning/journal.csv">Download Journal CSV</a>
           </div>
         </article>
+
+        <article class="sidebar-actions" aria-label="Command actions">
+          <button type="button" class="action-btn sim-btn" data-click="open-learning-lab">LEARNING LAB</button>
+          <button type="button" class="action-btn" data-click="sim-trade-btn">SIMULATE TRADE</button>
+          <button type="button" class="action-btn" data-click="sound-btn">SOUND</button>
+          <button type="button" class="action-btn" data-click="motion-btn">REDUCED MOTION</button>
+          <button type="button" class="kill-btn" data-click="kill-switch-btn">KILL SWITCH</button>
+        </article>
+
+        <div id="activity-log" class="activity-log" aria-label="Agent activity log"></div>
       </aside>
     </main>
   </div>
@@ -206,6 +254,7 @@
         <button type="button" id="desk-zoom-close" class="inspector-close" aria-label="Close zoomed monitors">×</button>
       </div>
       <div id="desk-zoom-body" class="desk-zoom-body"></div>
+      <div id="zoom-dock" class="bot-dock zoom-dock" role="toolbar" aria-label="Switch bot command station"></div>
     </div>
   </div>
 
@@ -218,8 +267,8 @@
       <div class="learning-tabs" role="tablist">
         <button type="button" class="learning-tab active" data-tab="stats">Stats Engine</button>
         <button type="button" class="learning-tab" data-tab="journal">Trade Journal</button>
-        <button type="button" class="learning-tab" data-tab="weekly">Weekly Review &amp; Proposals</button>
-        <button type="button" class="learning-tab" data-tab="versions">Version Control &amp; Testing</button>
+        <button type="button" class="learning-tab" data-tab="weekly">Weekly Review</button>
+        <button type="button" class="learning-tab" data-tab="versions">Version Control</button>
         <button type="button" class="learning-tab" data-tab="guardrails">Guardrails</button>
         <button type="button" class="learning-tab" data-tab="prompts">Prompts &amp; Models</button>
         <button type="button" class="learning-tab" data-tab="reflections">Reflections</button>
@@ -228,7 +277,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=12"></script>
-  <script src="/static/floor.js?v=12"></script>
+  <script src="/static/app.js?v=13"></script>
+  <script src="/static/floor.js?v=13"></script>
 </body>
 </html>
