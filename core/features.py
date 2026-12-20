@@ -254,14 +254,25 @@ def bars_from_any(raw: Iterable[Any] | None) -> list[dict[str, Any]]:
             item = item.model_dump(mode="json")
         if not isinstance(item, dict):
             continue
+        open_px = _f(item.get("open") if item.get("open") not in (None, "") else item.get("o"))
+        high_px = _f(item.get("high") if item.get("high") not in (None, "") else item.get("h"))
+        low_px = _f(item.get("low") if item.get("low") not in (None, "") else item.get("l"))
+        close_px = _f(item.get("close") if item.get("close") not in (None, "") else item.get("c"))
+        if high_px <= 0:
+            high_px = max(open_px, close_px)
+        if low_px <= 0:
+            low_px = min(open_px, close_px)
+        high_px = max(high_px, open_px, close_px)
+        if low_px > 0:
+            low_px = min(low_px, open_px, close_px)
         out.append(
             {
                 "time": str(item.get("time") or ""),
-                "open": _f(item.get("open")),
-                "high": _f(item.get("high")),
-                "low": _f(item.get("low")),
-                "close": _f(item.get("close")),
-                "volume": int(_f(item.get("volume"))),
+                "open": open_px,
+                "high": high_px,
+                "low": low_px,
+                "close": close_px,
+                "volume": int(_f(item.get("volume") if item.get("volume") not in (None, "") else item.get("v"))),
             }
         )
     return out

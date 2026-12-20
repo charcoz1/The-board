@@ -47,26 +47,37 @@ function tickerRows() {
 }
 
 function renderHeader() {
+  const mode = state.mode || "PAPER";
   const badge = document.getElementById("mode-badge");
-  badge.textContent = state.mode || "DEMO";
-  badge.className = "pill " + (state.mode === "PAPER" ? "pill-paper" : "pill-demo");
+  if (badge) {
+    badge.textContent = mode === "DEMO" ? "PAPER" : mode;
+    badge.className = "pill sr-only " + (mode === "LIVE" ? "pill-live" : "pill-paper");
+  }
 
   const acct = state.account || {};
   const session = acct.market_session || (acct.market_open ? "OPEN" : "CLOSED");
+  const closed = String(session).toUpperCase().indexOf("OPEN") < 0;
   const marketEl = document.getElementById("market-status");
-  marketEl.textContent = session;
-  marketEl.className = "pill pill-market";
+  if (marketEl) {
+    marketEl.textContent = closed ? "CLOSED" : "OPEN";
+    marketEl.className = "pill pill-market sr-only";
+  }
+  const sessionBadge = document.getElementById("session-badge");
+  if (sessionBadge) sessionBadge.textContent = (mode === "LIVE" ? "LIVE" : "PAPER") + " · " + (closed ? "CLOSED" : "OPEN");
 
   const killBtn = document.getElementById("kill-switch-btn");
-  killBtn.textContent = state.kill_switch ? "KILL SWITCH: ON" : "KILL SWITCH";
-  killBtn.classList.toggle("active", Boolean(state.kill_switch));
-  killBtn.setAttribute("aria-pressed", state.kill_switch ? "true" : "false");
+  if (killBtn) {
+    killBtn.textContent = state.kill_switch ? "KILL SWITCH: ON" : "KILL SWITCH";
+    killBtn.classList.toggle("active", Boolean(state.kill_switch));
+    killBtn.setAttribute("aria-pressed", state.kill_switch ? "true" : "false");
+  }
 }
 
 let tapeOffset = 0;
 let tapeWidth = 0;
 function renderTickerTape() {
   const track = document.getElementById("ticker-tape-track");
+  if (!track) return;
   const rows = tickerRows();
   if (!rows.length) {
     track.innerHTML = "<span>WAITING FOR REAL WATCHLIST QUOTES…</span>";
@@ -219,7 +230,9 @@ function renderBalance() {
   const acct = state.account || {};
   const earn = state.earnings || {};
   const equity = Number(earn.current_equity != null ? earn.current_equity : acct.equity || 100000);
-  const eqEl = document.getElementById("balance-equity");
+  const eqEl = document.getElementById("balance-equity") || document.getElementById("hud-equity");
+  if (!eqEl) return;
+  const hudEq = document.getElementById("hud-equity");
   const prev = Number(eqEl.getAttribute("data-equity") || equity);
   eqEl.setAttribute("data-equity", String(equity));
   if (Math.abs(equity - prev) > 0.009 && !window.floorReducedMotion) {
@@ -234,6 +247,7 @@ function renderBalance() {
   } else {
     eqEl.textContent = fmtMoney(equity);
   }
+  if (hudEq) hudEq.textContent = fmtMoney(equity);
 
   const total = Number(earn.total_pnl != null ? earn.total_pnl : equity - 100000);
   const totalPct = Number(earn.total_pnl_pct != null ? earn.total_pnl_pct : 0);
@@ -242,13 +256,16 @@ function renderBalance() {
 
   const setPnl = (id, value, prefix, suffix) => {
     const el = document.getElementById(id);
+    if (!el) return;
     el.textContent = fmtSigned(value, prefix, suffix);
-    el.className = "mono " + (value >= 0 ? "pos" : "neg");
+    const hidden = el.classList.contains("sr-only") ? " sr-only" : "";
+    el.className = "mono " + (value >= 0 ? "pos" : "neg") + hidden;
   };
   setPnl("balance-total-pnl", total, "$", "");
   setPnl("balance-total-pct", totalPct, "", "%");
   setPnl("balance-day-pnl", day, "$", "");
   setPnl("balance-day-pct", dayPct, "", "%");
+  setPnl("hud-day-pnl", day, "$", "");
   drawEquityChart();
 }
 
@@ -258,13 +275,18 @@ function renderAnalysis() {
   const learn = state.learning_summary || {};
   const symbol = screen.active_symbol || "NVDA";
   const source = screen.source_label || (screen.real_data ? "REAL DATA" : "DEMO CANDLES");
-  document.getElementById("analysis-symbol").textContent = symbol + " · " + source;
-  document.getElementById("stage-symbol").textContent = symbol;
+  const analysisSymbol = document.getElementById("analysis-symbol");
+  if (analysisSymbol) analysisSymbol.textContent = symbol + " · " + source;
+  const stageSymbol = document.getElementById("stage-symbol");
+  if (stageSymbol) stageSymbol.textContent = symbol;
   const stamp = screen.price_timestamp || ((screen.desks || {}).big_screen || {}).price_timestamp || "";
-  document.getElementById("stage-source").textContent = source + (stamp ? " · " + stamp : "");
-  document.getElementById("stage-pipeline").textContent = (state.active_pipeline && state.active_pipeline.stage) || "IDLE";
+  const stageSource = document.getElementById("stage-source");
+  if (stageSource) stageSource.textContent = source + (stamp ? " · " + stamp : "");
+  const stagePipeline = document.getElementById("stage-pipeline");
+  if (stagePipeline) stagePipeline.textContent = (state.active_pipeline && state.active_pipeline.stage) || "IDLE";
 
-  document.getElementById("analysis-verdict").textContent =
+  const analysisVerdict = document.getElementById("analysis-verdict");
+  if (analysisVerdict) analysisVerdict.textContent =
     "Bots never change their own rules. Proposals wait for Eli's approval.";
 
   const versionEl = document.getElementById("learn-version");
@@ -294,8 +316,8 @@ function renderAnalysis() {
   const wins = Number((learn.wins != null ? learn.wins : state.stats.wins) || 0);
   const losses = Number((learn.losses != null ? learn.losses : state.stats.losses) || 0);
   const session = acct.market_session || (acct.market_open ? "OPEN" : "MARKET CLOSED");
-  document.getElementById("desk-status-strip").textContent =
-    `LIVE DESK • ${open} OPEN • ${wins}W ${losses}L • ${session}`;
+  const strip = document.getElementById("desk-status-strip");
+  if (strip) strip.textContent = `LIVE DESK • ${open} OPEN • ${wins}W ${losses}L • ${session}`;
 }
 
 function drawEquityChart() {
@@ -468,6 +490,7 @@ function setupSearch() {
   const input = document.getElementById("ticker-search");
   const box = document.getElementById("search-suggest");
   const form = document.getElementById("ticker-search-form");
+  if (!input || !box || !form) return;
   function renderSuggest() {
     const q = input.value.trim().toUpperCase();
     const rows = tickerRows().filter((r) => !q || String(r.symbol).includes(q));
@@ -500,7 +523,8 @@ function setupSearch() {
   });
 }
 
-document.getElementById("kill-switch-btn").addEventListener("click", async () => {
+const killSwitchBtn = document.getElementById("kill-switch-btn");
+if (killSwitchBtn) killSwitchBtn.addEventListener("click", async () => {
   const resp = await fetch("/api/kill-switch", { method: "POST" });
   const data = await resp.json();
   state.kill_switch = Boolean(data.kill_switch);
@@ -514,7 +538,8 @@ if (soundBtn) soundBtn.addEventListener("click", () => {
   soundBtn.setAttribute("aria-pressed", soundMuted ? "false" : "true");
 });
 
-document.getElementById("motion-btn").addEventListener("click", () => {
+const motionBtnEl = document.getElementById("motion-btn");
+if (motionBtnEl) motionBtnEl.addEventListener("click", () => {
   window.floorReducedMotion = !window.floorReducedMotion;
   document.body.classList.toggle("reduced-motion", window.floorReducedMotion);
   const btn = document.getElementById("motion-btn");

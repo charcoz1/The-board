@@ -79,9 +79,9 @@ async def test_full_demo_pipeline_and_api_state():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=15" in html
-    assert "/static/app.js?v=15" in html
-    assert "/static/floor.js?v=15" in html
+    assert "/static/styles.css?v=16" in html
+    assert "/static/app.js?v=16" in html
+    assert "/static/floor.js?v=16" in html
     assert "STRUCTURED LEARNING SYSTEM" in html
     assert "Open Learning Lab" in html
     assert "AI TRADING DESK" in html

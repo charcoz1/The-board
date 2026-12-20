@@ -1671,17 +1671,33 @@ class LiveDesksService:
         }
 
 
+def _ohlc_value(bar: dict[str, Any], long_key: str, short_key: str) -> float:
+    if bar.get(long_key) not in (None, ""):
+        return safe_float(bar.get(long_key))
+    return safe_float(bar.get(short_key))
+
+
 def _normalize_bar(bar: Any) -> dict[str, Any]:
     if isinstance(bar, CandleBar):
         bar = bar.model_dump(mode="json")
     bar = bar or {}
+    open_px = _ohlc_value(bar, "open", "o")
+    high_px = _ohlc_value(bar, "high", "h")
+    low_px = _ohlc_value(bar, "low", "l")
+    close_px = _ohlc_value(bar, "close", "c")
+    if high_px <= 0:
+        high_px = max(open_px, close_px)
+    if low_px <= 0:
+        low_px = min(open_px, close_px) if min(open_px, close_px) > 0 else low_px
+    high_px = max(high_px, open_px, close_px)
+    low_px = min(low_px, open_px, close_px) if low_px > 0 else min(open_px, close_px)
     return {
         "time": str(bar.get("time") or ""),
-        "open": safe_float(bar.get("open")),
-        "high": safe_float(bar.get("high")),
-        "low": safe_float(bar.get("low")),
-        "close": safe_float(bar.get("close")),
-        "volume": int(safe_float(bar.get("volume"))),
+        "open": open_px,
+        "high": high_px,
+        "low": low_px,
+        "close": close_px,
+        "volume": int(safe_float(bar.get("volume") if bar.get("volume") not in (None, "") else bar.get("v"))),
     }
 
 
