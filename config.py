@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     llm_model: str = Field(default="gpt-4o-mini")
     llm_temperature: float = Field(default=0.1, ge=0.0, le=1.0)
     llm_timeout_seconds: float = Field(default=30.0, ge=5.0, le=120.0)
+    openai_api_key: str = Field(default="", description="Optional OpenAI key if LLM_API_KEY is unset")
+    anthropic_api_key: str = Field(default="", description="Optional Anthropic key for Claude shadow models")
 
     # Secondary news feeds
     finnhub_api_key: str = Field(default="")

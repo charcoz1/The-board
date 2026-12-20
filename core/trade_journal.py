@@ -55,6 +55,7 @@ JOURNAL_FIELDS = (
     "social_score",
     "vet_score",
     "chief_confidence",
+    "prompt_versions",
 )
 
 SETUP_ALIASES = {
@@ -247,7 +248,8 @@ class TradeJournal:
                     news_agreed INTEGER NOT NULL DEFAULT 0,
                     social_agreed INTEGER NOT NULL DEFAULT 0,
                     vet_agreed INTEGER NOT NULL DEFAULT 0,
-                    chief_agreed INTEGER NOT NULL DEFAULT 0
+                    chief_agreed INTEGER NOT NULL DEFAULT 0,
+                    prompt_versions TEXT
                 );
                 CREATE TABLE IF NOT EXISTS strategy_versions (
                     version TEXT PRIMARY KEY,
@@ -293,6 +295,9 @@ class TradeJournal:
                 );
                 """
             )
+            cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(trades)").fetchall()}
+            if "prompt_versions" not in cols:
+                conn.execute("ALTER TABLE trades ADD COLUMN prompt_versions TEXT")
             conn.commit()
         self.export_csv()
 
@@ -381,6 +386,11 @@ class TradeJournal:
             "social_agreed": 1 if payload.get("social_agreed") else 0,
             "vet_agreed": 1 if payload.get("vet_agreed") else 0,
             "chief_agreed": 1 if payload.get("chief_agreed") else 0,
+            "prompt_versions": (
+                payload.get("prompt_versions")
+                if isinstance(payload.get("prompt_versions"), str)
+                else json.dumps(payload.get("prompt_versions") or {})
+            ),
         }
         if not record["market"]:
             raise JournalValidationError("market is required")
@@ -399,13 +409,15 @@ class TradeJournal:
                     side, entry_price, stop_price, target_price, exit_price, exit_reason, fees, slippage,
                     result_r, result_dollars, trend_direction, atr_volatility, volume_vs_avg, session,
                     minutes_to_major_news, news_sentiment_score, social_score, vet_score, chief_confidence,
-                    qty, status, shadow, parent_trade_id, closed_at, news_agreed, social_agreed, vet_agreed, chief_agreed
+                    qty, status, shadow, parent_trade_id, closed_at, news_agreed, social_agreed, vet_agreed, chief_agreed,
+                    prompt_versions
                 ) VALUES (
                     :trade_id, :timestamp_utc, :mode, :market, :timeframe, :setup_name, :strategy_version,
                     :side, :entry_price, :stop_price, :target_price, :exit_price, :exit_reason, :fees, :slippage,
                     :result_r, :result_dollars, :trend_direction, :atr_volatility, :volume_vs_avg, :session,
                     :minutes_to_major_news, :news_sentiment_score, :social_score, :vet_score, :chief_confidence,
-                    :qty, :status, :shadow, :parent_trade_id, :closed_at, :news_agreed, :social_agreed, :vet_agreed, :chief_agreed
+                    :qty, :status, :shadow, :parent_trade_id, :closed_at, :news_agreed, :social_agreed, :vet_agreed, :chief_agreed,
+                    :prompt_versions
                 )
                 """,
                 record,
@@ -514,13 +526,15 @@ class TradeJournal:
                     side, entry_price, stop_price, target_price, exit_price, exit_reason, fees, slippage,
                     result_r, result_dollars, trend_direction, atr_volatility, volume_vs_avg, session,
                     minutes_to_major_news, news_sentiment_score, social_score, vet_score, chief_confidence,
-                    qty, status, shadow, parent_trade_id, closed_at, news_agreed, social_agreed, vet_agreed, chief_agreed
+                    qty, status, shadow, parent_trade_id, closed_at, news_agreed, social_agreed, vet_agreed, chief_agreed,
+                    prompt_versions
                 ) VALUES (
                     :trade_id, :timestamp_utc, :mode, :market, :timeframe, :setup_name, :strategy_version,
                     :side, :entry_price, :stop_price, :target_price, :exit_price, :exit_reason, :fees, :slippage,
                     :result_r, :result_dollars, :trend_direction, :atr_volatility, :volume_vs_avg, :session,
                     :minutes_to_major_news, :news_sentiment_score, :social_score, :vet_score, :chief_confidence,
-                    :qty, :status, :shadow, :parent_trade_id, :closed_at, :news_agreed, :social_agreed, :vet_agreed, :chief_agreed
+                    :qty, :status, :shadow, :parent_trade_id, :closed_at, :news_agreed, :social_agreed, :vet_agreed, :chief_agreed,
+                    :prompt_versions
                 )
                 """,
                 record,
