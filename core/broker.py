@@ -212,12 +212,14 @@ class AlpacaMarketDataClient:
         feed = DataFeed.SIP if self.settings.alpaca_data_feed == "sip" else DataFeed.IEX
         now = datetime.now(timezone.utc)
         # Weekends / holidays: look back far enough to still capture the last session.
-        start = now - timedelta(days=7)
+        lookback_days = 21 if int(minutes) >= 60 else 7
+        start = now - timedelta(days=lookback_days)
+        alpaca_tf = TimeFrame.Hour if int(minutes) >= 60 else TimeFrame(int(minutes), TimeFrameUnit.Minute)
         try:
             bars = self._client.get_stock_bars(
                 StockBarsRequest(
                     symbol_or_symbols=symbol,
-                    timeframe=TimeFrame(minutes, TimeFrameUnit.Minute),
+                    timeframe=alpaca_tf,
                     start=start,
                     end=now,
                     feed=feed,

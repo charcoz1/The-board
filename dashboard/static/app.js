@@ -538,6 +538,12 @@ if (soundBtn) soundBtn.addEventListener("click", () => {
   soundBtn.setAttribute("aria-pressed", soundMuted ? "false" : "true");
 });
 
+const testFxBtn = document.getElementById("test-trade-fx-btn");
+if (testFxBtn) testFxBtn.addEventListener("click", () => {
+  if (typeof window.floorTradeFx === "function") window.floorTradeFx("test", true);
+  announce("Trade FX preview");
+});
+
 const motionBtnEl = document.getElementById("motion-btn");
 if (motionBtnEl) motionBtnEl.addEventListener("click", () => {
   window.floorReducedMotion = !window.floorReducedMotion;
