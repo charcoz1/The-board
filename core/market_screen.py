@@ -18,6 +18,7 @@ import httpx
 from config import Settings
 from core.broker import AlpacaMarketDataClient
 from core.demo_feed import DEMO_SCENARIOS, DemoMarketFeed
+from core.live_prices import format_et, utc_now
 from models.schemas import CandleBar
 
 logger = logging.getLogger("trading_desk.market_screen")
@@ -141,13 +142,18 @@ class MarketScreenService:
                     "volume": int(bars[-1].volume) if bars else 0,
                     "rvol": float(raw["rvol"]) if raw else _rvol_from_bars(bars),
                     "source": "demo",
+                    "source_badge": "OFFLINE / STALE",
+                    "price_timestamp": format_et(),
+                    "live": False,
+                    "stale": True,
                 }
             )
         active = self.active_symbol if self.active_symbol in bars_by_symbol else DEFAULT_ACTIVE
         return {
             "source": "demo",
-            "source_label": "DEMO CANDLES",
+            "source_label": "OFFLINE / STALE",
             "real_data": False,
+            "price_timestamp": format_et(),
             "interval": "15Min",
             "active_symbol": active,
             "updated_at": _utc_now_iso(),
@@ -247,6 +253,10 @@ class MarketScreenService:
                     "volume": int(_safe_float(snap.get("volume"))),
                     "rvol": _rvol_from_bars(bars) if bars else 1.0,
                     "source": "alpaca",
+                    "source_badge": "ALPACA LIVE",
+                    "price_timestamp": format_et(utc_now()),
+                    "live": True,
+                    "stale": False,
                 }
             )
         if not tickers:
@@ -300,6 +310,10 @@ class MarketScreenService:
                     "volume": int(bars[-1].volume) if bars else 0,
                     "rvol": _rvol_from_bars(bars) if bars else 1.0,
                     "source": "yahoo",
+                    "source_badge": "YAHOO LIVE",
+                    "price_timestamp": format_et(utc_now()),
+                    "live": True,
+                    "stale": False,
                 }
             )
         if not tickers:
@@ -407,6 +421,10 @@ class MarketScreenService:
                             "volume": int(bars[-1].volume),
                             "rvol": _rvol_from_bars(bars),
                             "source": "stooq",
+                            "source_badge": "STOOQ DELAYED",
+                            "price_timestamp": format_et(utc_now()),
+                            "live": True,
+                            "stale": False,
                         }
                     )
         if not tickers:
@@ -609,5 +627,9 @@ def build_desk_telemetry(snapshot: dict[str, Any], bus_state: dict[str, Any] | N
             "bars": active_bars,
             "interval": snapshot.get("interval") or "15Min",
             "source_label": snapshot.get("source_label") or "REAL DATA",
+            "source_badge": active_row.get("source_badge") or snapshot.get("source_label"),
+            "price_timestamp": active_row.get("price_timestamp") or snapshot.get("price_timestamp") or format_et(),
+            "live": bool(active_row.get("live", snapshot.get("real_data"))),
+            "stale": bool(active_row.get("stale", not snapshot.get("real_data"))),
         },
     }

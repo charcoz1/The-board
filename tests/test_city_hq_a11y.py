@@ -5,7 +5,7 @@ from dashboard.server import create_app
 from fastapi.testclient import TestClient
 
 
-def test_pixel_floor_assets_are_cache_busted_v8_and_accessible():
+def test_pixel_floor_assets_are_cache_busted_v9_and_accessible():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     index = client.get("/")
@@ -13,9 +13,10 @@ def test_pixel_floor_assets_are_cache_busted_v8_and_accessible():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=8" in html
-    assert "/static/app.js?v=8" in html
-    assert "/static/floor.js?v=8" in html
+    assert "/static/styles.css?v=9" in html
+    assert "/static/app.js?v=9" in html
+    assert "/static/floor.js?v=9" in html
+    assert "?v=8" not in html
     assert "?v=7" not in html
     assert "?v=6" not in html
     assert "?v=5" not in html
@@ -48,6 +49,9 @@ def test_pixel_floor_assets_are_cache_busted_v8_and_accessible():
     assert "SIZE" in js
     assert "VET" in js
     assert "CHIEF" in js
+    for name in ("Cray", "Alex", "AJ", "Aiden", "Tim", "Elijah"):
+        assert name in js
+        assert name.upper() in html or name in html
     assert "Escape" in js
     assert "GIANT WALL SCREEN" in js or "ACTIVE SETUP" in js
     assert "3700" in js

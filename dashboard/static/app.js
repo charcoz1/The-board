@@ -60,6 +60,8 @@ function renderHeader() {
   killBtn.setAttribute("aria-pressed", state.kill_switch ? "true" : "false");
 }
 
+let tapeOffset = 0;
+let tapeWidth = 0;
 function renderTickerTape() {
   const track = document.getElementById("ticker-tape-track");
   const rows = tickerRows();
@@ -71,18 +73,73 @@ function renderTickerTape() {
     const chg = Number(row.change_pct || 0);
     const arrow = chg >= 0 ? "▲" : "▼";
     const cls = chg >= 0 ? "up" : "down";
-    return `<button type="button" class="${cls}" data-symbol="${row.symbol}">${row.symbol} $${Number(row.price || 0).toFixed(2)} ${arrow}${Math.abs(chg).toFixed(2)}%</button>`;
+    const stamp = row.price_timestamp ? " · " + row.price_timestamp : "";
+    const badge = row.source_badge || (row.live === false ? "OFFLINE / STALE" : "");
+    return `<button type="button" class="${cls}" data-symbol="${row.symbol}" title="${row.symbol} ${badge}${stamp}">${row.symbol} $${Number(row.price || 0).toFixed(2)} ${arrow}${Math.abs(chg).toFixed(2)}%${stamp}</button>`;
   }).join("");
   track.innerHTML = html + html;
+  track.style.animation = "none";
+  tapeWidth = track.scrollWidth / 2;
   track.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("click", () => focusSymbol(btn.getAttribute("data-symbol")));
   });
 }
+function stepTicker() {
+  const track = document.getElementById("ticker-tape-track");
+  if (track && tapeWidth > 0 && !window.floorReducedMotion) {
+    tapeOffset = (tapeOffset + 0.45) % tapeWidth;
+    track.style.transform = "translate3d(" + (-tapeOffset) + "px,0,0)";
+  }
+  requestAnimationFrame(stepTicker);
+}
+requestAnimationFrame(stepTicker);
 
 function healthFor(deptId) {
   const depts = (state.department_health && state.department_health.departments) || {};
   return depts[deptId] || { health_pct: 100, update_needed_pct: 0 };
 }
+
+function freshnessFor(cardId, desk) {
+  const live = state.live_desks || {};
+  const stamp = (desk && (desk.updated_at || desk.price_timestamp)) || live.updated_at;
+  if (cardId === "social") {
+    const posts = ((live.social || {}).posts || []).length;
+    const reddit = ((live.social || {}).reddit || []).length;
+    return Math.max(35, Math.min(100, 40 + posts * 2 + reddit * 2));
+  }
+  if (cardId === "chart") {
+    const mon = (((live.chart || {}).monitors || [])[0]) || {};
+    return mon.live === false ? 28 : 92;
+  }
+  if (cardId === "news") return ((live.news || {}).headlines || []).length ? 90 : 40;
+  if (stamp) return 88;
+  return Math.max(40, Number((healthFor("skeptic") || {}).health_pct || 70));
+}
+
+const activityLines = [];
+window.pushActivity = function (line) {
+  const now = new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  activityLines.unshift(now + ", " + line);
+  if (activityLines.length > 40) activityLines.pop();
+  const box = document.getElementById("activity-log");
+  if (box) box.innerHTML = activityLines.map((row) => `<div>${row}</div>`).join("");
+};
+
+let soundMuted = true;
+let audioCtx = null;
+window.playDeskSound = function (kind) {
+  if (soundMuted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.frequency.value = kind === "win" ? 880 : kind === "click" ? 420 : 660;
+    gain.gain.value = 0.04;
+    osc.start();
+    osc.stop(audioCtx.currentTime + (kind === "win" ? 0.18 : 0.07));
+  } catch (e) {}
+};
 
 function agentState(name) {
   const agent = (state.agents && state.agents[name]) || {};
@@ -114,7 +171,8 @@ function renderBotCards() {
       metric = `${desk.size_label || "SIZE"} · ATR ${Number(desk.atr || 0).toFixed(2)} · meter ${(desk.risk_meter && desk.risk_meter.color) || "green"}`;
     } else if (cardId === "chart" && desk) {
       const mon = ((desk.monitors || [])[0]) || {};
-      metric = `${mon.label || "BTC-USD 1m"} · last ${Number(mon.last || 0).toFixed(2)}`;
+      const last = mon.last ? Number(mon.last).toFixed(2) : "OFFLINE / STALE";
+      metric = `${mon.label || "BTC-USD 1m"} · last ${last} · ${mon.price_timestamp || ""} · ${mon.source_badge || mon.source || ""}`;
     } else if (cardId === "news" && desk) {
       const top = ((desk.headlines || [])[0] || {}).title || "Live headlines";
       metric = String(top).slice(0, 64);
@@ -125,13 +183,14 @@ function renderBotCards() {
       metric = desk.summary || "Vetting live checklist";
     } else if (cardId === "chief" && desk) {
       const ticket = desk.ticket || {};
-      metric = ticket.ticker ? `${ticket.status || ""} ${ticket.side || ""} ${ticket.qty || ""} ${ticket.ticker}` : (desk.summary || "Standing by");
+      metric = ticket.ticker ? `${ticket.side || ticket.status || "IDLE"} ${ticket.ticker}` : (desk.summary || "Standing by");
     }
     card.querySelector('[data-role="metric"]').textContent = metric;
     card.querySelector('[data-role="health"]').textContent = health.health_pct + "%";
-    card.querySelector('[data-role="update"]').textContent = health.update_needed_pct + "%";
+    const fresh = freshnessFor(cardId, desk);
+    card.querySelector('[data-role="update"]').textContent = fresh + "%";
     card.querySelector('[data-role="health-bar"]').style.width = health.health_pct + "%";
-    card.querySelector('[data-role="update-bar"]').style.width = health.update_needed_pct + "%";
+    card.querySelector('[data-role="update-bar"]').style.width = fresh + "%";
   });
 }
 
@@ -139,7 +198,21 @@ function renderBalance() {
   const acct = state.account || {};
   const earn = state.earnings || {};
   const equity = Number(earn.current_equity != null ? earn.current_equity : acct.equity || 100000);
-  document.getElementById("balance-equity").textContent = fmtMoney(equity);
+  const eqEl = document.getElementById("balance-equity");
+  const prev = Number(eqEl.getAttribute("data-equity") || equity);
+  eqEl.setAttribute("data-equity", String(equity));
+  if (Math.abs(equity - prev) > 0.009 && !window.floorReducedMotion) {
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / 500);
+      eqEl.textContent = fmtMoney(prev + (equity - prev) * t);
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    if (typeof window.floorTradeFx === "function") window.floorTradeFx("close", equity >= prev);
+  } else {
+    eqEl.textContent = fmtMoney(equity);
+  }
 
   const total = Number(earn.total_pnl != null ? earn.total_pnl : equity - 100000);
   const totalPct = Number(earn.total_pnl_pct != null ? earn.total_pnl_pct : 0);
@@ -166,7 +239,8 @@ function renderAnalysis() {
   const source = screen.source_label || (screen.real_data ? "REAL DATA" : "DEMO CANDLES");
   document.getElementById("analysis-symbol").textContent = symbol + " · " + source;
   document.getElementById("stage-symbol").textContent = symbol;
-  document.getElementById("stage-source").textContent = source;
+  const stamp = screen.price_timestamp || ((screen.desks || {}).big_screen || {}).price_timestamp || "";
+  document.getElementById("stage-source").textContent = source + (stamp ? " · " + stamp : "");
   document.getElementById("stage-pipeline").textContent = (state.active_pipeline && state.active_pipeline.stage) || "IDLE";
 
   document.getElementById("analysis-verdict").textContent =
@@ -399,6 +473,13 @@ document.getElementById("kill-switch-btn").addEventListener("click", async () =>
   const data = await resp.json();
   state.kill_switch = Boolean(data.kill_switch);
   renderHeader();
+});
+
+const soundBtn = document.getElementById("sound-btn");
+if (soundBtn) soundBtn.addEventListener("click", () => {
+  soundMuted = !soundMuted;
+  soundBtn.textContent = soundMuted ? "SOUND MUTED" : "SOUND ON";
+  soundBtn.setAttribute("aria-pressed", soundMuted ? "false" : "true");
 });
 
 document.getElementById("motion-btn").addEventListener("click", () => {

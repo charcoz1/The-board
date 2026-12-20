@@ -1,4 +1,4 @@
-/* 16-bit pixel-art trading floor: 6 independent live-screen desks */
+/* Pixel-art trading office: Cray, Alex, AJ, Aiden, Tim, Elijah */
 
 (function () {
   const canvas = document.getElementById("floor-canvas");
@@ -10,31 +10,45 @@
   const zoomRoot = document.getElementById("desk-zoom");
   const zoomTitle = document.getElementById("desk-zoom-title");
   const zoomBody = document.getElementById("desk-zoom-body");
+  const tooltip = document.getElementById("floor-tooltip");
 
-  const W = 1280;
-  const H = 780;
+  const W = 1440;
+  const H = 900;
   canvas.width = W;
   canvas.height = H;
 
   const DESK_ORDER = ["news", "social", "chart", "size", "vet", "chief"];
+  const CAST = {
+    news: { name: "Cray", role: "NEWS", color: "#3dff9a", shirt: "#1d4e89", hair: "#6b3f24", skin: "#f2d2b6", glasses: true },
+    social: { name: "Alex", role: "SOCIAL", color: "#ff9f43", shirt: "#1aa6a6", hair: "#e6d08a", skin: "#f2d2b6", headphones: true },
+    chart: { name: "AJ", role: "CHART", color: "#7dffb0", shirt: "#1f8a4c", hair: "#1a1a1a", skin: "#f2d2b6", cap: true },
+    size: { name: "Aiden", role: "SIZE / RISK", color: "#4cc9ff", shirt: "#c98412", hair: "#3b2a1d", skin: "#f2d2b6", glasses: true },
+    vet: { name: "Tim", role: "VET", color: "#d4a5ff", shirt: "#7a1f3d", hair: "#1a120c", skin: "#6b4226", headset: true },
+    chief: { name: "Elijah", role: "CHIEF", color: "#ffb347", shirt: "#1d2a4a", hair: "#2a1a10", skin: "#e0b894" },
+  };
   const desks = {
-    news: { x: 36, y: 248, w: 360, role: "NEWS", color: "#3dff9a", monitors: 3, pace: 3700 },
-    social: { x: 430, y: 248, w: 360, role: "SOCIAL", color: "#ff9f43", monitors: 3, pace: 2900 },
-    chart: { x: 824, y: 248, w: 420, role: "CHART", color: "#7dffb0", monitors: 3, pace: 5300 },
-    size: { x: 36, y: 512, w: 360, role: "SIZE", color: "#4cc9ff", monitors: 3, pace: 4400 },
-    vet: { x: 430, y: 512, w: 360, role: "VET", color: "#d4a5ff", monitors: 3, pace: 6100 },
-    chief: { x: 860, y: 488, w: 380, role: "CHIEF", color: "#ffb347", monitors: 3, pace: 4900 },
+    news: { x: 40, y: 300, w: 400, role: "NEWS", color: "#3dff9a", monitors: 3, pace: 3700 },
+    social: { x: 470, y: 300, w: 400, role: "SOCIAL", color: "#ff9f43", monitors: 3, pace: 2900 },
+    chart: { x: 900, y: 300, w: 500, role: "CHART", color: "#7dffb0", monitors: 3, pace: 5300 },
+    size: { x: 40, y: 620, w: 400, role: "SIZE", color: "#4cc9ff", monitors: 3, pace: 4400 },
+    vet: { x: 470, y: 620, w: 400, role: "VET", color: "#d4a5ff", monitors: 3, pace: 6100 },
+    chief: { x: 930, y: 590, w: 470, role: "CHIEF", color: "#ffb347", monitors: 3, pace: 4900 },
   };
 
   let latest = window.deskState || {};
   let packets = [];
+  let papers = [];
+  let confetti = [];
   let zoomDesk = null;
-  let zoomAnim = 0;
+  let hoverId = null;
+  let tradeFx = { mode: null, until: 0, win: false };
+  let elijah = { state: "IDLE", lookDesk: "chief", until: 0, sip: 0 };
+  let lastDecisionId = null;
   const agents = {};
   DESK_ORDER.forEach((id, idx) => {
     agents[id] = {
       monitor: idx % 3,
-      nextAt: performance.now() + 400 + idx * 370 + Math.random() * 900,
+      nextAt: performance.now() + 400 + idx * 370,
       speech: "",
       speechUntil: 0,
       speechAlpha: 0,
@@ -45,12 +59,12 @@
       vetTick: 0,
       goldCycle: 0,
       lastFinding: "",
+      walk: 0,
+      idleKind: idx % 4,
     };
   });
 
-  function reduced() {
-    return Boolean(window.floorReducedMotion);
-  }
+  function reduced() { return Boolean(window.floorReducedMotion); }
   function px(n) { return Math.round(n); }
   function fill(x, y, w, h, color) {
     ctx.fillStyle = color;
@@ -63,45 +77,70 @@
   }
   function live() { return (latest && latest.live_desks) || {}; }
   function screenState() { return (latest && latest.market_screen) || {}; }
+  function clipText(str, n) {
+    const s = String(str || "");
+    return s.length > n ? s.slice(0, n - 1) + "…" : s;
+  }
+  function jitter(base) { return base + (Math.random() * 0.46 - 0.18) * base; }
 
-  function jitter(base) {
-    return base + (Math.random() * 0.46 - 0.18) * base;
+  function etNow() {
+    try {
+      return new Date().toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", second: "2-digit" }) + " ET";
+    } catch (e) {
+      return new Date().toISOString().slice(11, 19) + " UTC";
+    }
+  }
+  function etHour() {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hour12: false }).formatToParts(new Date());
+    return Number((parts.find((p) => p.type === "hour") || {}).value || 12);
+  }
+  function marketSign() {
+    const session = ((latest.account || {}).market_session || "").toUpperCase();
+    if (session.includes("PRE")) return "PRE-MARKET";
+    if (session.includes("AFTER") || session.includes("POST")) return "AFTER HOURS";
+    if (session.includes("OPEN") || session.includes("DEMO")) return session.includes("DEMO") ? "OPEN" : "OPEN";
+    if ((latest.account || {}).market_open) return "OPEN";
+    const h = etHour();
+    if (h >= 4 && h < 9) return "PRE-MARKET";
+    if (h === 9) return "PRE-MARKET";
+    if (h >= 10 && h < 16) return "OPEN";
+    if (h >= 16 && h < 20) return "AFTER HOURS";
+    return "CLOSED";
+  }
+  function marketClosed() {
+    const sign = marketSign();
+    return sign === "CLOSED" || sign === "AFTER HOURS";
   }
 
   function findingFor(id) {
     const data = live();
     if (id === "news") {
       const h = ((data.news || {}).headlines || [])[0];
-      if (!h) return "";
-      const title = String(h.title || "");
-      if (/cpi|fed|fomc/i.test(title)) return title.match(/cpi|fed|fomc/i)[0].toUpperCase() + " headline live";
-      return title.slice(0, 28);
+      return h ? clipText(h.title, 28) : "";
     }
     if (id === "social") {
       const m = ((data.social || {}).mentions || [])[0];
       if (m && m.symbol) return "$" + m.symbol + " chatter +" + Number(m.spike || 1).toFixed(1) + "x";
       const p = ((data.social || {}).posts || [])[0];
-      return p ? ("$" + ((p.cashtags || [])[0] || p.symbol || "SOC")) : "";
+      return p ? clipText(p.text, 28) : "";
     }
     if (id === "chart") {
       const mons = ((data.chart || {}).monitors || []);
-      const br = mons.find((m) => m.breakout || (m.levels && m.levels.breakout));
-      if (br) return (br.symbol || "CHART") + " breakout " + (br.interval || "");
-      const m = mons[0];
-      return m ? (m.symbol + " " + Number(m.last || 0).toFixed(2)) : "";
+      const m = mons[0] || {};
+      if (!m.last) return m.source_badge || "OFFLINE / STALE";
+      return (m.symbol || "BTC-USD") + " " + Number(m.last).toFixed(2) + " " + (m.price_timestamp || "");
     }
-    if (id === "size") {
-      return (data.size && data.size.size_label) ? ("Size: " + data.size.size_label) : "";
-    }
-    if (id === "vet") {
-      return (data.vet && data.vet.summary) || "";
-    }
+    if (id === "size") return (data.size && data.size.size_label) ? ("Size: " + data.size.size_label) : "";
+    if (id === "vet") return (data.vet && data.vet.summary) || "";
     if (id === "chief") {
       const t = (data.chief || {}).ticket || {};
-      if (t.status === "FILLED") return "Filled " + t.qty + " " + t.ticker;
-      if (t.ticker) return (t.status || "TICKET") + " " + t.ticker;
+      if (t.ticker) return (t.side || t.status || "TICKET") + " " + t.ticker;
     }
     return "";
+  }
+
+  function pushLog(line) {
+    if (typeof window.pushActivity === "function") window.pushActivity(line);
   }
 
   function stepAgents(now) {
@@ -115,105 +154,191 @@
         ag.vetTick = 0;
         if (id === "chart") ag.goldCycle = (ag.goldCycle + 1) % 2;
         const finding = findingFor(id);
-        if (finding && finding !== ag.lastFinding && Math.random() > 0.18) {
+        if (finding && finding !== ag.lastFinding) {
           ag.speech = finding;
-          ag.speechUntil = now + 2800 + Math.random() * 900;
+          ag.speechUntil = now + 2800;
           ag.lastFinding = finding;
+          if (id !== "chief") {
+            elijah.state = "SETUP";
+            elijah.lookDesk = id;
+            elijah.until = now + 2600;
+            spawnPaper(id, "vet");
+          }
+          pushLog(CAST[id].name + ": " + finding);
         }
       }
-      ag.cursor = (ag.cursor + 0.035 + (DESK_ORDER.indexOf(id) * 0.004)) % 1;
-      ag.scroll = (ag.scroll + 0.012 + DESK_ORDER.indexOf(id) * 0.0015) % 1;
-      ag.articleScroll += reduced() ? 0 : 0.18 + DESK_ORDER.indexOf(id) * 0.02;
+      ag.cursor = (ag.cursor + 0.03) % 1;
+      ag.scroll = (ag.scroll + 0.012) % 1;
+      ag.articleScroll += reduced() ? 0 : 0.18;
       ag.typed = Math.min(5, ag.typed + 0.02);
       ag.vetTick = Math.min(7, ag.vetTick + 0.018);
+      if (marketClosed() && !reduced()) ag.walk = (ag.walk + 0.01) % (Math.PI * 2);
       if (ag.speech && now > ag.speechUntil) ag.speechAlpha = Math.max(0, ag.speechAlpha - 0.04);
       else if (ag.speech) ag.speechAlpha = Math.min(1, ag.speechAlpha + 0.08);
       if (ag.speechAlpha <= 0 && now > ag.speechUntil) ag.speech = "";
     });
+    if (elijah.until && now > elijah.until && elijah.state !== "LOCKED") elijah.state = "IDLE";
+    if (tradeFx.until && now > tradeFx.until) tradeFx.mode = null;
+    papers.forEach((p) => { p.t = Math.min(1, p.t + 0.018); });
+    papers = papers.filter((p) => p.t < 1);
+    confetti.forEach((c) => { c.y += c.vy; c.x += c.vx; c.life -= 1; });
+    confetti = confetti.filter((c) => c.life > 0);
+    watchTrades();
+  }
+
+  function watchTrades() {
+    const decisions = latest.decisions || [];
+    const rec = decisions[0];
+    if (!rec || rec.id === lastDecisionId) return;
+    lastDecisionId = rec.id;
+    const exec = rec.execution || {};
+    if (exec.executed) {
+      triggerTradeFx("open");
+      elijah.state = "LOCKED";
+      spawnPaper("vet", "chief");
+      pushLog("Tim: VET handed to Elijah · " + (rec.symbol || ""));
+    }
+  }
+
+  function spawnPaper(fromId, toId) {
+    if (reduced()) return;
+    const a = desks[fromId];
+    const b = desks[toId];
+    papers.push({ t: 0, x1: a.x + a.w / 2, y1: a.y + 40, x2: b.x + b.w / 2, y2: b.y + 20 });
+  }
+
+  function triggerTradeFx(kind, win) {
+    tradeFx.mode = kind;
+    tradeFx.win = Boolean(win);
+    tradeFx.until = performance.now() + (kind === "open" ? 2200 : 1800);
+    if (kind === "close" && win) {
+      elijah.state = "WIN";
+      elijah.until = performance.now() + 1600;
+      for (let i = 0; i < 40; i++) {
+        confetti.push({
+          x: desks.chief.x + 180 + Math.random() * 80,
+          y: desks.chief.y,
+          vx: Math.random() * 2 - 1,
+          vy: Math.random() * 2 + 0.4,
+          life: 50 + Math.random() * 20,
+          color: i % 2 ? "#39ff88" : "#fff6c2",
+        });
+      }
+    } else if (kind === "close") {
+      elijah.state = "LOSS";
+      elijah.until = performance.now() + 1400;
+    }
+    if (typeof window.playDeskSound === "function") window.playDeskSound(kind === "close" && win ? "win" : "ping");
+  }
+  window.floorTradeFx = triggerTradeFx;
+
+  function skyPalette() {
+    const h = etHour();
+    if (h >= 7 && h < 17) return { sky: "#4aa3e0", sun: "#ffe08a", night: false, sunset: false };
+    if (h >= 17 && h < 20) return { sky: "#d46a4a", sun: "#ffbf3c", night: false, sunset: true };
+    return { sky: "#0b1530", sun: "#dce6ff", night: true, sunset: false };
   }
 
   function drawRoom() {
+    const pal = skyPalette();
     fill(0, 0, W, H, "#0b1020");
-    for (let x = 0; x < W; x += 16) {
-      fill(x, 0, 16, 214, x % 32 === 0 ? "#1a2744" : "#152038");
-      fill(x + 14, 0, 2, 214, "#243656");
-    }
-    fill(0, 212, W, 4, "#ff4fd8");
-    fill(0, 216, W, 3, "#3df0ff");
-    for (let y = 219; y < H; y += 18) {
-      for (let x = 0; x < W; x += 18) {
-        fill(x, y, 18, 18, ((x + y) / 18) % 2 === 0 ? "#3a2a4a" : "#433254");
-        fill(x, y, 18, 1, "#2a1e38");
+    fill(0, 0, W, 250, pal.sky);
+    for (let i = 0; i < 9; i++) {
+      const x = 40 + i * 150;
+      fill(x, 70, 70, 150, pal.night ? "#152038" : "#2a4a78");
+      for (let wy = 80; wy < 200; wy += 16) {
+        for (let wx = 8; wx < 60; wx += 14) {
+          const lit = pal.night ? ((wx + wy + i) % 3 !== 0) : ((wx + i) % 4 === 0);
+          fill(x + wx, wy, 8, 8, lit ? (pal.night ? "#ffe08a" : "#9ad7ff") : "#0d1a30");
+        }
       }
     }
-    fill(1188, 24, 70, 86, "#2a1840");
-    fill(1192, 28, 62, 78, "#3b2160");
-    fill(1206, 42, 34, 34, "#ff4fd8");
-    fill(1214, 50, 18, 18, "#3df0ff");
-    text("DESK", 1206, 96, "#f4d7ff", 10);
-    fill(40, 168, 18, 28, "#6b3f24");
-    fill(32, 132, 34, 40, "#1f8a4c");
-    fill(38, 118, 22, 22, "#39c46a");
+    fill(pal.sunset || pal.night ? 1180 : 180, 28, 28, 28, pal.sun);
+    if (pal.night) {
+      for (let i = 0; i < 18; i++) fill(30 + i * 70, 18 + (i % 3) * 8, 2, 2, "#fff");
+    } else {
+      fill(300, 36, 50, 12, "#f4f7ff");
+      fill(520, 48, 70, 14, "#e8eefc");
+    }
+    fill(0, 248, W, 6, "#ff4fd8");
+    fill(0, 254, W, 4, "#3df0ff");
+    for (let y = 258; y < H; y += 18) {
+      for (let x = 0; x < W; x += 18) {
+        fill(x, y, 18, 18, ((x + y) / 18) % 2 === 0 ? "#3a2a4a" : "#433254");
+      }
+    }
+    // rugs
+    fill(60, 470, 360, 28, "#5a2a3a");
+    fill(490, 470, 360, 28, "#2a3a5a");
+    fill(930, 470, 460, 28, "#3a4a2a");
+    fill(950, 820, 420, 36, "#6b3a22");
+    // props
+    fill(20, 270, 28, 70, "#4a5568");
+    fill(24, 278, 20, 8, "#39ff88");
+    fill(24, 292, 20, 8, "#ff4d6d");
+    fill(24, 306, 20, 8, "#ffbf3c");
+    fill(1380, 270, 36, 90, "#8aa0b8");
+    fill(1388, 258, 20, 18, "#3df0ff");
+    fill(40, 860, 26, 30, "#6b3f24");
+    fill(32, 828, 42, 36, "#1f8a4c");
+    fill(200, 860, 40, 28, "#2a3348");
+    fill(208, 848, 10, 14, "#dce6ff");
+    fill(250, 868, 8, 4, "rgba(255,255,255,0.35)");
+    // whiteboard
+    fill(40, 40, 240, 120, "#e8eefc");
+    text("KEY LEVELS", 52, 58, "#1a1208", 11);
+    const chart = live().chart || {};
+    (chart.monitors || []).slice(0, 3).forEach((m, i) => {
+      const lv = m.levels || m;
+      text((m.symbol || "") + " S " + Number(lv.support || 0).toFixed(1) + " R " + Number(lv.resistance || 0).toFixed(1), 52, 78 + i * 18, "#1a1208", 10);
+    });
+    // clock + market sign + wall TV
+    fill(1188, 36, 90, 90, "#1a2233");
+    fill(1196, 44, 74, 74, "#0b1220");
+    text(etNow().replace(" ET", ""), 1204, 86, "#9fffe0", 11);
+    const sign = marketSign();
+    fill(1040, 48, 130, 36, sign === "OPEN" ? "#0f3d28" : "#3d1520");
+    text(sign, 1054, 72, sign === "OPEN" ? "#39ff88" : "#ffbf3c", 12);
+    fill(300, 200, 280, 36, "#101826");
+    const news = ((live().news || {}).headlines || [])[0];
+    text(clipText((news && news.title) || "WALL TV · waiting on live headlines", 42), 308, 222, "#ffe7a8", 10);
   }
 
   function drawCandles(bars, x, y, w, h, opts) {
     opts = opts || {};
     fill(x, y, w, h, "#071018");
     if (!bars || !bars.length) {
-      text("LIVE…", x + 6, y + h / 2, "#89a", 9);
+      text("OFFLINE / STALE", x + 6, y + h / 2, "#ffbf3c", 9);
       return;
     }
     const view = opts.zoomRecent ? bars.slice(-Math.min(bars.length, opts.zoomRecent)) : bars;
-    const highs = view.map((b) => Number(b.high));
-    const lows = view.map((b) => Number(b.low));
-    let minP = Math.min.apply(null, lows);
-    let maxP = Math.max.apply(null, highs);
+    let minP = Math.min.apply(null, view.map((b) => Number(b.low)));
+    let maxP = Math.max.apply(null, view.map((b) => Number(b.high)));
     const levels = opts.levels || {};
-    ["support", "resistance", "vwap"].forEach((k) => {
-      if (levels[k]) {
-        minP = Math.min(minP, Number(levels[k]));
-        maxP = Math.max(maxP, Number(levels[k]));
-      }
+    ["support", "resistance", "vwap", "entry", "stop", "target"].forEach((k) => {
+      if (levels[k]) { minP = Math.min(minP, Number(levels[k])); maxP = Math.max(maxP, Number(levels[k])); }
     });
     const span = Math.max(0.01, maxP - minP);
-    const n = view.length;
-    const step = w / Math.max(n, 1);
+    const step = w / Math.max(view.length, 1);
     const yOf = (price) => y + 4 + (1 - (Number(price) - minP) / span) * (h - 8);
     view.forEach((b, i) => {
       const cx = x + i * step + step / 2;
       const up = Number(b.close) >= Number(b.open);
       ctx.strokeStyle = up ? "#39ff88" : "#ff4d6d";
-      ctx.beginPath();
-      ctx.moveTo(cx, yOf(b.high));
-      ctx.lineTo(cx, yOf(b.low));
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, yOf(b.high)); ctx.lineTo(cx, yOf(b.low)); ctx.stroke();
       fill(cx - Math.max(1, step * 0.28), Math.min(yOf(b.open), yOf(b.close)), Math.max(2, step * 0.56), Math.max(1, Math.abs(yOf(b.close) - yOf(b.open))), up ? "#39ff88" : "#ff4d6d");
     });
-    const drawLevel = (price, color, dash) => {
+    const line = (price, color) => {
       if (!price) return;
-      const ly = yOf(price);
-      ctx.strokeStyle = color;
-      ctx.setLineDash(dash || []);
-      ctx.beginPath();
-      ctx.moveTo(x + 2, ly);
-      ctx.lineTo(x + w - 2, ly);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(x + 2, yOf(price)); ctx.lineTo(x + w - 2, yOf(price)); ctx.stroke();
     };
-    if (opts.progress == null || opts.progress > 0.25) drawLevel(levels.support, "#39ff88", [4, 3]);
-    if (opts.progress == null || opts.progress > 0.5) drawLevel(levels.resistance, "#ff4d6d", [4, 3]);
-    if ((opts.progress == null || opts.progress > 0.7) && (levels.vwap_series || []).length) {
-      ctx.strokeStyle = "#ffbf3c";
-      ctx.beginPath();
-      const series = levels.vwap_series.slice(-view.length);
-      series.forEach((v, i) => {
-        const cx = x + i * step + step / 2;
-        if (i === 0) ctx.moveTo(cx, yOf(v));
-        else ctx.lineTo(cx, yOf(v));
-      });
-      ctx.stroke();
-    } else if (levels.vwap) {
-      drawLevel(levels.vwap, "#3df0ff", []);
+    line(levels.support, "#39ff88");
+    line(levels.resistance, "#ff4d6d");
+    line(levels.vwap, "#ffbf3c");
+    if (opts.tradeLines) {
+      line(levels.entry, "#3df0ff");
+      line(levels.stop, "#ff4d6d");
+      line(levels.target, "#39ff88");
     }
   }
 
@@ -223,65 +348,127 @@
     const symbol = big.symbol || screen.active_symbol || "NVDA";
     const bars = big.bars || screen.active_bars || [];
     const price = Number(big.price || (bars.length ? bars[bars.length - 1].close : 0));
-    fill(300, 18, 560, 176, "#0a0f18");
-    fill(306, 24, 548, 164, "#05080f");
-    fill(310, 28, 540, 18, "#101826");
-    text(symbol + " · " + (screen.interval || "15M") + " · ACTIVE SETUP", 316, 41, "#9fffe0", 11);
-    text((screen.source_label || "REAL DATA"), 700, 41, screen.real_data ? "#39ff88" : "#ffbf3c", 10);
-    drawCandles(bars, 314, 50, 470, 128, { ma: true });
-    fill(790, 50, 58, 128, "#081018");
-    fill(794, 104, 50, 18, price >= Number((bars[0] || {}).open || price) ? "#0f3d28" : "#3d1520");
-    text(price ? price.toFixed(2) : "--", 796, 117, "#ffbf3c", 11);
+    const ticket = ((live().chief || {}).ticket) || {};
+    fill(560, 28, 460, 190, "#0a0f18");
+    fill(566, 34, 448, 178, "#05080f");
+    text(symbol + " · GIANT WALL SCREEN", 576, 50, "#9fffe0", 12);
+    const badge = big.source_badge || screen.source_label || (screen.real_data ? "LIVE" : "OFFLINE / STALE");
+    text(badge, 860, 50, screen.real_data ? "#39ff88" : "#ffbf3c", 10);
+    text(big.price_timestamp || screen.price_timestamp || etNow(), 576, 66, "#8ea0c4", 10);
+    const levels = {
+      entry: tradeFx.mode ? ticket.entry : 0,
+      stop: tradeFx.mode ? ticket.stop : 0,
+      target: tradeFx.mode ? ticket.target : 0,
+    };
+    drawCandles(bars, 574, 74, 360, 126, { levels: levels, tradeLines: Boolean(tradeFx.mode) });
+    text(price ? price.toFixed(2) : "OFFLINE", 946, 140, screen.real_data ? "#ffbf3c" : "#ff4d6d", 14);
   }
 
   function drawMonitor(x, y, w, h, glow, active) {
     fill(x - 2, y - 2, w + 4, h + 4, "#1a2233");
-    fill(x, y, w, h, "#071018");
+    fill(x, y, w, h, active ? "#0b1a14" : "#071018");
     ctx.strokeStyle = active ? "#fff6c2" : (glow || "#3df0ff");
     ctx.lineWidth = active ? 2 : 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     ctx.lineWidth = 1;
+    if (!reduced()) {
+      ctx.globalAlpha = 0.08 + (Math.sin(performance.now() / 180) * 0.03);
+      for (let yy = y; yy < y + h; yy += 3) fill(x, yy, w, 1, "#000");
+      ctx.globalAlpha = 1;
+    }
   }
 
-  function drawCursorAndBar(x, y, w, h, ag) {
-    if (reduced()) return;
-    const cy = y + 6 + ag.cursor * (h - 14);
-    fill(x + w - 6, y + 4, 3, h - 8, "#1a2233");
-    fill(x + w - 6, y + 4 + ag.scroll * (h - 18), 3, 10, "#9ad7ff");
-    fill(x + 4 + ag.cursor * (w - 16), cy, 5, 5, "#fff6c2");
-    fill(x + 6 + ag.cursor * (w - 16), cy + 4, 2, 4, "#fff6c2");
+  function drawCharacter(id, x, y, look) {
+    const c = CAST[id];
+    const ag = agents[id];
+    const bob = reduced() ? 0 : Math.round(Math.sin(performance.now() / 220 + x) * 2);
+    const idleWalk = marketClosed() && !reduced() ? Math.round(Math.sin(ag.walk) * 10) : 0;
+    const hx = look * 4;
+    fill(x + 18 + idleWalk, y + 46 + bob, 36, 34, c.shirt);
+    fill(x + 22 + hx + idleWalk, y + 18 + bob, 28, 26, c.skin);
+    fill(x + 20 + hx + idleWalk, y + 12 + bob, 32, 12, c.hair);
+    if (c.cap) fill(x + 18 + hx + idleWalk, y + 10 + bob, 36, 8, "#1f8a4c");
+    if (c.glasses) {
+      fill(x + 26 + hx + idleWalk, y + 28 + bob, 8, 6, "#1a1a1a");
+      fill(x + 38 + hx + idleWalk, y + 28 + bob, 8, 6, "#1a1a1a");
+    } else {
+      fill(x + 28 + hx + idleWalk, y + 28 + bob, 4, 4, "#1a1a1a");
+      fill(x + 40 + hx + idleWalk, y + 28 + bob, 4, 4, "#1a1a1a");
+    }
+    if (c.headphones) {
+      fill(x + 16 + idleWalk, y + 22 + bob, 6, 16, "#222");
+      fill(x + 50 + idleWalk, y + 22 + bob, 6, 16, "#222");
+    }
+    const type = reduced() ? 0 : Math.round(Math.sin(performance.now() / 90) * 3);
+    fill(x + 8 + idleWalk, y + 58 + bob, 12, 8, c.skin);
+    fill(x + 52 + idleWalk, y + 58 + type + bob, 12, 8, c.skin);
+    fill(x + 22 + idleWalk, y + 80, 10, 16, "#1b2233");
+    fill(x + 40 + idleWalk, y + 80, 10, 16, "#1b2233");
+    fill(x + 10 + idleWalk, y + 96, 52, 8, "#2a3348");
+    fill(x - 4, y + 106, 90, 22, "#c9a227");
+    text(c.name.toUpperCase(), x + 8, y + 122, "#1a1208", 14);
+    if (hoverId === id) text(c.name + " · " + c.role, x - 4, y + 6, "#fff6c2", 12);
   }
 
-  function drawBot(x, y, color, look, bob) {
-    const dy = reduced() ? 0 : Math.round(Math.sin(bob) * 1);
-    const hx = look * 3;
-    fill(x + 10, y + 18 + dy, 18, 16, color);
-    fill(x + 12 + hx, y + 8 + dy, 14, 12, "#f2d2b6");
-    fill(x + 14 + hx + (look < 0 ? -1 : look > 0 ? 1 : 0), y + 12 + dy, 3, 3, "#1a1a1a");
-    fill(x + 21 + hx + (look < 0 ? -1 : look > 0 ? 1 : 0), y + 12 + dy, 3, 3, "#1a1a1a");
-    fill(x + 8, y + 34, 22, 8, "#2a3348");
-    fill(x + 6, y + 40, 4, 10, "#1b2233");
-    fill(x + 28, y + 40, 4, 10, "#1b2233");
+  function drawElijah() {
+    const spec = desks.chief;
+    const now = performance.now();
+    const stateName = elijah.state;
+    fill(spec.x + 150, spec.y + 70, 150, 70, "#6b3a22");
+    fill(spec.x + 160, spec.y + 62, 130, 12, "#8a4e2c");
+    fill(spec.x + 300, spec.y + 40, 10, 50, "#c9a227");
+    fill(spec.x + 286, spec.y + 32, 36, 12, "#ffe08a");
+    fill(spec.x + 40, spec.y + 88, 28, 50, "#1f8a4c");
+    fill(spec.x + 46, spec.y + 70, 16, 22, "#39c46a");
+    const lean = stateName === "LOCKED" ? 8 : 0;
+    const feetUp = stateName === "IDLE";
+    fill(spec.x + 188, spec.y + 78, 70, 50, "#c45f1c");
+    fill(spec.x + 198, spec.y + 58, 50, 24, "#e07a2f");
+    const look = elijah.lookDesk === "news" || elijah.lookDesk === "size" ? -1 : elijah.lookDesk === "chart" ? 1 : 0;
+    const bob = reduced() ? 0 : Math.round(Math.sin(now / 280) * 2);
+    fill(spec.x + 206 + lean, spec.y + 70 + bob, 36, 32, "#1d2a4a");
+    fill(spec.x + 210 + look * 4 + lean, spec.y + 42 + bob, 28, 26, "#e0b894");
+    fill(spec.x + 208 + look * 4 + lean, spec.y + 36 + bob, 32, 12, "#2a1a10");
+    fill(spec.x + 216 + look * 4 + lean, spec.y + 52 + bob, 4, 4, "#111");
+    fill(spec.x + 228 + look * 4 + lean, spec.y + 52 + bob, 4, 4, "#111");
+    if (feetUp) {
+      fill(spec.x + 250, spec.y + 58, 36, 10, "#1b2233");
+      fill(spec.x + 196, spec.y + 36, 10, 10, "#e0b894");
+      fill(spec.x + 240, spec.y + 36, 10, 10, "#e0b894");
+      if (!reduced() && Math.floor(now / 1800) % 4 === 0) fill(spec.x + 248, spec.y + 70, 10, 12, "#f4f0d8");
+    } else if (stateName === "LOCKED") {
+      fill(spec.x + 196, spec.y + 86, 12, 8, "#e0b894");
+      fill(spec.x + 236, spec.y + 86 + Math.round(Math.sin(now / 80) * 3), 12, 8, "#e0b894");
+      fill(spec.x + 214, spec.y + 18, 70, 16, "#fff6c2");
+      text("LOCKED IN", spec.x + 220, spec.y + 30, "#1a1208", 10);
+    } else if (stateName === "WIN") {
+      fill(spec.x + 236, spec.y + 28, 12, 22, "#e0b894");
+    } else if (stateName === "LOSS") {
+      fill(spec.x + 206 + Math.round(Math.sin(now / 60) * 4), spec.y + 42, 28, 26, "#e0b894");
+    }
+    fill(spec.x + 168, spec.y + 132, 110, 20, "#c9a227");
+    text("ELIJAH", spec.x + 190, spec.y + 146, "#1a1208", 13);
+    if (hoverId === "chief") text("Elijah · CHIEF", spec.x + 170, spec.y + 20, "#fff6c2", 12);
   }
 
   function drawSpeech(id) {
     const ag = agents[id];
     if (!ag.speech || ag.speechAlpha <= 0) return;
     const spec = desks[id];
-    const label = String(ag.speech).slice(0, 28);
-    const bw = Math.min(210, 16 + label.length * 6);
-    const bx = spec.x + 40;
-    const by = spec.y - 28;
+    const label = clipText(ag.speech, 28);
     ctx.globalAlpha = ag.speechAlpha;
-    fill(bx, by, bw, 18, "#f4f0d8");
-    fill(bx + 18, by + 18, 8, 6, "#f4f0d8");
-    text(label, bx + 6, by + 13, "#1a1208", 10);
+    fill(spec.x + 40, spec.y - 28, Math.min(240, 16 + label.length * 6), 18, "#f4f0d8");
+    text(label, spec.x + 46, spec.y - 15, "#1a1208", 10);
     ctx.globalAlpha = 1;
   }
 
-  function clipText(str, n) {
-    const s = String(str || "");
-    return s.length > n ? s.slice(0, n - 1) + "…" : s;
+  function drawDeskShell(id, drawMons) {
+    const spec = desks[id];
+    const ag = agents[id];
+    drawMons();
+    fill(spec.x + 8, spec.y + 118, spec.w - 24, 18, id === "chief" ? "#6b3a22" : "#6b3f24");
+    if (id !== "chief") drawCharacter(id, spec.x + spec.w / 2 - 40, spec.y + 78, ag.monitor - 1);
+    drawSpeech(id);
   }
 
   function drawNewsDesk() {
@@ -291,42 +478,17 @@
     const headlines = news.headlines || [];
     const article = news.article || {};
     const sentiment = news.sentiment || [];
-    fill(spec.x + 8, spec.y + 92, spec.w - 20, 10, "rgba(0,0,0,0.28)");
-    const mons = [
-      [spec.x, spec.y, 108, 70],
-      [spec.x + 116, spec.y - 10, 124, 80],
-      [spec.x + 248, spec.y, 108, 70],
-    ];
-    mons.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
-    // Mon 1 scrolling headlines, newest slide in at top
-    const slide = reduced() ? 0 : (ag.scroll * 14);
-    headlines.slice(0, 5).forEach((h, i) => {
-      text(clipText(h.title, 16), spec.x + 4, spec.y + 14 + i * 12 - slide, i === 0 ? "#fff6c2" : "#d7ffe8", 8);
+    const mons = [[spec.x, spec.y, 120, 86], [spec.x + 130, spec.y - 10, 140, 96], [spec.x + 280, spec.y, 120, 86]];
+    drawDeskShell("news", () => {
+      mons.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
+      headlines.slice(0, 5).forEach((h, i) => text(clipText(h.title, 16), spec.x + 4, spec.y + 16 + i * 14, "#d7ffe8", 9));
+      if (!headlines.length) text("FETCHING RSS", spec.x + 8, spec.y + 40, "#ffbf3c", 9);
+      const body = String(article.body || article.title || "Opening live article…");
+      (body.match(/.{1,18}/g) || []).slice(0, 6).forEach((ln, i) => text(ln, spec.x + 136, spec.y + 8 + i * 14, "#d7ffe8", 9));
+      sentiment.slice(0, 4).forEach((row, i) => {
+        text(row.symbol, spec.x + 286, spec.y + 18 + i * 16, "#b8ffd4", 9);
+      });
     });
-    if (!headlines.length) text(news.source === "degraded" ? "NEWS DEGRADED" : "FETCHING RSS", spec.x + 8, spec.y + 36, "#ffbf3c", 8);
-    // Mon 2 article scroll + highlights
-    const body = String(article.body || article.title || "Opening live article…");
-    const lines = body.match(/.{1,18}/g) || [];
-    const start = Math.floor(ag.articleScroll / 8) % Math.max(1, lines.length);
-    lines.slice(start, start + 6).forEach((ln, i) => {
-      const key = (article.key_lines || []).some((k) => ln && k.toLowerCase().includes(ln.toLowerCase().slice(0, 10)));
-      if (key) fill(spec.x + 120, spec.y + 2 + i * 12, 112, 11, "rgba(255,191,60,0.28)");
-      text(ln, spec.x + 122, spec.y + 12 + i * 12, key ? "#ffe7a8" : "#d7ffe8", 8);
-    });
-    // Mon 3 sentiment
-    sentiment.slice(0, 4).forEach((row, i) => {
-      const score = Number(row.score || 0);
-      text(row.symbol, spec.x + 252, spec.y + 16 + i * 14, "#b8ffd4", 8);
-      fill(spec.x + 286, spec.y + 8 + i * 14, 60, 8, "#1a2233");
-      fill(spec.x + 286, spec.y + 8 + i * 14, Math.max(2, ((score + 100) / 200) * 60), 8, score >= 0 ? "#39ff88" : "#ff4d6d");
-    });
-    const active = mons[ag.monitor];
-    drawCursorAndBar(active[0], active[1], active[2], active[3], ag);
-    fill(spec.x + 8, spec.y + 78, spec.w - 24, 16, "#6b3f24");
-    const look = ag.monitor - 1;
-    drawBot(spec.x + 150, spec.y + 78, spec.color, look, performance.now() / 190 + spec.x);
-    text("NEWS · " + (news.source || "live"), spec.x + 8, spec.y + 118, "#e8eefc", 12);
-    drawSpeech("news");
   }
 
   function drawSocialDesk() {
@@ -336,236 +498,132 @@
     const posts = social.posts || [];
     const reddit = social.reddit || [];
     const mentions = social.mentions || [];
-    fill(spec.x + 8, spec.y + 92, spec.w - 20, 10, "rgba(0,0,0,0.28)");
-    const mons = [
-      [spec.x, spec.y, 108, 70],
-      [spec.x + 116, spec.y - 10, 124, 80],
-      [spec.x + 248, spec.y, 108, 70],
-    ];
-    mons.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
-    const pOff = Math.floor(ag.scroll * Math.max(1, posts.length));
-    posts.slice(pOff, pOff + 4).forEach((p, i) => {
-      text(clipText("@" + (p.handle || "st") + " " + (p.text || ""), 16), spec.x + 4, spec.y + 16 + i * 14, "#ffe0b8", 8);
+    const mons = [[spec.x, spec.y, 120, 86], [spec.x + 130, spec.y - 10, 140, 96], [spec.x + 280, spec.y, 120, 86]];
+    drawDeskShell("social", () => {
+      mons.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
+      posts.slice(0, 4).forEach((p, i) => text(clipText((p.source_label || "") + " " + (p.text || ""), 16), spec.x + 4, spec.y + 16 + i * 16, "#ffe0b8", 8));
+      if (!posts.length) text("Loading social…", spec.x + 6, spec.y + 40, "#ffbf3c", 9);
+      reddit.slice(0, 4).forEach((r, i) => text(clipText((r.source_label || r.subreddit || "") + " " + r.title, 16), spec.x + 134, spec.y + 10 + i * 18, "#f4e4c8", 8));
+      if (!reddit.length) text("Loading community…", spec.x + 134, spec.y + 40, "#ffbf3c", 9);
+      const bars = (mentions[0] && mentions[0].bars) || mentions.map((m) => Number(m.count || 0));
+      const maxV = Math.max.apply(null, (bars.length ? bars : [1]).concat([1]));
+      (bars.length ? bars : [1, 1, 1, 1]).slice(-8).forEach((v, i) => {
+        const bh = Math.max(4, (v / maxV) * 56);
+        fill(spec.x + 286 + i * 12, spec.y + 74 - bh, 9, bh, "#ff9f43");
+      });
     });
-    if (!posts.length) text(social.source === "degraded" ? "SOCIAL DEGRADED" : "STOCKTWITS…", spec.x + 6, spec.y + 36, "#ffbf3c", 8);
-    const rOff = Math.floor(ag.articleScroll / 10) % Math.max(1, reddit.length || 1);
-    reddit.slice(rOff, rOff + 4).forEach((r, i) => {
-      text("▲" + (r.upvotes || 0), spec.x + 120, spec.y + 8 + i * 16, "#ffbf3c", 8);
-      text(clipText(r.title, 14), spec.x + 150, spec.y + 8 + i * 16, "#f4e4c8", 8);
-    });
-    if (!reddit.length) text(social.reddit_source === "degraded" ? "REDDIT DEGRADED" : "REDDIT…", spec.x + 124, spec.y + 36, "#ffbf3c", 8);
-    const bars = (mentions[0] && mentions[0].bars) || mentions.map((m) => Number(m.count || 0));
-    const maxV = Math.max.apply(null, bars.concat([1]));
-    bars.slice(-8).forEach((v, i) => {
-      const bh = Math.max(2, (v / maxV) * 48);
-      fill(spec.x + 254 + i * 12, spec.y + 62 - bh, 9, bh, Number((mentions[0] || {}).spike || 1) > 1.4 ? "#ff4d6d" : "#ff9f43");
-    });
-    const active = mons[ag.monitor];
-    drawCursorAndBar(active[0], active[1], active[2], active[3], ag);
-    fill(spec.x + 8, spec.y + 78, spec.w - 24, 16, "#6b3f24");
-    drawBot(spec.x + 150, spec.y + 78, spec.color, ag.monitor - 1, performance.now() / 175 + spec.x);
-    text("SOCIAL · " + (social.source || "live"), spec.x + 8, spec.y + 118, "#e8eefc", 12);
-    drawSpeech("social");
   }
 
   function chartMonitor(idx) {
     const chart = live().chart || {};
     const mons = chart.monitors || [];
     let mon = mons[idx] || {};
-    if (idx === 2 && agents.chart.goldCycle && (chart.cycle || [])[0]) {
-      mon = chart.cycle[0];
-    } else if (idx === 2 && mon.cycle_overlay && agents.chart.goldCycle) {
-      mon = mon.cycle_overlay;
-    }
+    if (idx === 2 && agents.chart.goldCycle && (chart.cycle || [])[0]) mon = chart.cycle[0];
     return mon;
   }
 
   function drawChartDesk() {
     const spec = desks.chart;
     const ag = agents.chart;
-    fill(spec.x + 8, spec.y + 92, spec.w - 20, 10, "rgba(0,0,0,0.28)");
-    const boxes = [
-      [spec.x, spec.y, 128, 74],
-      [spec.x + 136, spec.y - 10, 140, 84],
-      [spec.x + 284, spec.y, 128, 74],
-    ];
-    boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
-    boxes.forEach((m, i) => {
-      const mon = chartMonitor(i);
-      const progress = ag.monitor === i ? Math.min(1, (performance.now() % desks.chart.pace) / (desks.chart.pace * 0.7)) : 1;
-      drawCandles(mon.bars || [], m[0] + 2, m[1] + 12, m[2] - 4, m[3] - 14, {
-        levels: mon.levels || mon,
-        zoomRecent: 28,
-        progress: progress,
+    const boxes = [[spec.x, spec.y, 150, 90], [spec.x + 160, spec.y - 10, 160, 100], [spec.x + 330, spec.y, 150, 90]];
+    drawDeskShell("chart", () => {
+      boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
+      boxes.forEach((m, i) => {
+        const mon = chartMonitor(i);
+        drawCandles(mon.bars || [], m[0] + 2, m[1] + 22, m[2] - 4, m[3] - 26, { levels: mon.levels || mon, zoomRecent: 28 });
+        text(clipText((mon.label || mon.symbol || "CHART") + " " + (mon.price_timestamp || ""), 22), m[0] + 4, m[1] + 12, "#d7ffe8", 8);
+        text(mon.last ? Number(mon.last).toFixed(2) : "OFFLINE", m[0] + 4, m[1] + m[3] - 6, mon.live === false ? "#ffbf3c" : "#fff6c2", 9);
       });
-      text(clipText(mon.label || mon.symbol || "CHART", 16), m[0] + 4, m[1] + 10, "#d7ffe8", 8);
     });
-    const active = boxes[ag.monitor];
-    drawCursorAndBar(active[0], active[1], active[2], active[3], ag);
-    fill(spec.x + 8, spec.y + 78, spec.w - 24, 16, "#6b3f24");
-    drawBot(spec.x + 180, spec.y + 78, spec.color, ag.monitor - 1, performance.now() / 210 + spec.x);
-    text("CHART · S/R · VWAP", spec.x + 8, spec.y + 118, "#e8eefc", 12);
-    drawSpeech("chart");
   }
 
   function drawSizeDesk() {
     const spec = desks.size;
-    const ag = agents.size;
     const size = live().size || {};
     const steps = size.steps || [];
     const meter = size.risk_meter || {};
-    fill(spec.x + 8, spec.y + 92, spec.w - 20, 10, "rgba(0,0,0,0.28)");
-    const mons = [
-      [spec.x, spec.y, 150, 74],
-      [spec.x + 160, spec.y - 8, 190, 82],
-    ];
-    mons.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i || (i === 1 && ag.monitor === 2)));
-    const typed = Math.floor(ag.typed);
-    steps.slice(0, Math.max(1, typed)).forEach((st, i) => {
-      text(st.label, spec.x + 8, spec.y + 16 + i * 12, "#9fe7ff", 8);
-      text(clipText(st.value, 14), spec.x + 78, spec.y + 16 + i * 12, "#e8eefc", 8);
+    drawDeskShell("size", () => {
+      drawMonitor(spec.x, spec.y, 180, 96, spec.color, true);
+      drawMonitor(spec.x + 190, spec.y - 8, 190, 104, spec.color, false);
+      steps.slice(0, 6).forEach((st, i) => {
+        text(st.label, spec.x + 8, spec.y + 16 + i * 13, "#9fe7ff", 9);
+        text(clipText(st.value, 14), spec.x + 88, spec.y + 16 + i * 13, "#e8eefc", 9);
+      });
+      const val = Number(meter.value || 0);
+      fill(spec.x + 204, spec.y + 28, 160, 14, "#1a2233");
+      fill(spec.x + 204, spec.y + 28, Math.max(4, val / 100 * 160), 14, meter.color === "red" ? "#ff4d6d" : "#39ff88");
+      text((meter.color || "green").toUpperCase() + " " + val.toFixed(0) + "%", spec.x + 204, spec.y + 62, "#e8eefc", 11);
     });
-    const val = Number(meter.value || 0);
-    const color = meter.color === "red" ? "#ff4d6d" : meter.color === "yellow" ? "#ffbf3c" : "#39ff88";
-    text("RISK METER", spec.x + 170, spec.y + 14, "#c8f1ff", 9);
-    fill(spec.x + 170, spec.y + 24, 160, 14, "#1a2233");
-    fill(spec.x + 170, spec.y + 24, Math.max(4, val / 100 * 160), 14, color);
-    const needleX = spec.x + 170 + (val / 100) * 160;
-    fill(needleX, spec.y + 20, 3, 22, "#fff6c2");
-    text((meter.color || "green").toUpperCase() + " " + val.toFixed(0) + "%", spec.x + 170, spec.y + 56, color, 10);
-    text(size.size_label || "", spec.x + 170, spec.y + 70, "#e8eefc", 9);
-    const active = mons[Math.min(ag.monitor, 1)];
-    drawCursorAndBar(active[0], active[1], active[2], active[3], ag);
-    fill(spec.x + 8, spec.y + 78, spec.w - 24, 16, "#6b3f24");
-    drawBot(spec.x + 150, spec.y + 78, spec.color, ag.monitor === 0 ? -1 : 1, performance.now() / 200 + spec.x);
-    text("SIZE / RISK · 1% ATR", spec.x + 8, spec.y + 118, "#e8eefc", 12);
-    drawSpeech("size");
   }
 
   function drawVetDesk() {
     const spec = desks.vet;
-    const ag = agents.vet;
     const vet = live().vet || {};
-    const items = vet.items || [];
-    fill(spec.x + 8, spec.y + 92, spec.w - 20, 10, "rgba(0,0,0,0.28)");
-    const mons = [
-      [spec.x, spec.y, 200, 78],
-      [spec.x + 210, spec.y - 6, 140, 84],
-    ];
-    mons.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i || (i === 1 && ag.monitor === 2)));
-    const shown = Math.min(items.length, Math.floor(ag.vetTick));
-    items.slice(0, 6).forEach((it, i) => {
-      const done = i < shown;
-      const mark = !done ? "·" : it.status === "pass" ? "✓" : it.status === "fail" ? "✗" : "…";
-      const col = !done ? "#8ea0c4" : it.status === "pass" ? "#39ff88" : it.status === "fail" ? "#ff4d6d" : "#ffbf3c";
-      text(mark + " " + clipText(it.label, 22), spec.x + 6, spec.y + 14 + i * 11, col, 8);
+    drawDeskShell("vet", () => {
+      drawMonitor(spec.x, spec.y, 230, 100, spec.color, true);
+      drawMonitor(spec.x + 240, spec.y - 6, 150, 106, spec.color, false);
+      (vet.items || []).slice(0, 6).forEach((it, i) => {
+        const col = it.status === "pass" ? "#39ff88" : it.status === "fail" ? "#ff4d6d" : "#ffbf3c";
+        text((it.status === "pass" ? "✓ " : "· ") + clipText(it.label, 24), spec.x + 6, spec.y + 16 + i * 13, col, 9);
+      });
+      text(vet.verdict || "PENDING", spec.x + 250, spec.y + 36, "#f0ddff", 14);
     });
-    const verdict = shown >= 6 ? (vet.verdict || "PENDING") : "CHECKING";
-    text(verdict, spec.x + 230, spec.y + 28, verdict === "APPROVE" ? "#39ff88" : verdict === "SKIP" ? "#ff4d6d" : "#ffbf3c", 12);
-    text((vet.summary || ""), spec.x + 220, spec.y + 50, "#f0ddff", 9);
-    const active = mons[Math.min(ag.monitor, 1)];
-    drawCursorAndBar(active[0], active[1], active[2], active[3], ag);
-    fill(spec.x + 8, spec.y + 78, spec.w - 24, 16, "#6b3f24");
-    drawBot(spec.x + 150, spec.y + 78, spec.color, ag.monitor === 0 ? -1 : 1, performance.now() / 230 + spec.x);
-    text("VET · LIVE CHECKLIST", spec.x + 8, spec.y + 118, "#e8eefc", 12);
-    drawSpeech("vet");
   }
 
-  function drawChief() {
+  function drawChiefDesk() {
     const spec = desks.chief;
-    const ag = agents.chief;
     const chief = live().chief || {};
     const ticket = chief.ticket || {};
-    const positions = chief.positions || [];
+    const boxes = [[spec.x, spec.y - 4, 140, 86], [spec.x + 150, spec.y - 12, 150, 94], [spec.x + 310, spec.y - 4, 140, 86]];
+    boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, agents.chief.monitor === i));
+    if (tradeFx.mode === "open") boxes.forEach((m) => { ctx.globalAlpha = 0.25; fill(m[0], m[1], m[2], m[3], "#fff6c2"); ctx.globalAlpha = 1; });
+    text("ORDER TICKET", spec.x + 6, spec.y + 12, "#ffe7b0", 9);
+    text((ticket.side || "—") + " " + (ticket.ticker || ""), spec.x + 6, spec.y + 28, "#fff6c2", 11);
+    text((ticket.status || "") + " QTY " + (ticket.qty || 0), spec.x + 6, spec.y + 44, "#e8eefc", 9);
+    text("IN " + Number(ticket.entry || 0).toFixed(2), spec.x + 6, spec.y + 58, "#9fffe0", 9);
     const pnl = chief.pnl || {};
-    fill(spec.x + 10, spec.y + 108, spec.w - 20, 12, "rgba(0,0,0,0.28)");
-    fill(spec.x + 142, spec.y + 28, 66, 56, "#e07a2f");
-    fill(spec.x + 150, spec.y + 16, 50, 20, "#f0a050");
-    fill(spec.x + 138, spec.y + 70, 74, 10, "#c45f1c");
-    const look = ag.monitor - 1;
-    const dy = reduced() ? 0 : Math.round(Math.sin(performance.now() / 240) * 1);
-    const hx = look * 3;
-    fill(spec.x + 164, spec.y + 42 + dy, 22, 18, "#1d2a4a");
-    fill(spec.x + 166 + hx, spec.y + 30 + dy, 18, 14, "#f2d2b6");
-    fill(spec.x + 170 + hx, spec.y + 35 + dy, 3, 3, "#111");
-    fill(spec.x + 178 + hx, spec.y + 35 + dy, 3, 3, "#111");
-    fill(spec.x + 158, spec.y + 12, 44, 12, "#ffb347");
-    text("CHIEF", spec.x + 164, spec.y + 22, "#2a1808", 9);
-
-    const boxes = [
-      [spec.x, spec.y - 4, 120, 70],
-      [spec.x + 128, spec.y - 12, 124, 78],
-      [spec.x + 260, spec.y - 4, 116, 70],
-    ];
-    boxes.forEach((m, i) => drawMonitor(m[0], m[1], m[2], m[3], spec.color, ag.monitor === i));
-    text("ORDER TICKET", spec.x + 6, spec.y + 10, "#ffe7b0", 8);
-    text((ticket.side || "—") + " " + (ticket.ticker || ""), spec.x + 6, spec.y + 24, "#fff6c2", 10);
-    text("QTY " + (ticket.qty || 0) + "  " + (ticket.status || ""), spec.x + 6, spec.y + 38, "#e8eefc", 8);
-    text("IN " + Number(ticket.entry || 0).toFixed(2), spec.x + 6, spec.y + 50, "#9fffe0", 8);
-    text("SL " + Number(ticket.stop || 0).toFixed(2) + " TP " + Number(ticket.target || 0).toFixed(2), spec.x + 6, spec.y + 62, "#ffd0d8", 8);
-    text("POSITIONS", spec.x + 134, spec.y + 4, "#ffe7b0", 8);
-    if (!positions.length) text("FLAT BOOK", spec.x + 134, spec.y + 28, "#8ea0c4", 9);
-    positions.slice(0, 3).forEach((p, i) => {
-      text((p.symbol || "") + " " + (p.qty || 0), spec.x + 134, spec.y + 20 + i * 14, "#e8eefc", 8);
-    });
-    const upl = Number(pnl.unrealized || 0);
-    const rpl = Number(pnl.realized || 0);
-    text("LIVE P&L", spec.x + 266, spec.y + 12, "#ffe7b0", 8);
-    text("U " + (upl >= 0 ? "+" : "") + upl.toFixed(2), spec.x + 266, spec.y + 30, upl >= 0 ? "#39ff88" : "#ff4d6d", 10);
-    text("R " + (rpl >= 0 ? "+" : "") + rpl.toFixed(2), spec.x + 266, spec.y + 46, rpl >= 0 ? "#39ff88" : "#ff4d6d", 10);
-    const active = boxes[ag.monitor];
-    drawCursorAndBar(active[0], active[1], active[2], active[3], ag);
-
-    fill(spec.x + 18, spec.y + 78, spec.w - 36, 22, "#6b3a22");
-    fill(spec.x + 18, spec.y + 76, spec.w - 36, 4, "#8a4e2c");
-    fill(spec.x + 28, spec.y + 68, 16, 10, "#222");
-    fill(spec.x + 32, spec.y + 64, 8, 6, "#444");
-    fill(spec.x + 70, spec.y + 66, 28, 12, "#f4f0d8");
-    fill(spec.x + 300, spec.y + 50, 6, 26, "#c9a227");
-    fill(spec.x + 290, spec.y + 44, 26, 10, "#ffe08a");
-    fill(spec.x + 282, spec.y + 54, 42, 28, "rgba(255, 210, 90, 0.12)");
-    text("CHIEF · TICKET / BOOK / P&L", spec.x + 8, spec.y + 122, "#e8eefc", 12);
+    text("LIVE P&L", spec.x + 318, spec.y + 16, "#ffe7b0", 9);
+    text("U " + Number(pnl.unrealized || 0).toFixed(2), spec.x + 318, spec.y + 36, "#39ff88", 11);
+    text("EQ " + Number(pnl.equity || 0).toFixed(0), spec.x + 318, spec.y + 54, "#e8eefc", 10);
+    drawElijah();
     drawSpeech("chief");
   }
 
-  function drawPackets() {
-    if (reduced()) return;
-    packets.forEach((p) => fill(p.x, p.y, 6, 6, p.color));
-  }
-  function spawnPipeline(pipeline) {
-    if (reduced()) return;
-    const path = [
-      { x: 200, y: 300 },
-      { x: 600, y: 300 },
-      { x: 200, y: 560 },
-      { x: 600, y: 560 },
-      { x: 1000, y: 540 },
-      { x: 560, y: 90 },
-    ];
-    packets.push({ i: 0, x: path[0].x, y: path[0].y, color: "#fff", path: path, symbol: pipeline && pipeline.symbol });
-  }
-  function stepPackets() {
-    packets.forEach((p) => {
-      const next = p.path[Math.min(p.i + 1, p.path.length - 1)];
-      p.x += (next.x - p.x) * 0.08;
-      p.y += (next.y - p.y) * 0.08;
-      if (Math.hypot(next.x - p.x, next.y - p.y) < 6) p.i += 1;
+  function drawPapers() {
+    papers.forEach((p) => {
+      const t = p.t;
+      const x = p.x1 + (p.x2 - p.x1) * t;
+      const y = p.y1 + (p.y2 - p.y1) * t - Math.sin(t * Math.PI) * 50;
+      fill(x, y, 14, 10, "#f4f0d8");
+      fill(x + 2, y + 3, 10, 1, "#1a1208");
     });
-    packets = packets.filter((p) => p.i < p.path.length - 1);
+    confetti.forEach((c) => fill(c.x, c.y, 4, 4, c.color));
   }
 
   function hitTest(mx, my) {
     for (const id of DESK_ORDER) {
       const d = desks[id];
-      const h = id === "chief" ? 140 : 128;
-      if (mx >= d.x - 6 && mx <= d.x + d.w && my >= d.y - 32 && my <= d.y + h) return id;
+      if (mx >= d.x - 6 && mx <= d.x + d.w && my >= d.y - 36 && my <= d.y + 160) return id;
     }
-    if (mx >= 300 && mx <= 860 && my >= 18 && my <= 194) return "screen";
+    if (mx >= 560 && mx <= 1020 && my >= 28 && my <= 218) return "screen";
+    if (mx >= 40 && mx <= 280 && my >= 40 && my <= 160) return "whiteboard";
+    if (mx >= 1188 && mx <= 1278 && my >= 36 && my <= 126) return "clock";
+    if (mx >= 1040 && mx <= 1170 && my >= 48 && my <= 84) return "sign";
+    if (mx >= 20 && mx <= 48 && my >= 270 && my <= 340) return "rack";
     return null;
   }
   function canvasPoint(ev) {
     const rect = canvas.getBoundingClientRect();
     return { x: ((ev.clientX - rect.left) / rect.width) * W, y: ((ev.clientY - rect.top) / rect.height) * H };
+  }
+  function tooltipText(id) {
+    if (CAST[id]) return CAST[id].name + " · " + CAST[id].role + " desk";
+    if (id === "screen") return "Giant Wall Screen · live candles and trade levels";
+    if (id === "whiteboard") return "Whiteboard · live BTC / QQQ / NVDA support and resistance";
+    if (id === "clock") return "Wall clock · " + etNow();
+    if (id === "sign") return "Market status · " + marketSign();
+    if (id === "rack") return "Server rack · live feed health";
+    return "";
   }
 
   function inspectScreen() {
@@ -573,13 +631,10 @@
     const data = ((screen.desks || {}).big_screen) || {};
     inspector.hidden = false;
     inspectorTitle.textContent = "GIANT WALL SCREEN";
-    const bars = data.bars || screen.active_bars || [];
-    inspectorBody.innerHTML = `<p><strong>${data.symbol || screen.active_symbol || "NVDA"}</strong> · ${screen.source_label || ""}</p>
-      <p>Last $${Number(data.price || 0).toFixed(2)} · ${Number(data.change_pct || 0).toFixed(2)}%</p>
-      <p>${bars.length} real candles on the wall screen.</p>`;
+    inspectorBody.innerHTML = `<p><strong>${data.symbol || screen.active_symbol || "NVDA"}</strong> · ${data.source_badge || screen.source_label || ""}</p>
+      <p>Last $${Number(data.price || 0).toFixed(2)} · ${data.price_timestamp || ""}</p>`;
   }
   function closeInspector() { inspector.hidden = true; }
-
   function escapeHtml(s) {
     return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
@@ -587,108 +642,76 @@
   function renderZoom(id) {
     const data = live();
     const titles = {
-      news: "NEWS DESK · LIVE HEADLINES / ARTICLE / SENTIMENT",
-      social: "SOCIAL DESK · STOCKTWITS / REDDIT / MENTIONS",
-      chart: "CHART DESK · BTC 1m / NQ 5m / GOLD 15m",
-      size: "SIZE / RISK DESK · ATR CALCULATOR / RISK METER",
-      vet: "VET DESK · LIVE TRADE-IDEA CHECKLIST",
-      chief: "CHIEF DESK · ORDER TICKET / POSITIONS / P&L",
+      news: "CRAY · NEWS DESK · LIVE HEADLINES / ARTICLE / SENTIMENT",
+      social: "ALEX · SOCIAL DESK · STOCKTWITS / COMMUNITY / MENTIONS",
+      chart: "AJ · CHART DESK · BTC 1m / NQ 5m / GOLD 15m",
+      size: "AIDEN · SIZE / RISK DESK · ATR CALCULATOR / RISK METER",
+      vet: "TIM · VET DESK · LIVE TRADE-IDEA CHECKLIST",
+      chief: "ELIJAH · CHIEF DESK · ORDER TICKET / POSITIONS / P&L",
     };
+    if (id === "chart") {
+      const labels = [0, 1, 2].map((i) => (chartMonitor(i).label || chartMonitor(i).symbol || "CHART"));
+      titles.chart = "AJ · CHART DESK · " + labels.join(" / ");
+    }
     zoomTitle.textContent = titles[id] || "LIVE DESK MONITORS";
     let html = "";
     if (id === "news") {
       const news = data.news || {};
       html += `<section class="zoom-monitor"><h3>MONITOR 1 · HEADLINE FEED · ${escapeHtml(news.source)}</h3><div class="zoom-scroll">`;
       (news.headlines || []).forEach((h) => {
-        html += `<div class="headline-row"><strong>${escapeHtml(h.title)}</strong><div class="muted-line">${escapeHtml(h.source)} · ${escapeHtml(h.symbol || "")} · ${escapeHtml(h.published || "")}</div></div>`;
+        html += `<div class="headline-row"><strong>${escapeHtml(h.title)}</strong><div class="muted-line">${escapeHtml(h.source)} · ${escapeHtml(h.published || "")}</div></div>`;
       });
-      if (!(news.headlines || []).length) html += `<p class="source-flag">No live headlines yet (${escapeHtml(news.source || "pending")}).</p>`;
       html += `</div></section>`;
       const art = news.article || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 2 · ARTICLE READER</h3><div class="zoom-scroll"><p><strong>${escapeHtml(art.title || "Waiting for article")}</strong></p>`;
-      (art.key_lines || []).forEach((ln) => { html += `<div class="key-line">${escapeHtml(ln)}</div>`; });
-      html += `<p>${escapeHtml(art.body || "")}</p></div></section>`;
+      html += `<section class="zoom-monitor"><h3>MONITOR 2 · ARTICLE READER</h3><div class="zoom-scroll"><p><strong>${escapeHtml(art.title || "Waiting for article")}</strong></p><p>${escapeHtml(art.body || "")}</p></div></section>`;
       html += `<section class="zoom-monitor"><h3>MONITOR 3 · SENTIMENT</h3><div class="zoom-scroll">`;
-      (news.sentiment || []).forEach((row) => {
-        const score = Number(row.score || 0);
-        const pct = ((score + 100) / 200) * 100;
-        html += `<div class="sent-bar"><span>${escapeHtml(row.symbol)}</span><div class="sent-track"><div class="sent-fill" style="width:${pct}%;background:${score >= 0 ? "#39ff88" : "#ff4d6d"}"></div></div><strong>${score}</strong></div>`;
-      });
+      (news.sentiment || []).forEach((row) => { html += `<div class="headline-row"><strong>${escapeHtml(row.symbol)}</strong> ${Number(row.score || 0)}</div>`; });
       html += `</div></section>`;
     } else if (id === "social") {
       const social = data.social || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · X / STOCKTWITS · ${escapeHtml(social.source)}</h3><div class="zoom-scroll">`;
+      html += `<section class="zoom-monitor"><h3>MONITOR 1 · SOCIAL STREAM · ${escapeHtml(social.source)}</h3><div class="zoom-scroll">`;
       (social.posts || []).forEach((p) => {
-        html += `<div class="post-row"><strong>@${escapeHtml(p.handle)}</strong> · ${escapeHtml((p.cashtags || []).map((c) => "$" + c).join(" "))}
-          <div>${escapeHtml(p.text)}</div><div class="muted-line">${escapeHtml(p.source_label || p.source)} · ${escapeHtml(p.created_at)}</div></div>`;
+        html += `<div class="post-row"><strong>@${escapeHtml(p.handle)}</strong><div>${escapeHtml(p.text)}</div><div class="muted-line">${escapeHtml(p.source_label || p.source)} · ${escapeHtml(p.created_at)}</div></div>`;
       });
-      if (!(social.posts || []).length) html += `<p class="source-flag">Social stream ${escapeHtml(social.source || "pending")} — no fabricated posts.</p>`;
-      html += `</div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 2 · REDDIT · ${escapeHtml(social.reddit_source)}</h3><div class="zoom-scroll">`;
+      if (!(social.posts || []).length) html += `<p class="source-flag">Social stream ${escapeHtml(social.source || "pending")}.</p>`;
+      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 2 · COMMUNITY · ${escapeHtml(social.reddit_source)}</h3><div class="zoom-scroll">`;
       (social.reddit || []).forEach((r) => {
-        html += `<div class="reddit-row"><span class="upvote-badge">▲ ${Number(r.upvotes || 0)}</span> r/${escapeHtml(r.subreddit)}
-          <div><strong>${escapeHtml(r.title)}</strong></div>
-          <div class="muted-line">${Number(r.comments || 0)} comments · ${(r.tickers || []).map((t) => "$" + t).join(" ")}</div></div>`;
+        html += `<div class="reddit-row"><span class="upvote-badge">▲ ${Number(r.upvotes || 0)}</span> ${escapeHtml(r.source_label || ("r/" + r.subreddit))}
+          <div><strong>${escapeHtml(r.title)}</strong></div></div>`;
       });
-      if (!(social.reddit || []).length) html += `<p class="source-flag">Reddit source ${escapeHtml(social.reddit_source || "degraded")}. Live JSON/RSS unavailable in this environment; no fake threads are shown.</p>`;
-      html += `</div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 3 · MENTION VOLUME</h3><div class="zoom-scroll">`;
+      if (!(social.reddit || []).length) html += `<p class="source-flag">Community source ${escapeHtml(social.reddit_source || "pending")}.</p>`;
+      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 3 · MENTION VOLUME</h3><div class="zoom-scroll">`;
       (social.mentions || []).forEach((m) => {
-        html += `<div class="headline-row"><strong>$${escapeHtml(m.symbol)}</strong> count ${Number(m.count || 0)} · spike ${Number(m.spike || 1).toFixed(2)}x
-          <div class="muted-line">rolling bars: ${(m.bars || []).join(" · ")}</div></div>`;
+        html += `<div class="headline-row"><strong>$${escapeHtml(m.symbol)}</strong> count ${Number(m.count || 0)} · spike ${Number(m.spike || 1).toFixed(2)}x</div>`;
       });
       html += `</div></section>`;
     } else if (id === "chart") {
       ["0", "1", "2"].forEach((idx) => {
         const mon = chartMonitor(Number(idx));
-        html += `<section class="zoom-monitor"><h3>${escapeHtml(mon.label || mon.symbol || "CHART")} · ${escapeHtml(mon.source || "")}</h3>
+        html += `<section class="zoom-monitor"><h3>${escapeHtml(mon.label || mon.symbol || "CHART")} · ${escapeHtml(mon.source_badge || mon.source || "")}</h3>
           <canvas class="zoom-chart" data-idx="${idx}" width="400" height="240"></canvas>
-          <div class="zoom-scroll"><p>Support ${Number((mon.levels || mon).support || 0).toFixed(4)} · Resistance ${Number((mon.levels || mon).resistance || 0).toFixed(4)} · VWAP ${Number((mon.levels || mon).vwap || 0).toFixed(4)}</p>
-          <p>${(mon.levels || mon).breakout ? "BREAKOUT detected" : "No breakout"} · ${(mon.levels || mon).retest ? "RETEST" : "no retest"} · last ${Number(mon.last || 0).toFixed(4)}</p></div></section>`;
+          <div class="zoom-scroll"><p>Last ${mon.last ? Number(mon.last).toFixed(4) : "OFFLINE / STALE"} · ${escapeHtml(mon.price_timestamp || "")}</p>
+          <p>Support ${Number((mon.levels || mon).support || 0).toFixed(4)} · Resistance ${Number((mon.levels || mon).resistance || 0).toFixed(4)}</p></div></section>`;
       });
     } else if (id === "size") {
       const size = data.size || {};
-      const meter = size.risk_meter || {};
       html += `<section class="zoom-monitor"><h3>MONITOR 1 · LIVE CALCULATOR</h3><div class="zoom-scroll">`;
       (size.steps || []).forEach((st) => { html += `<div class="headline-row"><strong>${escapeHtml(st.label)}</strong> ${escapeHtml(st.value)}</div>`; });
-      html += `<p>Entry ${Number(size.entry || 0).toFixed(4)} · Stop ${Number(size.stop || 0).toFixed(4)} · Target ${Number(size.target || 0).toFixed(4)}</p></div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 2 · RISK METER</h3><div class="zoom-scroll">
-        <p>Meter ${Number(meter.value || 0).toFixed(1)}% · <strong>${escapeHtml((meter.color || "green").toUpperCase())}</strong></p>
-        <div class="risk-meter-zoom"><div style="width:${Number(meter.value || 0)}%;background:${meter.color === "red" ? "#ff4d6d" : meter.color === "yellow" ? "#ffbf3c" : "#39ff88"}"></div></div>
-        <p>Exposure ${Number(meter.exposure_pct || 0).toFixed(2)}% · Drawdown ${Number(meter.drawdown_pct || 0).toFixed(2)}% · Positions ${Number(meter.open_positions || 0)}</p>
-        </div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 3 · SIZE OUTPUT</h3><div class="zoom-scroll"><p><strong>${escapeHtml(size.size_label || "")}</strong></p>
-        <p>Balance $${Number(size.balance || 0).toLocaleString()} · ATR(14) ${Number(size.atr || 0).toFixed(4)} · 1% risk $${Number(size.risk_dollars || 0).toFixed(2)}</p></div></section>`;
+      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 2 · RISK METER</h3><div class="zoom-scroll"><p>${escapeHtml(((size.risk_meter || {}).color || "green").toUpperCase())}</p></div></section>`;
+      html += `<section class="zoom-monitor"><h3>MONITOR 3 · SIZE OUTPUT</h3><div class="zoom-scroll"><p>${escapeHtml(size.size_label || "")}</p></div></section>`;
     } else if (id === "vet") {
       const vet = data.vet || {};
       html += `<section class="zoom-monitor"><h3>MONITOR 1 · CHECKLIST</h3><div class="zoom-scroll">`;
-      (vet.items || []).forEach((it) => {
-        const cls = it.status === "pass" ? "check-pass" : it.status === "fail" ? "check-fail" : "check-pending";
-        const mark = it.status === "pass" ? "✓" : it.status === "fail" ? "✗" : "…";
-        html += `<div class="check-row ${cls}"><strong>${mark} ${escapeHtml(it.label)}</strong><div>${escapeHtml(it.observed)}</div><div class="muted-line">${escapeHtml(it.reason)}</div></div>`;
-      });
-      html += `</div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 2 · VERDICT</h3><div class="zoom-scroll"><p><strong>${escapeHtml(vet.verdict || "PENDING")}</strong></p><p>${escapeHtml(vet.summary || "")}</p><p>${escapeHtml(vet.symbol || "")}</p></div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 3 · OBSERVED INPUTS</h3><div class="zoom-scroll"><p>Pass ${vet.pass_count || 0} / ${vet.total || 6}</p><p>Fail ${vet.fail_count || 0} · Pending ${vet.pending_count || 0}</p></div></section>`;
+      (vet.items || []).forEach((it) => { html += `<div class="check-row"><strong>${escapeHtml(it.label)}</strong><div>${escapeHtml(it.observed)}</div></div>`; });
+      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 2 · VERDICT</h3><div class="zoom-scroll"><p>${escapeHtml(vet.verdict || "")}</p></div></section>`;
+      html += `<section class="zoom-monitor"><h3>MONITOR 3 · INPUTS</h3><div class="zoom-scroll"><p>Pass ${vet.pass_count || 0}</p></div></section>`;
     } else if (id === "chief") {
       const chief = data.chief || {};
       const t = chief.ticket || {};
-      const pnl = chief.pnl || {};
-      html += `<section class="zoom-monitor"><h3>MONITOR 1 · ORDER TICKET</h3><div class="zoom-scroll">
-        <p><strong>${escapeHtml(t.side)} ${escapeHtml(t.ticker)}</strong> · ${escapeHtml(t.status)}</p>
-        <p>Qty ${escapeHtml(t.qty)} · Entry ${Number(t.entry || 0).toFixed(4)}</p>
-        <p>Stop ${Number(t.stop || 0).toFixed(4)} · Target ${Number(t.target || 0).toFixed(4)}</p></div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 2 · OPEN POSITIONS</h3><div class="zoom-scroll">`;
-      (chief.positions || []).forEach((p) => {
-        html += `<div class="pos-row"><strong>${escapeHtml(p.symbol)}</strong> ${escapeHtml(p.side)} ${escapeHtml(p.qty)} @ ${Number(p.avg_entry_price || 0).toFixed(2)}
-          <div class="${Number(p.unrealized_pl || 0) >= 0 ? "pnl-pos" : "pnl-neg"}">uPL ${Number(p.unrealized_pl || 0).toFixed(2)}</div></div>`;
-      });
-      if (!(chief.positions || []).length) html += `<p>No open positions on the live/paper book.</p>`;
-      html += `</div></section>`;
-      html += `<section class="zoom-monitor"><h3>MONITOR 3 · LIVE P&amp;L</h3><div class="zoom-scroll">
-        <p class="${Number(pnl.unrealized || 0) >= 0 ? "pnl-pos" : "pnl-neg"}">Unrealized ${Number(pnl.unrealized || 0).toFixed(2)}</p>
-        <p class="${Number(pnl.realized || 0) >= 0 ? "pnl-pos" : "pnl-neg"}">Realized ${Number(pnl.realized || 0).toFixed(2)}</p>
-        <p>Day ${Number(pnl.day || 0).toFixed(2)} · Equity $${Number(pnl.equity || 0).toLocaleString()}</p></div></section>`;
+      html += `<section class="zoom-monitor"><h3>MONITOR 1 · ORDER TICKET</h3><div class="zoom-scroll"><p><strong>${escapeHtml(t.side)} ${escapeHtml(t.ticker)}</strong> · ${escapeHtml(t.status)}</p></div></section>`;
+      html += `<section class="zoom-monitor"><h3>MONITOR 2 · POSITIONS</h3><div class="zoom-scroll">`;
+      (chief.positions || []).forEach((p) => { html += `<div class="pos-row"><strong>${escapeHtml(p.symbol)}</strong> ${escapeHtml(p.qty)}</div>`; });
+      html += `</div></section><section class="zoom-monitor"><h3>MONITOR 3 · P&amp;L</h3><div class="zoom-scroll"><p>Equity $${Number((chief.pnl || {}).equity || 0).toLocaleString()}</p></div></section>`;
     }
     zoomBody.innerHTML = html;
     if (id === "chart") paintZoomCharts();
@@ -696,68 +719,41 @@
 
   function paintZoomCharts() {
     zoomBody.querySelectorAll("canvas.zoom-chart").forEach((cv) => {
-      const idx = Number(cv.getAttribute("data-idx") || 0);
-      const mon = chartMonitor(idx);
+      const mon = chartMonitor(Number(cv.getAttribute("data-idx") || 0));
       const c = cv.getContext("2d");
-      const w = cv.width;
-      const h = cv.height;
       c.fillStyle = "#05080f";
-      c.fillRect(0, 0, w, h);
+      c.fillRect(0, 0, cv.width, cv.height);
       const bars = mon.bars || [];
-      if (!bars.length) return;
+      if (!bars.length) {
+        c.fillStyle = "#ffbf3c";
+        c.fillText("OFFLINE / STALE", 12, 24);
+        return;
+      }
       const view = bars.slice(-36);
-      const levels = mon.levels || mon;
       let minP = Math.min.apply(null, view.map((b) => Number(b.low)));
       let maxP = Math.max.apply(null, view.map((b) => Number(b.high)));
-      ["support", "resistance", "vwap"].forEach((k) => {
-        if (levels[k]) { minP = Math.min(minP, Number(levels[k])); maxP = Math.max(maxP, Number(levels[k])); }
-      });
       const span = Math.max(0.01, maxP - minP);
-      const yOf = (p) => 8 + (1 - (Number(p) - minP) / span) * (h - 16);
-      const step = w / view.length;
+      const yOf = (p) => 8 + (1 - (Number(p) - minP) / span) * (cv.height - 16);
+      const step = cv.width / view.length;
       view.forEach((b, i) => {
         const cx = i * step + step / 2;
-        const up = Number(b.close) >= Number(b.open);
-        c.strokeStyle = up ? "#39ff88" : "#ff4d6d";
+        c.strokeStyle = Number(b.close) >= Number(b.open) ? "#39ff88" : "#ff4d6d";
         c.beginPath(); c.moveTo(cx, yOf(b.high)); c.lineTo(cx, yOf(b.low)); c.stroke();
-        c.fillStyle = up ? "#39ff88" : "#ff4d6d";
-        c.fillRect(cx - 3, Math.min(yOf(b.open), yOf(b.close)), 6, Math.max(1, Math.abs(yOf(b.close) - yOf(b.open))));
       });
-      const line = (price, color, dash) => {
-        if (!price) return;
-        c.strokeStyle = color; c.setLineDash(dash || []);
-        c.beginPath(); c.moveTo(4, yOf(price)); c.lineTo(w - 4, yOf(price)); c.stroke(); c.setLineDash([]);
-      };
-      line(levels.support, "#39ff88", [5, 4]);
-      line(levels.resistance, "#ff4d6d", [5, 4]);
-      if ((levels.vwap_series || []).length) {
-        c.strokeStyle = "#ffbf3c"; c.beginPath();
-        levels.vwap_series.slice(-view.length).forEach((v, i) => {
-          const cx = i * step + step / 2;
-          if (i === 0) c.moveTo(cx, yOf(v)); else c.lineTo(cx, yOf(v));
-        });
-        c.stroke();
-      }
     });
   }
 
   function openZoom(id) {
     zoomDesk = id;
     zoomRoot.hidden = false;
-    zoomAnim = 0;
     renderZoom(id);
-    canvas.setAttribute("aria-label", "Zoomed " + id + " desk monitors");
   }
-  function closeZoom() {
-    zoomDesk = null;
-    zoomRoot.hidden = true;
-  }
+  function closeZoom() { zoomDesk = null; zoomRoot.hidden = true; }
   function shiftZoom(dir) {
     if (!zoomDesk) return;
     const i = DESK_ORDER.indexOf(zoomDesk);
     openZoom(DESK_ORDER[(i + dir + DESK_ORDER.length) % DESK_ORDER.length]);
   }
-
   function inspect(id) {
     if (id === "screen") inspectScreen();
     else if (DESK_ORDER.indexOf(id) >= 0) openZoom(id);
@@ -766,25 +762,15 @@
   function renderMobileLabels() {
     const box = document.getElementById("floor-mobile-labels");
     if (!box) return;
-    const data = live();
-    const rows = [
-      ["NEWS", ((data.news || {}).source || "live")],
-      ["SOCIAL", ((data.social || {}).source || "live")],
-      ["CHART", ((((data.chart || {}).monitors || [])[0] || {}).symbol || "BTC")],
-      ["SIZE", ((data.size || {}).size_label || "SIZE")],
-      ["VET", ((data.vet || {}).summary || "VET")],
-      ["CHIEF", (((data.chief || {}).ticket || {}).ticker || "CHIEF")],
-    ];
-    box.innerHTML = rows.map(([role, val]) => `<button type="button" data-desk="${role.toLowerCase()}">${role} ${val}</button>`).join("");
-    box.querySelectorAll("button").forEach((btn) => {
-      btn.addEventListener("click", () => openZoom(btn.getAttribute("data-desk")));
-    });
+    box.innerHTML = DESK_ORDER.map((id) => `<button type="button" data-desk="${id}">${CAST[id].name} · ${CAST[id].role}</button>`).join("");
+    box.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => openZoom(btn.getAttribute("data-desk"))));
   }
 
   function frame(now) {
     latest = window.deskState || latest;
     ctx.imageSmoothingEnabled = false;
     stepAgents(now);
+    if (tradeFx.mode === "open") { ctx.globalAlpha = 0.92; }
     drawRoom();
     drawGiantScreen();
     drawNewsDesk();
@@ -792,18 +778,36 @@
     drawChartDesk();
     drawSizeDesk();
     drawVetDesk();
-    drawChief();
-    stepPackets();
-    drawPackets();
-    if (zoomDesk && !zoomRoot.hidden && Math.floor(now / 1000) !== Math.floor((now - 16) / 1000)) {
-      renderZoom(zoomDesk);
+    drawChiefDesk();
+    drawPapers();
+    ctx.globalAlpha = 1;
+    if (tradeFx.mode === "close" && !tradeFx.win) {
+      ctx.globalAlpha = 0.18;
+      fill(0, 0, W, H, "#ff4d6d");
+      ctx.globalAlpha = 1;
     }
+    if (tradeFx.mode === "open") {
+      const spin = reduced() ? 0 : (now / 80) % 20;
+      fill(1400, 40 + spin, 16, 16, "#ff4d6d");
+    }
+    if (zoomDesk && !zoomRoot.hidden && Math.floor(now / 1000) !== Math.floor((now - 16) / 1000)) renderZoom(zoomDesk);
     requestAnimationFrame(frame);
   }
 
-  canvas.addEventListener("click", (ev) => {
+  canvas.addEventListener("mousemove", (ev) => {
     const p = canvasPoint(ev);
-    const id = hitTest(p.x, p.y);
+    hoverId = hitTest(p.x, p.y);
+    if (!tooltip) return;
+    const label = tooltipText(hoverId);
+    if (!label) { tooltip.hidden = true; return; }
+    tooltip.hidden = false;
+    tooltip.textContent = label;
+    tooltip.style.left = ev.clientX + 12 + "px";
+    tooltip.style.top = ev.clientY + 12 + "px";
+  });
+  canvas.addEventListener("mouseleave", () => { hoverId = null; if (tooltip) tooltip.hidden = true; });
+  canvas.addEventListener("click", (ev) => {
+    const id = hitTest(canvasPoint(ev).x, canvasPoint(ev).y);
     if (id) inspect(id);
   });
   document.getElementById("inspector-close").addEventListener("click", closeInspector);
@@ -816,11 +820,17 @@
     if (!zoomRoot.hidden && ev.key === "ArrowRight") shiftZoom(1);
     if (!zoomRoot.hidden && ev.key === "ArrowLeft") shiftZoom(-1);
   });
-
   document.getElementById("sim-trade-btn").addEventListener("click", () => {
     document.getElementById("sim-badge").hidden = false;
-    spawnPipeline({ symbol: screenState().active_symbol || "NVDA", stage: "SIM" });
+    triggerTradeFx("open");
+    spawnPaper("chart", "vet");
+    setTimeout(() => spawnPaper("vet", "chief"), 700);
     openZoom("chief");
+  });
+  const fxBtn = document.getElementById("test-trade-fx-btn");
+  if (fxBtn) fxBtn.addEventListener("click", () => {
+    triggerTradeFx("open");
+    setTimeout(() => triggerTradeFx("close", true), 900);
   });
 
   window.floorOnState = function (st) {
@@ -828,9 +838,8 @@
     renderMobileLabels();
     if (zoomDesk && !zoomRoot.hidden) renderZoom(zoomDesk);
   };
-  window.floorOnPipeline = function (pipeline) { spawnPipeline(pipeline); };
+  window.floorOnPipeline = function () { spawnPaper("news", "vet"); };
   window.floorInspect = inspect;
   window.floorOpenZoom = openZoom;
-
   requestAnimationFrame(frame);
 })();
