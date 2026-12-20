@@ -45,7 +45,7 @@ Open **http://127.0.0.1:8000** in your browser. The dashboard is a **pixel-art t
 - Each desk monitor binds to its own real source: Yahoo/Google/Alpaca news, Stocktwits + Reddit, multi-timeframe Yahoo/Alpaca candles, ATR sizing, a live vetting checklist, and the paper/demo order book
 - A scrolling watchlist ticker tape driven by live/recent quotes
 - Compact bot status cards plus a bright green **BALANCE · TOTAL MONEY** card with equity curve
-- AI Analysis & Adaptive Lessons from the persistent `LearningEngine`
+- Structured Learning System sidebar card (active version, journal count, pending proposals, drift status) plus a Learning & Governance lab
 - Click any desk to zoom its full-size live monitors; click a ticker to put it on the Big Screen
 
 ---
@@ -73,7 +73,7 @@ Fill in:
 ```bash
 python main.py --paper
 ```
-The orchestrator is **market-hours aware**: it actively scans & trades during US market hours and switches to low-frequency health heartbeats off-hours. Closed Alpaca paper positions are reconciled into the learning journal automatically each cycle.
+The orchestrator is **market-hours aware**: it actively scans & trades during US market hours and switches to low-frequency health heartbeats off-hours. Every executed and closed paper/live trade is written to the structured Trade Journal (`data/trade_journal.db` + CSV). Bots never change their own rules; proposed changes wait for owner approval.
 
 ---
 
@@ -109,8 +109,8 @@ The dashboard (`dashboard/server.py` + `dashboard/static/`) achieves the dark tr
 - **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, Skeptic decision, earnings snapshot, department health, learning summary, and market-screen telemetry in real time.
 - **Real market screens**: `/api/market-screen` (also included on `/api/state`) refreshes watchlist quotes and ~40 recent OHLCV bars. Alpaca is used when keys exist; otherwise Yahoo Finance public chart/spark data, then Stooq, then clearly flagged demo candles. Startup never crashes if a source is down.
 - **Live desks**: `/api/live-desks` (also pushed on `/ws`) aggregates NEWS, SOCIAL, CHART, SIZE/RISK, VET, and CHIEF payloads from keyless public feeds plus Alpaca when configured. Each source is cached, timed out, and flagged `live` / `cached` / `degraded` so Railway, `--demo`, and tests stay crash-safe.
-- **Pixel floor**: HTML5 Canvas 16-bit room with ribbed walls, neon trim, giant candlestick wall screen, and six independently paced desks. Click a desk to zoom full-size monitors. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=7`) and served with `Cache-Control: no-cache, must-revalidate`.
-- **Adaptive Learning**: `core/learning_engine.py` journals executed trades and closed outcomes to `data/trade_memory.json` (override with `LEARNING_DB_PATH`). It tracks win rate, profit factor, per-ticker and per-catalyst stats, detects market regime, and injects bounded lessons into the Skeptic and Tactician. Adaptive Skeptic confidence stays within 55–80, RVOL within 1.3–3.5, and R:R within 1.5–2.5. Hard rails never move: 1% risk/trade, 3% daily loss, 5 open positions, and the kill switch.
+- **Pixel floor**: HTML5 Canvas 16-bit room with ribbed walls, neon trim, giant candlestick wall screen, and six independently paced desks. Click a desk to zoom full-size monitors. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=8`) and served with `Cache-Control: no-cache, must-revalidate`.
+- **Structured Learning & Governance**: `core/learning_engine.py` writes every trade to SQLite (`JOURNAL_DB_PATH`, default `data/trade_journal.db`) and mirrors `data/trade_journal.csv` (`GET /api/learning/journal.csv`). Stats, weekly proposals, shadow testing, promotion gates, changelog, and one-click rollback are owner-governed. Bots never auto-tune Skeptic confidence, RVOL, or R:R. Hard rails never move: 1% risk/trade, 3% daily loss, 5 open positions, and the kill switch.
 - **Department Calibration**: `core/department_health.py` computes each desk's Health % and Update Needed % from scan hit rate / zero-anomaly streak, catalyst verification and error rate, average R:R vs target, Skeptic skip/guardrail ratios, and broker connectivity.
 
 ---

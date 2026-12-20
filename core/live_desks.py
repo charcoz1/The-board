@@ -666,10 +666,11 @@ def evaluate_vet_checklist(
         if str(row.get("symbol") or "").upper() == symbol:
             ticker_edge = row
             break
-    if closed <= 0:
+    min_sample = int(learning.get("min_sample_size") or 50)
+    if closed < min_sample:
         edge_status = "pending"
-        edge_reason = "Learning Engine still collecting first closed-trade outcomes"
-        observed = "0 closed trades"
+        edge_reason = f"{closed} / {min_sample} trades — NOT ENOUGH DATA"
+        observed = f"{closed} / {min_sample} trades — NOT ENOUGH DATA"
     else:
         edge_ok = win_rate >= 45.0 or (ticker_edge and safe_float(ticker_edge.get("win_rate_pct")) >= 50.0)
         edge_status = "pass" if edge_ok else "fail"

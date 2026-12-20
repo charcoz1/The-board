@@ -451,9 +451,106 @@ html, body {
   color: var(--muted);
   margin-bottom: 8px;
 }
+.learning-card .analysis-head span {
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  color: var(--cyan);
+  letter-spacing: 0.04em;
+}
 .analysis-verdict { margin-bottom: 8px; color: #e7eeff; }
 .analysis-lessons { padding-left: 16px; color: #c5d2ee; }
 .analysis-lessons li { margin-bottom: 4px; }
+
+.learning-summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0;
+}
+.learning-summary-grid strong { display: block; margin-top: 2px; }
+.learn-sample { color: var(--amber); margin-bottom: 8px; }
+.learning-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.learning-actions .action-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.drift-banner {
+  background: #4a1020;
+  color: #ffd0d8;
+  border-bottom: 1px solid #ff4d6d;
+  padding: 10px 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+}
+.drift-banner[hidden] { display: none; }
+.learning-lab {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 8, 18, 0.86);
+  z-index: 50;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 16px;
+}
+.learning-lab[hidden] { display: none; }
+.learning-lab-panel {
+  width: min(1180px, 100%);
+  background: #0b1220;
+  border: 1px solid rgba(61, 240, 255, 0.35);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.learning-lab-head, .learning-tabs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.learning-lab-head { justify-content: space-between; }
+.learning-tab {
+  background: #121a31;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.learning-tab.active { border-color: var(--cyan); color: var(--cyan); }
+.learning-lab-body { padding: 14px; overflow: auto; }
+.learn-table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 12px; }
+.learn-table th, .learn-table td { border-bottom: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; }
+.sample-badge { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 11px; }
+.sample-badge.ned { background: rgba(255, 191, 60, 0.15); color: var(--amber); }
+.sample-badge.ok { background: rgba(57, 255, 136, 0.12); color: var(--green); }
+.sample-badge.warn { background: rgba(255, 77, 109, 0.15); color: var(--red); }
+.proposal-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+.shadow-bar { height: 10px; background: #0a1020; border-radius: 99px; overflow: hidden; margin: 8px 0; }
+.shadow-fill { height: 100%; background: linear-gradient(90deg, #19c46a, #39ff88); }
+.lock-badge { color: var(--amber); border: 1px solid var(--amber); border-radius: 999px; padding: 2px 8px; margin-right: 8px; }
+.learn-note { color: var(--muted); margin-bottom: 10px; }
+.learning-lab-body h3 { margin: 16px 0 8px; color: var(--cyan); font-size: 13px; }
+.learning-lab-body p { margin: 8px 0; color: #d5def3; }
+.learning-lab-body ul { padding-left: 20px; margin: 6px 0 12px; }
+.learning-lab-body li { margin-bottom: 4px; }
+.learning-lab-body .action-btn { margin: 8px 8px 8px 0; }
+.lab-stack { display: grid; gap: 10px; }
+.lab-panel {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: #10182c;
+}
+.guardrail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
 
 .desk-zoom {
   position: fixed;
@@ -591,6 +688,9 @@ html, body {
   .ticker-search input { font-size: 12px; }
   .balance-equity { font-size: 28px; }
   .floor-hint { display: none; }
+  .learning-lab { padding: 8px; }
+  .learning-summary-grid { grid-template-columns: 1fr; }
+  .guardrail-grid { grid-template-columns: 1fr; }
   .floor-mobile-labels {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;

@@ -8,3 +8,7 @@ logs/
 .DS_Store
 data/*.json
 data/*.tmp
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.csv

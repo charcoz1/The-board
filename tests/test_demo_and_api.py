@@ -54,7 +54,8 @@ async def test_full_demo_pipeline_and_api_state():
     assert "learning_summary" in payload
     assert "market_screen" in payload
     assert "live_desks" in payload
-    assert payload["learning_summary"]["market_regime"] in {"TRENDING", "CHOPPY", "QUIET", "HIGH_VOL"}
+    assert payload["learning_summary"]["auto_adjust"] is False
+    assert payload["learning_summary"]["active_strategy_version"]
     assert payload["department_health"]["departments"]["skeptic"]["health_pct"] >= 0
     assert payload["runtime"]["scan_cycles"] >= 2
     screen = payload["market_screen"]
@@ -78,9 +79,11 @@ async def test_full_demo_pipeline_and_api_state():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=7" in html
-    assert "/static/app.js?v=7" in html
-    assert "/static/floor.js?v=7" in html
+    assert "/static/styles.css?v=8" in html
+    assert "/static/app.js?v=8" in html
+    assert "/static/floor.js?v=8" in html
+    assert "STRUCTURED LEARNING SYSTEM" in html
+    assert "Open Learning Lab" in html
     assert "AI TRADING DESK" in html
     assert "SIMULATE TRADE" in html
     assert "BALANCE · TOTAL MONEY" in html
