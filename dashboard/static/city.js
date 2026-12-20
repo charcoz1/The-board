@@ -1407,7 +1407,6 @@
     );
 
     window.addEventListener("keydown", (ev) => {
-      if (window.deskView === "orbital") return;
       const tag = (ev.target && ev.target.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       city.keys[ev.key.toLowerCase()] = true;
@@ -1463,7 +1462,7 @@
     } else if (resized && city.hoverJump === "overview") {
       jumpTo("overview");
     }
-    if (cssW < 20 || cssH < 20 || window.deskView === "orbital") {
+    if (cssW < 20 || cssH < 20) {
       requestAnimationFrame(drawCity);
       return;
     }

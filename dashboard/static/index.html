@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Autonomous Trading Desk — City HQ</title>
-  <link rel="stylesheet" href="/static/styles.css?v=3" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
   <style>
     /* Critical fallback so a stale stylesheet cannot collapse the City HQ canvas to 300x150. */
     .city-canvas-wrap { position: relative; width: 100%; height: 68vh; min-height: 540px; background: #040714; }
@@ -14,7 +14,7 @@
     }
   </style>
 </head>
-<body class="view-city">
+<body>
   <div class="desk-shell">
     <!-- TOP TELEMETRY HEADER -->
     <header class="telemetry-bar">
@@ -26,11 +26,6 @@
         </div>
         <span id="mode-badge" class="pill pill-demo">DEMO</span>
         <span id="ws-status" class="ws-dot" title="WebSocket Stream"></span>
-      </div>
-
-      <div class="view-toggle" role="tablist" aria-label="Dashboard view">
-        <button id="view-city-btn" class="view-btn active" type="button" role="tab" aria-selected="true">CITY HQ</button>
-        <button id="view-orbital-btn" class="view-btn" type="button" role="tab" aria-selected="false">ORBITAL CORE</button>
       </div>
 
       <div class="telemetry-metrics">
@@ -274,74 +269,6 @@
       </article>
     </section>
 
-    <!-- ORBITAL CORE VIEW -->
-    <div id="orbital-view" class="orbital-view">
-      <section class="panel core-panel">
-        <div class="panel-header core-header">
-          <div class="panel-title">
-            <span class="dot dot-violet"></span>
-            <span>AGENT CORE — 4 SPECIALIZED AGENTS • SKEPTIC IS THE NUCLEUS</span>
-          </div>
-          <div class="panel-kpis">
-            <span class="kpi-chip">ACTIVE <strong id="core-active-sym" class="mono accent-cyan">---</strong></span>
-            <span class="kpi-chip">STAGE <strong id="core-stage" class="mono accent-amber">IDLE</strong></span>
-            <span class="kpi-chip">BUY/SELL/SKIP <strong id="core-counts" class="mono">0 / 0 / 0</strong></span>
-          </div>
-        </div>
-
-        <div class="core-grid">
-          <div class="stage-col">
-            <div class="stage-card border-cyan" id="stage-scanner">
-              <div class="stage-card-head">
-                <span class="stage-tag tag-cyan">01 • VOLUME SCANNER</span>
-                <span id="sc-score" class="mono stage-badge">--/100</span>
-              </div>
-              <div id="sc-metrics" class="stage-metrics mono">RVOL -- | VWAP -- | Spread --</div>
-              <div id="sc-summary" class="stage-text">Awaiting unusual volume anomaly (&gt; 2.5x RVOL)...</div>
-            </div>
-
-            <div class="stage-card border-violet" id="stage-catalyst">
-              <div class="stage-card-head">
-                <span class="stage-tag tag-violet">02 • NEWS &amp; CATALYST</span>
-                <span id="cat-sent" class="mono stage-badge">SENT 0.00</span>
-              </div>
-              <div id="cat-metrics" class="stage-metrics mono">Category: -- | Verified: --</div>
-              <div id="cat-summary" class="stage-text">Waiting for ticker handoff from Volume Scanner...</div>
-            </div>
-          </div>
-
-          <div class="orbital-wrap">
-            <canvas id="orbital-canvas"></canvas>
-            <div class="nucleus-overlay" id="nucleus-overlay">
-              <div id="nuc-symbol" class="nuc-symbol mono">---</div>
-              <div id="nuc-cmd" class="nuc-cmd pill-skip">IDLE</div>
-              <div id="nuc-conf" class="nuc-conf mono">--% CONF</div>
-            </div>
-          </div>
-
-          <div class="stage-col">
-            <div class="stage-card border-amber" id="stage-tactician">
-              <div class="stage-card-head">
-                <span class="stage-tag tag-amber">03 • ENTRY &amp; EXIT TACTICIAN</span>
-                <span id="tac-rr" class="mono stage-badge">R:R --</span>
-              </div>
-              <div id="tac-metrics" class="stage-metrics mono">Entry -- | SL -- | TP --</div>
-              <div id="tac-summary" class="stage-text">Deterministic sizing strictly capped at 1.0% max equity risk.</div>
-            </div>
-
-            <div class="stage-card border-emerald" id="stage-risk">
-              <div class="stage-card-head">
-                <span class="stage-tag tag-emerald">04 • RISK GUARD &amp; ALPACA EXEC</span>
-                <span id="rk-status" class="mono stage-badge">READY</span>
-              </div>
-              <div id="rk-metrics" class="stage-metrics mono">Max Risk 1.0% | Daily Cap 3.0%</div>
-              <div id="rk-summary" class="stage-text">Only Skeptic BUY/SELL verdicts above confidence &amp; R:R thresholds execute.</div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
     <!-- BOTTOM SECTION: 4 AGENT STATUS CARDS + SKEPTIC AUDIT LOG -->
     <section class="bottom-section">
       <div class="agent-cards-row">
@@ -411,7 +338,7 @@
     </section>
   </div>
 
-  <script src="/static/app.js?v=3"></script>
-  <script src="/static/city.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
+  <script src="/static/city.js?v=4"></script>
 </body>
 </html>

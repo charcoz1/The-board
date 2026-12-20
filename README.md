@@ -1,6 +1,6 @@
 # Autonomous 24/7 4-Agent US Stock Trading Desk
 
-A production-structured, 24/7 autonomous US equities paper-trading system built with **Python 3.11+**, **Pydantic v2**, **LangChain** (OpenAI or any OpenAI-compatible provider like **xAI Grok**), **Alpaca Paper Trading (`alpaca-py`)**, **Telegram alerts**, and a real-time **Dark-Mode Trading City HQ / Orbital Monitoring Dashboard** (FastAPI + WebSockets + HTML5 Canvas).
+A production-structured, 24/7 autonomous US equities paper-trading system built with **Python 3.11+**, **Pydantic v2**, **LangChain** (OpenAI or any OpenAI-compatible provider like **xAI Grok**), **Alpaca Paper Trading (`alpaca-py`)**, **Telegram alerts**, and a real-time **Dark-Mode Trading City HQ Dashboard** (FastAPI + WebSockets + HTML5 Canvas).
 
 ---
 
@@ -30,7 +30,7 @@ Every candidate ticker flows through a deterministic + LLM pipeline where **only
 
 ## 2. Quick Start (Zero-Key Demo Mode)
 
-Launch the full 4-agent pipeline and live orbital dashboard immediately using simulated US stock ticks:
+Launch the full 4-agent pipeline and live City HQ dashboard immediately using simulated US stock ticks:
 
 ```bash
 python3 -m venv .venv
@@ -40,13 +40,12 @@ pip install -r requirements.txt
 python main.py --demo
 ```
 
-Open **http://127.0.0.1:8000** in your browser. **CITY HQ** is the default view; use the header toggle to switch to **ORBITAL CORE**. You will see:
+Open **http://127.0.0.1:8000** in your browser. The dashboard is a single **CITY HQ** view. You will see:
 - Animated neon **Trading City HQ** with the President (Skeptic) and three district offices, typing agents, speech bubbles, courier packets, and Alpaca execution beams
 - Desk earnings: Total P&amp;L, Day P&amp;L, Win Rate, Executed Trades, Current Equity
 - **Department Calibration & Update Status** with live Health % and Update Needed % from runtime telemetry
 - Live Balance History equity area chart
 - Live Market Tape (candlesticks + volume bars) & Unusual Volume Scanner feed (`RVOL > 2.5x`)
-- Animated **Orbital Agent Core** with the Skeptic Agent as the glowing central nucleus and orbiting agent nodes firing energy beams into the core as each stage completes
 - 4 Agent Status Cards + live **Skeptic Decision & Flaw Audit Log**
 
 ---
@@ -99,20 +98,19 @@ sudo systemctl status trading-desk
 - Deploy directly from the included `Dockerfile` (Railway auto-detects it, and `railway.toml` points health checks at `/api/health`).
 - Set your `.env` variables in the cloud provider's Secrets/Environment tab.
 - Railway injects `PORT`. The app binds `0.0.0.0` on `PORT` when that variable is set, otherwise it falls back to `DASHBOARD_PORT` or `8000`.
-- Expose the platform port for the live Orbital Dashboard (use a reverse proxy or VPN/Tailscale to protect access if running publicly).
+- Expose the platform port for the live City HQ Dashboard (use a reverse proxy or VPN/Tailscale to protect access if running publicly).
 - Without Alpaca keys, start in demo mode by setting the service command to `--demo` (or `DEMO_MODE=true`).
 
 ---
 
-## 5. How the Dark-Mode City HQ / Orbital Dashboard Works
+## 5. How the Dark-Mode City HQ Dashboard Works
 
 The dashboard (`dashboard/server.py` + `dashboard/static/`) achieves the dark trading-desk aesthetic without heavy frontend build steps:
 - **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, Skeptic decision, earnings snapshot, and department health telemetry in real time.
-- **CITY HQ (default)**: 60 FPS HTML5 Canvas living city on a 2400×1500 world map. Drag, scroll-zoom, WASD, minimap, and jump buttons pan across glass-front Scanner / Catalyst / Tactician / Capitol offices where agents type at their desks. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=3`) and served with `Cache-Control: no-cache, must-revalidate`.
+- **CITY HQ**: 60 FPS HTML5 Canvas living city on a 2400×1500 world map. Drag, scroll-zoom, WASD, minimap, and jump buttons pan across glass-front Scanner / Catalyst / Tactician / Capitol offices where agents type at their desks. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=4`) and served with `Cache-Control: no-cache, must-revalidate`.
 - **Department Calibration**: `core/department_health.py` computes each desk's Health % and Update Needed % from scan hit rate / zero-anomaly streak, catalyst verification and error rate, average R:R vs target, Skeptic skip/guardrail ratios, and broker connectivity.
-- **ORBITAL CORE**: toggle in the header to the original 60 FPS orbital animation with emerald/coral plasma lobes, 3 tilted glowing elliptical orbits, 5 orbiting nodes (`SCANNER`, `CATALYST`, `TACTICIAN`, `RISK GUARD`, `ALPACA EXEC`), and animated energy beams firing into the central glowing **Skeptic** nucleus as each pipeline stage finishes.
 - **HTML5 Canvas Rendering (`app.js` + `city.js`)**:
-  - **City HQ camera**: overview at 0.55× through 2.2× close-ups of each agent's desk, plus Fullscreen.
+  - **City HQ camera**: whole-city overview through 2.2× close-ups of each agent's desk, plus Fullscreen.
   - **Equity Area Chart**: Smooth emerald curve with linear gradient fill and live tip indicator.
   - **Market Tape**: Real-time 5-minute candlesticks + synchronized volume histogram alongside the live `RVOL > 2.5x` scanner table.
 

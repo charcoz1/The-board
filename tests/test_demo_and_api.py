@@ -65,9 +65,16 @@ async def test_full_demo_pipeline_and_api_state():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=3" in html
-    assert "/static/app.js?v=3" in html
-    assert "/static/city.js?v=3" in html
+    assert "/static/styles.css?v=4" in html
+    assert "/static/app.js?v=4" in html
+    assert "/static/city.js?v=4" in html
+    assert "ORBITAL CORE" not in html
+    assert "orbital-canvas" not in html
+    assert "view-city-btn" not in html
+    assert "view-orbital-btn" not in html
+    assert "CITY HQ" in html or "City HQ" in html
+    assert "SIMULATE TRADE" in html
+    assert "SKEPTIC DECISION" in html
 
     for asset in ("/static/styles.css", "/static/app.js", "/static/city.js"):
         asset_resp = client.get(asset)
