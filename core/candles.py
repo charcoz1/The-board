@@ -14,6 +14,7 @@ import math
 import random
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -26,7 +27,7 @@ logger = logging.getLogger("trading_desk.candles")
 VALID_TIMEFRAMES = ("1m", "5m", "15m", "1h")
 TF_MINUTES = {"1m": 1, "5m": 5, "15m": 15, "1h": 60}
 YAHOO_INTERVAL = {"1m": "1m", "5m": "5m", "15m": "15m", "1h": "60m"}
-YAHOO_RANGE = {"1m": "1d", "5m": "5d", "15m": "5d", "1h": "1mo"}
+YAHOO_RANGE = {"1m": "5d", "5m": "5d", "15m": "1mo", "1h": "3mo"}
 ALPACA_LABEL = {"1m": "1Min", "5m": "5Min", "15m": "15Min", "1h": "1Hour"}
 BAR_LIMIT = {"1m": 78, "5m": 60, "15m": 52, "1h": 48}
 YAHOO_UA = (
@@ -34,6 +35,9 @@ YAHOO_UA = (
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
 HTTP_TIMEOUT = 5.0
+ET = ZoneInfo("America/New_York")
+RTH_OPEN = (9, 30)
+RTH_CLOSE = (16, 0)
 
 
 def normalize_timeframe(value: str | None) -> str:
@@ -234,6 +238,86 @@ def generate_timeframe_bars(
     return [b for b in bars if b]
 
 
+def _bar_datetime(bar: dict[str, Any]) -> datetime | None:
+    ts = int(bar.get("ts") or 0)
+    if ts <= 0:
+        return None
+    return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(ET)
+
+
+def is_regular_session_bar(bar: dict[str, Any], timeframe: str) -> bool:
+    """True when the bar belongs to the 9:30 AM–4:00 PM ET cash session."""
+    dt = _bar_datetime(bar)
+    if dt is None:
+        return True
+    minutes = dt.hour * 60 + dt.minute
+    open_m = RTH_OPEN[0] * 60 + RTH_OPEN[1]
+    close_m = RTH_CLOSE[0] * 60 + RTH_CLOSE[1]
+    tf = normalize_timeframe(timeframe)
+    if tf == "1h":
+        # Hour bars stamped at the start of the hour: 10:00–15:00 plus 09:00 if it overlaps the open.
+        return 9 * 60 <= minutes < close_m
+    return open_m <= minutes < close_m
+
+
+def reject_outlier_bars(bars: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop zero/bad prints and isolated spikes that would wreck the Y-axis."""
+    clean = [b for b in bars if b and b.get("close", 0) > 0 and b.get("high", 0) > 0 and b.get("low", 0) > 0]
+    if len(clean) < 4:
+        return clean
+    closes = sorted(float(b["close"]) for b in clean)
+    median = closes[len(closes) // 2]
+    ranges = sorted(max(0.0, float(b["high"]) - float(b["low"])) for b in clean)
+    median_range = max(ranges[len(ranges) // 2], median * 0.0004, 0.01)
+    kept: list[dict[str, Any]] = []
+    for bar in clean:
+        close_px = float(bar["close"])
+        high_px = float(bar["high"])
+        low_px = float(bar["low"])
+        if median > 0 and (close_px < median * 0.55 or close_px > median * 1.55):
+            continue
+        if (high_px - low_px) > max(median_range * 8.0, median * 0.08):
+            continue
+        kept.append(bar)
+    return kept or clean
+
+
+def prefer_regular_session(bars: list[dict[str, Any]], timeframe: str, limit: int) -> list[dict[str, Any]]:
+    """Keep regular-session bars with real volume; fall back to the last cash session."""
+    clean = reject_outlier_bars(sanitize_bars(bars))
+    if not clean:
+        return []
+    rth = [b for b in clean if is_regular_session_bar(b, timeframe)]
+    pool = rth if len(rth) >= min(12, max(4, limit // 3)) else clean
+    # Prefer bars that actually traded; drop leftover 1-share extended-hours dust when possible.
+    liquid = [b for b in pool if int(b.get("volume") or 0) >= 200]
+    if len(liquid) >= min(12, max(4, limit // 3)):
+        pool = liquid
+    # If the newest bars are a thin after-hours tail, rewind to the last cash session.
+    if pool:
+        last_dt = _bar_datetime(pool[-1])
+        if last_dt is not None and not is_regular_session_bar(pool[-1], timeframe) and rth:
+            pool = rth
+    return pool[-limit:]
+
+
+def ensure_visible_wicks(bars: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep genuine OHLC wicks; never invent a high/low inside the body."""
+    out: list[dict[str, Any]] = []
+    for bar in bars:
+        fixed = sanitize_bar(bar)
+        if not fixed:
+            continue
+        high_px = max(fixed["high"], fixed["open"], fixed["close"])
+        low_px = min(fixed["low"], fixed["open"], fixed["close"])
+        fixed["high"] = round(high_px, 4)
+        fixed["low"] = round(low_px, 4)
+        fixed["h"] = fixed["high"]
+        fixed["l"] = fixed["low"]
+        out.append(fixed)
+    return out
+
+
 def series_fingerprint(bars: list[dict[str, Any]]) -> str:
     clean = sanitize_bars(bars)
     payload = "|".join(
@@ -303,7 +387,7 @@ class CandleService:
             bars = generate_timeframe_bars(sym, tf, last_price=last_price)
             source = "fallback"
 
-        bars = sanitize_bars(bars)[-BAR_LIMIT[tf] :]
+        bars = ensure_visible_wicks(prefer_regular_session(bars, tf, BAR_LIMIT[tf]))
         payload = {
             "symbol": sym,
             "timeframe": tf,
@@ -320,7 +404,7 @@ class CandleService:
         if not self.alpaca.is_available or not symbol.replace(".", "").isalpha():
             return []
         minutes = TF_MINUTES[timeframe]
-        raw = await _to_thread(self.alpaca.fetch_recent_bars, symbol, BAR_LIMIT[timeframe] + 8, minutes)
+        raw = await _to_thread(self.alpaca.fetch_recent_bars, symbol, max(BAR_LIMIT[timeframe] * 4, 120), minutes)
         bars = sanitize_bars(raw)
         return bars
 
@@ -336,7 +420,7 @@ class CandleService:
             resp = await client.get(url, params=params)
             if resp.status_code != 200:
                 return []
-            parsed = parse_yahoo_chart(resp.json(), limit=BAR_LIMIT[timeframe] + 8)
+            parsed = parse_yahoo_chart(resp.json(), limit=max(BAR_LIMIT[timeframe] * 4, 160))
             return sanitize_bars(parsed)
 
 
