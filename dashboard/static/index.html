@@ -3,400 +3,161 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Autonomous Trading Desk — City HQ</title>
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <title>AI Trading Desk — Pixel Floor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
   <style>
-    /* Critical fallback so a stale stylesheet cannot collapse the City HQ canvas to 300x150. */
-    .city-canvas-wrap { position: relative; width: 100%; height: 68vh; min-height: 540px; background: #040714; }
-    .city-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
-    @media (max-width: 720px) {
-      .city-canvas-wrap { height: 62vh; min-height: 420px; }
+    .floor-canvas-wrap { position: relative; width: 100%; min-height: 620px; background: #0b1020; }
+    .floor-canvas-wrap canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+    @media (max-width: 980px) {
+      .floor-canvas-wrap { min-height: 480px; }
     }
   </style>
 </head>
 <body>
-  <a class="skip-link" href="#city-canvas">Skip to City HQ map</a>
-  <div id="city-live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <a class="skip-link" href="#floor-canvas">Skip to trading floor</a>
+  <div id="floor-live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
   <div class="desk-shell">
-    <!-- TOP TELEMETRY HEADER -->
-    <header class="telemetry-bar">
+    <header class="top-header">
       <div class="brand-group">
-        <div class="brand-orb"></div>
-        <div class="brand-title">
-          <span class="title-main">AUTONOMOUS TRADING DESK</span>
-          <span class="title-sub" id="brand-sub">4-AGENT CITY HQ</span>
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div>
+          <div class="brand-title">AI TRADING DESK</div>
+          <div class="brand-sub">PIXEL FLOOR · 4 SPECIALISTS + CHIEF</div>
         </div>
         <span id="mode-badge" class="pill pill-demo">DEMO</span>
+        <span id="market-status" class="pill pill-market">MARKET CLOSED</span>
         <span id="ws-status" class="ws-dot" title="WebSocket Stream"></span>
       </div>
 
-      <div class="telemetry-metrics">
-        <div class="t-metric">
-          <span class="t-label">EQUITY</span>
-          <span id="hdr-equity" class="t-value mono">$100,000.00</span>
-        </div>
-        <div class="t-metric">
-          <span class="t-label">DAY P&amp;L</span>
-          <span id="hdr-pnl" class="t-value mono pos">+$0.00 (+0.00%)</span>
-        </div>
-        <div class="t-metric">
-          <span class="t-label">WIN RATE</span>
-          <span id="hdr-winrate" class="t-value mono">0.0%</span>
-        </div>
-        <div class="t-metric">
-          <span class="t-label">DAILY RISK</span>
-          <span id="hdr-risk" class="t-value mono">0.00% / 3.0%</span>
-        </div>
-        <div class="t-metric">
-          <span class="t-label">OPEN POS</span>
-          <span id="hdr-positions" class="t-value mono">0 / 5</span>
-        </div>
-        <div class="t-metric">
-          <span class="t-label">MARKET</span>
-          <span id="hdr-market" class="t-value mono accent-cyan">STANDBY</span>
-        </div>
-        <div class="t-metric">
-          <span class="t-label">CLOCK (UTC)</span>
-          <span id="hdr-clock" class="t-value mono">--:--:--</span>
-        </div>
-      </div>
+      <form class="ticker-search" id="ticker-search-form" role="search">
+        <label class="sr-only" for="ticker-search">Search watchlist or click a stock to put on the Big Screen</label>
+        <input id="ticker-search" type="search" placeholder="Search watchlist or click a stock to put on the Big Screen" autocomplete="off" />
+        <div id="search-suggest" class="search-suggest" hidden></div>
+      </form>
 
-      <button id="kill-switch-btn" class="kill-btn" title="Emergency halt all new executions" aria-pressed="false">
-        KILL SWITCH: OFF
-      </button>
+      <div class="header-actions">
+        <span id="sim-badge" class="sim-badge" hidden>VISUAL SIM</span>
+        <button type="button" id="sim-trade-btn" class="action-btn sim-btn">SIMULATE TRADE</button>
+        <button type="button" id="motion-btn" class="action-btn" aria-pressed="false">REDUCED MOTION</button>
+        <button type="button" id="kill-switch-btn" class="kill-btn" aria-pressed="false">KILL SWITCH</button>
+      </div>
     </header>
 
-    <!-- ===================== CITY HQ VIEW (DEFAULT) ===================== -->
-    <div id="city-view" class="city-view">
-      <section class="earnings-strip" aria-label="Desk earnings">
-        <article class="earn-card">
-          <span class="earn-label">TOTAL P&amp;L</span>
-          <strong id="earn-total" class="earn-value mono pos">+$0.00</strong>
-          <span id="earn-total-pct" class="earn-sub mono">+0.00%</span>
-        </article>
-        <article class="earn-card">
-          <span class="earn-label">DAY P&amp;L</span>
-          <strong id="earn-day" class="earn-value mono pos">+$0.00</strong>
-          <span id="earn-day-pct" class="earn-sub mono">+0.00%</span>
-        </article>
-        <article class="earn-card">
-          <span class="earn-label">WIN RATE</span>
-          <strong id="earn-winrate" class="earn-value mono">0.0%</strong>
-          <span id="earn-wl" class="earn-sub mono">0W / 0L</span>
-        </article>
-        <article class="earn-card">
-          <span class="earn-label">EXECUTED TRADES</span>
-          <strong id="earn-executed" class="earn-value mono">0</strong>
-          <span class="earn-sub">President-approved fills</span>
-        </article>
-        <article class="earn-card">
-          <span class="earn-label">CURRENT EQUITY</span>
-          <strong id="earn-equity" class="earn-value mono">$100,000.00</strong>
-          <span id="earn-session" class="earn-sub mono">DEMO_LIVE</span>
-        </article>
-      </section>
+    <div class="ticker-tape" aria-label="Live watchlist ticker tape">
+      <div id="ticker-tape-track" class="ticker-tape-track"></div>
+    </div>
 
-      <section class="panel city-panel" role="region" aria-label="Trading City HQ living map">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span class="dot dot-amber"></span>
-            <span>TRADING CITY HQ — THE PRESIDENT &amp; 3 DISTRICT OFFICES</span>
-          </div>
-          <div class="panel-kpis">
-            <span class="kpi-chip">ACTIVE <strong id="city-active-sym" class="mono accent-cyan">---</strong></span>
-            <span class="kpi-chip">STAGE <strong id="city-stage" class="mono accent-amber">IDLE</strong></span>
-            <span class="kpi-chip">DESK HEALTH <strong id="city-health" class="mono accent-emerald">100%</strong></span>
+    <main class="floor-layout">
+      <section class="floor-stage panel" role="region" aria-label="Pixel-art trading floor room">
+        <div class="stage-toolbar">
+          <div class="stage-title">TRADING FLOOR · GIANT WALL SCREEN</div>
+          <div class="stage-kpis">
+            <span>ACTIVE <strong id="stage-symbol" class="mono accent-cyan">NVDA</strong></span>
+            <span>SOURCE <strong id="stage-source" class="mono accent-emerald">REAL DATA</strong></span>
+            <span>STAGE <strong id="stage-pipeline" class="mono accent-amber">IDLE</strong></span>
           </div>
         </div>
-        <div class="city-toolbar" role="toolbar" aria-label="City HQ camera">
-          <div class="city-jump-btns">
-            <button type="button" class="city-jump-btn" data-jump="overview" aria-label="Jump camera to city overview">OVERVIEW</button>
-            <button type="button" class="city-jump-btn" data-jump="capitol" aria-label="Inspect Capitol and President Skeptic">CAPITOL (PRESIDENT)</button>
-            <button type="button" class="city-jump-btn" data-jump="scanner" aria-label="Inspect Volume Scanner Tower">SCANNER</button>
-            <button type="button" class="city-jump-btn" data-jump="catalyst" aria-label="Inspect Catalyst Newsroom">CATALYST</button>
-            <button type="button" class="city-jump-btn" data-jump="tactician" aria-label="Inspect Tactician War Room">TACTICIAN</button>
-            <button type="button" class="city-jump-btn" data-jump="exchange" aria-label="Inspect Alpaca Exchange">EXCHANGE</button>
-            <button type="button" class="city-jump-btn" data-jump="memory" aria-label="Inspect AI Memory Vault">MEMORY VAULT</button>
-            <button type="button" class="city-jump-btn" data-jump="plaza" aria-label="Inspect Bull and Bear Plaza">BULL &amp; BEAR</button>
-            <button type="button" class="city-jump-btn" data-jump="stalls" aria-label="Inspect Wall Street coffee and ramen stalls">COFFEE &amp; RAMEN</button>
-            <button type="button" class="city-jump-btn" data-jump="monorail" aria-label="Inspect Maglev Monorail">MONORAIL</button>
-          </div>
-          <div class="city-toolbar-actions">
-            <span id="city-sim-badge" class="sim-badge" hidden>VISUAL SIM</span>
-            <button type="button" id="city-weather-btn" class="city-action-btn" aria-pressed="false" aria-label="Toggle atmosphere between clear and cyber rain">CLEAR</button>
-            <button type="button" id="city-motion-btn" class="city-action-btn" aria-pressed="false" aria-label="Toggle reduced motion">REDUCED MOTION</button>
-            <button type="button" id="city-sim-btn" class="city-action-btn" aria-label="Simulate a visual trade with no broker side effects">SIMULATE TRADE</button>
-            <button type="button" id="city-fullscreen-btn" class="city-action-btn" aria-label="Toggle City HQ fullscreen">FULLSCREEN</button>
-          </div>
-        </div>
-        <nav class="city-landmark-nav" aria-label="Keyboard accessible city landmarks">
-          <button type="button" class="landmark-chip" data-landmark="capitol">Capitol / President</button>
-          <button type="button" class="landmark-chip" data-landmark="scanner">Volume Scanner Tower</button>
-          <button type="button" class="landmark-chip" data-landmark="catalyst">Catalyst Newsroom</button>
-          <button type="button" class="landmark-chip" data-landmark="tactician">Tactician War Room</button>
-          <button type="button" class="landmark-chip" data-landmark="exchange">Alpaca Exchange</button>
-          <button type="button" class="landmark-chip" data-landmark="memory">AI Memory Vault</button>
-          <button type="button" class="landmark-chip" data-landmark="plaza">Bull &amp; Bear Plaza</button>
-          <button type="button" class="landmark-chip" data-landmark="stalls">Wall St. Coffee &amp; Ramen</button>
-          <button type="button" class="landmark-chip" data-landmark="monorail">Maglev Monorail</button>
-        </nav>
-        <div class="city-canvas-wrap" id="city-canvas-wrap">
-          <canvas id="city-canvas" width="1280" height="720" tabindex="0" role="application" aria-label="Explorable Trading City HQ. Use WASD or arrow keys to pan, plus and minus to zoom, 0 to reset, Escape to close the inspector."></canvas>
-          <div class="city-hint">Drag to pan · Scroll / pinch to zoom · WASD or arrows · +/- zoom · 0 overview · Esc closes inspector · Click any landmark</div>
-          <aside id="city-inspector" class="city-inspector" hidden role="dialog" aria-modal="false" aria-labelledby="inspector-title">
+        <div class="floor-canvas-wrap" id="floor-canvas-wrap">
+          <canvas id="floor-canvas" width="1024" height="640" tabindex="0" role="application" aria-label="Pixel-art trading floor. Click a bot desk or the Chief to inspect live review data. Click a ticker to put it on the giant wall screen."></canvas>
+          <div class="floor-hint">Click SCAN / NEWS / SIZE / BRAIN / CHIEF to inspect · Click a ticker to load the Big Screen</div>
+          <aside id="review-inspector" class="review-inspector" hidden role="dialog" aria-modal="false" aria-labelledby="inspector-title">
             <div class="inspector-head">
-              <h2 id="inspector-title">Landmark</h2>
-              <button type="button" id="inspector-close" class="inspector-close" aria-label="Close landmark inspector">×</button>
+              <h2 id="inspector-title">Live Review Inspector</h2>
+              <button type="button" id="inspector-close" class="inspector-close" aria-label="Close inspector">×</button>
             </div>
             <div id="inspector-body" class="inspector-body"></div>
           </aside>
         </div>
+        <div id="floor-mobile-labels" class="floor-mobile-labels" aria-hidden="true"></div>
+        <div id="desk-status-strip" class="desk-status-strip mono">LIVE DESK • 0 OPEN • 0W 0L • MARKET CLOSED</div>
       </section>
 
-      <section class="panel learning-panel" aria-labelledby="learning-heading">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span class="dot dot-violet"></span>
-            <span id="learning-heading">ADAPTIVE BRAIN &amp; LEARNED LESSONS</span>
-          </div>
-          <div class="panel-kpis">
-            <span class="kpi-chip">REGIME <strong id="learn-regime" class="mono accent-cyan">QUIET</strong></span>
-            <span class="kpi-chip">ADAPT <strong id="learn-score" class="mono accent-emerald">0</strong></span>
-            <span class="kpi-chip">LESSONS <strong id="learn-count" class="mono">0</strong></span>
-          </div>
-        </div>
-        <div class="learning-grid">
-          <article class="learn-card">
-            <span class="earn-label">ADAPTIVE THRESHOLDS</span>
-            <p id="learn-thresholds" class="learn-copy mono">Skeptic 65% · RVOL 2.50x · R:R 1.60</p>
-            <p class="learn-note">Hard rails locked: 1% risk · 3% daily loss · 5 positions · kill switch</p>
+      <aside class="command-sidebar" aria-label="Live command sidebar">
+        <div class="bot-cards" id="bot-cards">
+          <article class="bot-card" data-bot="chief" tabindex="0">
+            <div class="bot-card-top">
+              <span class="bot-badge badge-chief">CHIEF</span>
+              <span class="bot-pill" data-role="state">IDLE</span>
+            </div>
+            <p class="bot-metric" data-role="metric">Vetting watchlist setups</p>
+            <div class="mini-bars">
+              <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
+              <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
+            </div>
           </article>
-          <article class="learn-card">
-            <span class="earn-label">ROLLING EDGE</span>
-            <p id="learn-edge" class="learn-copy mono">Win 0.0% · PF 0.00 · 0 closed</p>
-            <p id="learn-tickers" class="learn-note">No ticker track record yet</p>
+          <article class="bot-card" data-bot="scan" tabindex="0">
+            <div class="bot-card-top">
+              <span class="bot-badge badge-scan">SCAN</span>
+              <span class="bot-pill" data-role="state">IDLE</span>
+            </div>
+            <p class="bot-metric" data-role="metric">RVOL · VWAP · order flow</p>
+            <div class="mini-bars">
+              <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
+              <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
+            </div>
           </article>
-          <article class="learn-card learn-lessons-card">
-            <span class="earn-label">RECENT LESSONS</span>
-            <ul id="learn-lessons" class="learn-lessons">
-              <li>Collecting first closed-trade outcomes…</li>
-            </ul>
+          <article class="bot-card" data-bot="news" tabindex="0">
+            <div class="bot-card-top">
+              <span class="bot-badge badge-news">NEWS</span>
+              <span class="bot-pill" data-role="state">IDLE</span>
+            </div>
+            <p class="bot-metric" data-role="metric">Headlines · sentiment</p>
+            <div class="mini-bars">
+              <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
+              <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
+            </div>
           </article>
-        </div>
-      </section>
-
-      <section class="panel calibration-panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span class="dot dot-cyan"></span>
-            <span>DEPARTMENT CALIBRATION &amp; UPDATE STATUS</span>
-          </div>
-          <div class="panel-kpis">
-            <span class="kpi-chip">OVERALL <strong id="cal-overall" class="mono accent-emerald">100%</strong></span>
-            <span class="kpi-chip">UPDATE NEEDED <strong id="cal-update" class="mono accent-amber">0%</strong></span>
-          </div>
-        </div>
-        <div class="calibration-grid" id="calibration-grid">
-          <article class="cal-card" data-dept="volume_scanner">
-            <div class="cal-head">
-              <span class="cal-name"><span class="dot dot-cyan"></span>SCANNER</span>
-              <span class="cal-status mono" data-role="status">100% Optimal</span>
+          <article class="bot-card" data-bot="size" tabindex="0">
+            <div class="bot-card-top">
+              <span class="bot-badge badge-size">SIZE</span>
+              <span class="bot-pill" data-role="state">IDLE</span>
             </div>
-            <div class="cal-bars">
-              <div class="cal-bar-row">
-                <span>HEALTH</span>
-                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar" style="width:100%"></div></div>
-                <strong class="mono" data-role="health">100%</strong>
-              </div>
-              <div class="cal-bar-row">
-                <span>UPDATE</span>
-                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar" style="width:0%"></div></div>
-                <strong class="mono" data-role="update">0%</strong>
-              </div>
+            <p class="bot-metric" data-role="metric">Risk 1% • ATR • TP 2.0R</p>
+            <div class="mini-bars">
+              <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
+              <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
             </div>
-            <p class="cal-note" data-role="note">Standing by — collecting first scan cycles</p>
-          </article>
-          <article class="cal-card" data-dept="news_catalyst">
-            <div class="cal-head">
-              <span class="cal-name"><span class="dot dot-violet"></span>CATALYST</span>
-              <span class="cal-status mono" data-role="status">100% Optimal</span>
-            </div>
-            <div class="cal-bars">
-              <div class="cal-bar-row">
-                <span>HEALTH</span>
-                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar" style="width:100%"></div></div>
-                <strong class="mono" data-role="health">100%</strong>
-              </div>
-              <div class="cal-bar-row">
-                <span>UPDATE</span>
-                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar" style="width:0%"></div></div>
-                <strong class="mono" data-role="update">0%</strong>
-              </div>
-            </div>
-            <p class="cal-note" data-role="note">Standing by — awaiting first catalyst read</p>
-          </article>
-          <article class="cal-card" data-dept="tactician">
-            <div class="cal-head">
-              <span class="cal-name"><span class="dot dot-amber"></span>TACTICIAN</span>
-              <span class="cal-status mono" data-role="status">100% Optimal</span>
-            </div>
-            <div class="cal-bars">
-              <div class="cal-bar-row">
-                <span>HEALTH</span>
-                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar" style="width:100%"></div></div>
-                <strong class="mono" data-role="health">100%</strong>
-              </div>
-              <div class="cal-bar-row">
-                <span>UPDATE</span>
-                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar" style="width:0%"></div></div>
-                <strong class="mono" data-role="update">0%</strong>
-              </div>
-            </div>
-            <p class="cal-note" data-role="note">Standing by — awaiting first trade plan</p>
-          </article>
-          <article class="cal-card" data-dept="skeptic">
-            <div class="cal-head">
-              <span class="cal-name"><span class="dot dot-coral"></span>PRESIDENT · SKEPTIC</span>
-              <span class="cal-status mono" data-role="status">100% Optimal</span>
-            </div>
-            <div class="cal-bars">
-              <div class="cal-bar-row">
-                <span>HEALTH</span>
-                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar" style="width:100%"></div></div>
-                <strong class="mono" data-role="health">100%</strong>
-              </div>
-              <div class="cal-bar-row">
-                <span>UPDATE</span>
-                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar" style="width:0%"></div></div>
-                <strong class="mono" data-role="update">0%</strong>
-              </div>
-            </div>
-            <p class="cal-note" data-role="note">Standing by — awaiting first presidential verdict</p>
           </article>
         </div>
-      </section>
-    </div>
 
-    <!-- TOP ROW: BALANCE HISTORY + LIVE TAPE & VOLUME SCANNER -->
-    <section class="top-grid">
-      <article class="panel balance-panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span class="dot dot-emerald"></span>
-            <span>BALANCE HISTORY</span>
-          </div>
-          <div class="panel-kpis">
-            <span class="kpi-chip">WIN <strong id="kpi-winrate" class="mono accent-emerald">0.0%</strong></span>
-            <span class="kpi-chip">AVG R:R <strong id="kpi-rr" class="mono accent-cyan">0.00</strong></span>
-            <span class="kpi-chip">P&amp;L <strong id="kpi-pnl" class="mono accent-emerald">+$0</strong></span>
-          </div>
-        </div>
-        <div class="canvas-wrap">
-          <canvas id="equity-canvas"></canvas>
-        </div>
-      </article>
-
-      <article class="panel tape-panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span class="dot dot-cyan"></span>
-            <span>THE TAPE</span>
-            <span id="tape-symbol" class="tape-ticker mono">NVDA</span>
-            <span id="tape-price" class="tape-price mono">$0.00</span>
-            <span id="tape-change" class="tape-change mono">+0.00%</span>
-          </div>
-          <div class="panel-kpis">
-            <span class="kpi-chip">FILTER <strong class="mono accent-cyan">RVOL &gt; 2.5x</strong></span>
-            <span class="kpi-chip">SCANNED <strong id="kpi-scanned" class="mono">0</strong></span>
-          </div>
-        </div>
-        <div class="tape-split">
-          <div class="tape-chart-wrap">
-            <canvas id="tape-canvas"></canvas>
-          </div>
-          <div class="volume-feed-wrap">
-            <div class="feed-subhead">
-              <span>TICKER</span>
-              <span>RVOL</span>
-              <span>CHG</span>
-              <span>FLOW</span>
+        <article class="balance-card" aria-label="Balance total money">
+          <div class="balance-label">BALANCE · TOTAL MONEY</div>
+          <div class="balance-dollar" aria-hidden="true">$</div>
+          <div id="balance-equity" class="balance-equity mono">$100,000.00</div>
+          <div class="balance-pnl-row">
+            <div>
+              <span class="muted">TOTAL P&amp;L</span>
+              <strong id="balance-total-pnl" class="mono pos">+$0.00</strong>
+              <span id="balance-total-pct" class="mono pos">+0.00%</span>
             </div>
-            <div id="volume-feed" class="volume-feed-list"></div>
+            <div>
+              <span class="muted">DAY P&amp;L</span>
+              <strong id="balance-day-pnl" class="mono pos">+$0.00</strong>
+              <span id="balance-day-pct" class="mono pos">+0.00%</span>
+            </div>
           </div>
-        </div>
-      </article>
-    </section>
+          <canvas id="equity-canvas" class="balance-equity-chart" width="320" height="88" aria-label="Equity curve"></canvas>
+        </article>
 
-    <!-- BOTTOM SECTION: 4 AGENT STATUS CARDS + SKEPTIC AUDIT LOG -->
-    <section class="bottom-section">
-      <div class="agent-cards-row">
-        <div class="agent-card" id="card-volume_scanner">
-          <div class="ac-top">
-            <span class="ac-name"><span class="dot dot-cyan"></span>VOLUME SCANNER</span>
-            <span class="ac-state mono" data-role="state">IDLE</span>
+        <article class="analysis-card">
+          <div class="analysis-head">
+            <span>AI ANALYSIS &amp; ADAPTIVE LESSONS</span>
+            <strong id="analysis-symbol" class="mono accent-cyan">NVDA · REAL DATA</strong>
           </div>
-          <div class="ac-summary" data-role="summary">Standby — scanning US equities</div>
-          <div class="ac-foot mono">
-            <span data-role="sym">---</span>
-            <span data-role="count">0 runs</span>
-          </div>
-        </div>
-
-        <div class="agent-card" id="card-news_catalyst">
-          <div class="ac-top">
-            <span class="ac-name"><span class="dot dot-violet"></span>NEWS &amp; CATALYST</span>
-            <span class="ac-state mono" data-role="state">IDLE</span>
-          </div>
-          <div class="ac-summary" data-role="summary">Standby — real-time news &amp; filings</div>
-          <div class="ac-foot mono">
-            <span data-role="sym">---</span>
-            <span data-role="count">0 runs</span>
-          </div>
-        </div>
-
-        <div class="agent-card" id="card-tactician">
-          <div class="ac-top">
-            <span class="ac-name"><span class="dot dot-amber"></span>ENTRY &amp; EXIT TACTICIAN</span>
-            <span class="ac-state mono" data-role="state">IDLE</span>
-          </div>
-          <div class="ac-summary" data-role="summary">Standby — 1% max risk math</div>
-          <div class="ac-foot mono">
-            <span data-role="sym">---</span>
-            <span data-role="count">0 runs</span>
-          </div>
-        </div>
-
-        <div class="agent-card" id="card-skeptic">
-          <div class="ac-top">
-            <span class="ac-name"><span class="dot dot-coral"></span>SKEPTIC (FINAL GATE)</span>
-            <span class="ac-state mono" data-role="state">IDLE</span>
-          </div>
-          <div class="ac-summary" data-role="summary">Standby — devil's advocate audit</div>
-          <div class="ac-foot mono">
-            <span data-role="sym">---</span>
-            <span data-role="count">0 runs</span>
-          </div>
-        </div>
-      </div>
-
-      <article class="panel audit-panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span class="dot dot-coral"></span>
-            <span>SKEPTIC DECISION &amp; FLAW AUDIT LOG</span>
-          </div>
-          <div class="panel-kpis">
-            <span class="kpi-chip">GUARDRAIL BLOCKS <strong id="kpi-blocks" class="mono accent-coral">0</strong></span>
-            <span class="kpi-chip">MIN CONF <strong class="mono">65%</strong></span>
-            <span class="kpi-chip">MIN R:R <strong class="mono">1.6</strong></span>
-          </div>
-        </div>
-        <div id="audit-log" class="audit-log"></div>
-      </article>
-    </section>
+          <p id="analysis-verdict" class="analysis-verdict">Chief standing by for the next real setup.</p>
+          <ul id="analysis-lessons" class="analysis-lessons">
+            <li>Collecting first closed-trade outcomes…</li>
+          </ul>
+        </article>
+      </aside>
+    </main>
   </div>
 
-  <script src="/static/app.js?v=5"></script>
-  <script src="/static/city.js?v=5"></script>
+  <script src="/static/app.js?v=6"></script>
+  <script src="/static/floor.js?v=6"></script>
 </body>
 </html>

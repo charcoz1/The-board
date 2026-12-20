@@ -1,6 +1,6 @@
 # Autonomous 24/7 4-Agent US Stock Trading Desk
 
-A production-structured, 24/7 autonomous US equities paper-trading system built with **Python 3.11+**, **Pydantic v2**, **LangChain** (OpenAI or any OpenAI-compatible provider like **xAI Grok**), **Alpaca Paper Trading (`alpaca-py`)**, **Telegram alerts**, and a real-time **Dark-Mode Trading City HQ Dashboard** (FastAPI + WebSockets + HTML5 Canvas).
+A production-structured, 24/7 autonomous US equities paper-trading system built with **Python 3.11+**, **Pydantic v2**, **LangChain** (OpenAI or any OpenAI-compatible provider like **xAI Grok**), **Alpaca Paper Trading (`alpaca-py`)**, **Telegram alerts**, and a real-time **Pixel-Art Trading Floor Dashboard** (FastAPI + WebSockets + HTML5 Canvas).
 
 ---
 
@@ -30,7 +30,7 @@ Every candidate ticker flows through a deterministic + LLM pipeline where **only
 
 ## 2. Quick Start (Zero-Key Demo Mode)
 
-Launch the full 4-agent pipeline and live City HQ dashboard immediately using simulated US stock ticks:
+Launch the full 4-agent pipeline and live pixel-art trading floor dashboard immediately using simulated US stock ticks:
 
 ```bash
 python3 -m venv .venv
@@ -40,14 +40,12 @@ pip install -r requirements.txt
 python main.py --demo
 ```
 
-Open **http://127.0.0.1:8000** in your browser. The dashboard is a single **CITY HQ** view. You will see:
-- Animated neon **Trading City HQ** with the President (Skeptic) and three district offices, typing agents, speech bubbles, courier packets, and Alpaca execution beams
-- Desk earnings: Total P&amp;L, Day P&amp;L, Win Rate, Executed Trades, Current Equity
-- **Adaptive Brain & Learned Lessons** with live market regime, bounded adaptive thresholds, and recent trade lessons
-- **Department Calibration & Update Status** with live Health % and Update Needed % from runtime telemetry
-- Live Balance History equity area chart
-- Live Market Tape (candlesticks + volume bars) & Unusual Volume Scanner feed (`RVOL > 2.5x`)
-- 4 Agent Status Cards + live **Skeptic Decision & Flaw Audit Log**
+Open **http://127.0.0.1:8000** in your browser. The dashboard is a **pixel-art trading floor** view. You will see:
+- A 16-bit trading room with SCAN / NEWS / SIZE / BRAIN desks, a Chief executive desk, and a giant wall screen showing the active stock's real candlesticks
+- A scrolling watchlist ticker tape driven by live/recent quotes
+- Compact bot status cards plus a bright green **BALANCE · TOTAL MONEY** card with equity curve
+- AI Analysis & Adaptive Lessons from the persistent `LearningEngine`
+- Click any desk to inspect the real numbers that bot is reviewing; click a ticker to put it on the Big Screen
 
 ---
 
@@ -99,22 +97,19 @@ sudo systemctl status trading-desk
 - Deploy directly from the included `Dockerfile` (Railway auto-detects it, and `railway.toml` points health checks at `/api/health`).
 - Set your `.env` variables in the cloud provider's Secrets/Environment tab.
 - Railway injects `PORT`. The app binds `0.0.0.0` on `PORT` when that variable is set, otherwise it falls back to `DASHBOARD_PORT` or `8000`.
-- Expose the platform port for the live City HQ Dashboard (use a reverse proxy or VPN/Tailscale to protect access if running publicly).
+- Expose the platform port for the live trading floor dashboard (use a reverse proxy or VPN/Tailscale to protect access if running publicly).
 - Without Alpaca keys, start in demo mode by setting the service command to `--demo` (or `DEMO_MODE=true`).
 
 ---
 
-## 5. How the Dark-Mode City HQ Dashboard Works
+## 5. How the Pixel-Art Trading Floor Dashboard Works
 
 The dashboard (`dashboard/server.py` + `dashboard/static/`) achieves the dark trading-desk aesthetic without heavy frontend build steps:
-- **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, Skeptic decision, earnings snapshot, and department health telemetry in real time.
-- **CITY HQ**: 60 FPS HTML5 Canvas living city on a 2400×1500 world map. Drag, scroll-zoom, WASD/arrows, `+`/`-` zoom, `0` overview, minimap, and jump buttons pan across glass-front Scanner / Catalyst / Tactician / Capitol offices plus the AI Memory Vault, Bull & Bear Plaza, Maglev Monorail, coffee/ramen stalls, and waterfront harbor. Click or tap any landmark to zoom and open an inspector card. Keyboard, screen-reader (`aria-live`), touch, and Reduced Motion / Cyber Rain toggles are supported. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=5`) and served with `Cache-Control: no-cache, must-revalidate`.
+- **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, Skeptic decision, earnings snapshot, department health, learning summary, and market-screen telemetry in real time.
+- **Real market screens**: `/api/market-screen` (also included on `/api/state`) refreshes watchlist quotes and ~40 recent OHLCV bars. Alpaca is used when keys exist; otherwise Yahoo Finance public chart/spark data, then Stooq, then clearly flagged demo candles. Startup never crashes if a source is down.
+- **Pixel floor**: HTML5 Canvas 16-bit room with ribbed walls, neon trim, giant candlestick wall screen, Chief desk, and four triple-monitor bot desks. Click a desk to inspect live review data. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=6`) and served with `Cache-Control: no-cache, must-revalidate`.
 - **Adaptive Learning**: `core/learning_engine.py` journals executed trades and closed outcomes to `data/trade_memory.json` (override with `LEARNING_DB_PATH`). It tracks win rate, profit factor, per-ticker and per-catalyst stats, detects market regime, and injects bounded lessons into the Skeptic and Tactician. Adaptive Skeptic confidence stays within 55–80, RVOL within 1.3–3.5, and R:R within 1.5–2.5. Hard rails never move: 1% risk/trade, 3% daily loss, 5 open positions, and the kill switch.
 - **Department Calibration**: `core/department_health.py` computes each desk's Health % and Update Needed % from scan hit rate / zero-anomaly streak, catalyst verification and error rate, average R:R vs target, Skeptic skip/guardrail ratios, and broker connectivity.
-- **HTML5 Canvas Rendering (`app.js` + `city.js`)**:
-  - **City HQ camera**: whole-city overview through 2.2× close-ups of each agent's desk, plus Fullscreen.
-  - **Equity Area Chart**: Smooth emerald curve with linear gradient fill and live tip indicator.
-  - **Market Tape**: Real-time 5-minute candlesticks + synchronized volume histogram alongside the live `RVOL > 2.5x` scanner table.
 
 ---
 

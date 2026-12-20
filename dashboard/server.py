@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from config import Settings
 from core.event_bus import EventBus
+from core.market_screen import MarketScreenService, build_desk_telemetry
 from core.orchestrator import TradingOrchestrator
 
 logger = logging.getLogger("trading_desk.dashboard")
@@ -21,10 +24,11 @@ NO_CACHE_HEADERS = {
     "Cache-Control": "no-cache, must-revalidate",
     "Pragma": "no-cache",
 }
+REFRESH_SECONDS = 20.0
 
 
 class NoCacheDashboardMiddleware(BaseHTTPMiddleware):
-    """Prevent browsers from serving stale City HQ CSS/JS after a Railway deploy."""
+    """Prevent browsers from serving stale dashboard CSS/JS after a Railway deploy."""
 
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
@@ -35,13 +39,84 @@ class NoCacheDashboardMiddleware(BaseHTTPMiddleware):
         return response
 
 
+def _settings_from(orchestrator: TradingOrchestrator | None) -> Settings:
+    if orchestrator is not None:
+        return orchestrator.settings
+    return Settings()
+
+
+def _decorate_snapshot(service: MarketScreenService, event_bus: EventBus) -> dict[str, Any]:
+    snapshot = service.get_snapshot()
+    bus_state = event_bus.get_full_state()
+    snapshot["desks"] = build_desk_telemetry(snapshot, bus_state)
+    snapshot["market_session"] = event_bus.account.market_session
+    snapshot["market_open"] = event_bus.account.market_open
+    return snapshot
+
+
 def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = None) -> FastAPI:
+    settings = _settings_from(orchestrator)
+    market_screen = MarketScreenService(settings)
+    event_bus.set_market_screen(_decorate_snapshot(market_screen, event_bus))
+
+    async def refresh_market_screen() -> None:
+        preferred = None
+        pipeline_symbol = (event_bus.active_pipeline or {}).get("symbol")
+        if pipeline_symbol:
+            market_screen.maybe_follow_pipeline(str(pipeline_symbol))
+            preferred = str(pipeline_symbol)
+        elif event_bus.tape_symbol:
+            preferred = event_bus.tape_symbol
+        try:
+            await market_screen.refresh(preferred_symbol=preferred)
+        except Exception as exc:
+            logger.warning("Market screen refresh failed; keeping last snapshot: %s", exc)
+        decorated = _decorate_snapshot(market_screen, event_bus)
+        event_bus.set_market_screen(decorated)
+        try:
+            await event_bus.push_market_screen(decorated)
+        except Exception:
+            pass
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        stop = asyncio.Event()
+
+        async def loop() -> None:
+            # First refresh shortly after boot so screens pick up real quotes quickly.
+            try:
+                await refresh_market_screen()
+            except Exception as exc:
+                logger.warning("Initial market screen refresh failed: %s", exc)
+            while not stop.is_set():
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=REFRESH_SECONDS)
+                except asyncio.TimeoutError:
+                    try:
+                        await refresh_market_screen()
+                    except Exception as exc:
+                        logger.warning("Background market screen refresh failed: %s", exc)
+
+        task = asyncio.create_task(loop(), name="market_screen_refresher")
+        app.state.market_screen_task = task
+        try:
+            yield
+        finally:
+            stop.set()
+            task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):
+                pass
+
     app = FastAPI(
         title="Autonomous 4-Agent Trading Desk",
         version="1.0.0",
         docs_url="/api/docs",
+        lifespan=lifespan,
     )
     app.add_middleware(NoCacheDashboardMiddleware)
+    app.state.market_screen = market_screen
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -60,7 +135,35 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
 
     @app.get("/api/state")
     async def get_state() -> JSONResponse:
-        return JSONResponse(content=event_bus.get_full_state())
+        payload = event_bus.get_full_state()
+        payload["market_screen"] = _decorate_snapshot(market_screen, event_bus)
+        return JSONResponse(content=payload)
+
+    @app.get("/api/market-screen")
+    async def get_market_screen(symbol: str | None = None) -> JSONResponse:
+        try:
+            if symbol:
+                await market_screen.ensure_symbol_bars(symbol)
+            elif not market_screen.get_snapshot().get("real_data"):
+                await refresh_market_screen()
+        except Exception as exc:
+            logger.warning("/api/market-screen refresh error: %s", exc)
+        decorated = _decorate_snapshot(market_screen, event_bus)
+        event_bus.set_market_screen(decorated)
+        return JSONResponse(content=decorated)
+
+    @app.post("/api/market-screen/focus")
+    async def focus_market_screen(payload: dict[str, Any] | None = None) -> JSONResponse:
+        symbol = str((payload or {}).get("symbol") or market_screen.active_symbol)
+        try:
+            await market_screen.ensure_symbol_bars(symbol)
+        except Exception as exc:
+            logger.warning("Focus symbol refresh failed for %s: %s", symbol, exc)
+            market_screen.set_active_symbol(symbol, lock=True)
+        decorated = _decorate_snapshot(market_screen, event_bus)
+        event_bus.set_market_screen(decorated)
+        await event_bus.push_market_screen(decorated)
+        return JSONResponse(content=decorated)
 
     @app.get("/api/learning")
     async def learning_state() -> JSONResponse:
@@ -95,7 +198,9 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         queue = event_bus.subscribe()
         try:
             # Push full initial state snapshot immediately on connect
-            await ws.send_json({"type": "snapshot", "data": event_bus.get_full_state()})
+            snapshot = event_bus.get_full_state()
+            snapshot["market_screen"] = _decorate_snapshot(market_screen, event_bus)
+            await ws.send_json({"type": "snapshot", "data": snapshot})
             while True:
                 try:
                     msg = await asyncio.wait_for(queue.get(), timeout=20.0)

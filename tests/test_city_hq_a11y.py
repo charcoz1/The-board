@@ -1,11 +1,11 @@
-"""City HQ cache-busting, landmark inspector, and accessibility markup."""
+"""Pixel-art trading floor cache-busting, inspector, and accessibility markup."""
 
 from core.event_bus import EventBus
 from dashboard.server import create_app
 from fastapi.testclient import TestClient
 
 
-def test_city_hq_assets_are_cache_busted_v5_and_accessible():
+def test_pixel_floor_assets_are_cache_busted_v6_and_accessible():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     index = client.get("/")
@@ -13,33 +13,38 @@ def test_city_hq_assets_are_cache_busted_v5_and_accessible():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=5" in html
-    assert "/static/app.js?v=5" in html
-    assert "/static/city.js?v=5" in html
+    assert "/static/styles.css?v=6" in html
+    assert "/static/app.js?v=6" in html
+    assert "/static/floor.js?v=6" in html
+    assert "?v=5" not in html
     assert "?v=4" not in html
-    assert 'role="region"' in html
     assert 'aria-live="polite"' in html
-    assert "ADAPTIVE BRAIN" in html
-    assert "MEMORY VAULT" in html
-    assert "BULL &amp; BEAR" in html or "BULL & BEAR" in html
+    assert "AI TRADING DESK" in html
+    assert "BALANCE · TOTAL MONEY" in html
+    assert "AI ANALYSIS &amp; ADAPTIVE LESSONS" in html
     assert "REDUCED MOTION" in html
-    assert 'id="city-inspector"' in html
-    assert 'id="city-canvas"' in html
-    assert "aria-label" in html
-    assert "Skip to City HQ map" in html
+    assert 'id="review-inspector"' in html
+    assert 'id="floor-canvas"' in html
+    assert "SIMULATE TRADE" in html
+    assert "Search watchlist or click a stock to put on the Big Screen" in html
+    assert "CITY HQ" not in html
+    assert "city-canvas" not in html
 
     css = client.get("/static/styles.css").text
     assert ":focus-visible" in css
     assert "prefers-reduced-motion" in css
+    assert "ticker-tape" in css
 
-    js = client.get("/static/city.js").text
-    assert "AI MEMORY VAULT" in js
-    assert "BULL & BEAR PLAZA" in js
-    assert "CYBER RAIN" in js
-    assert "inspectLandmark" in js
+    js = client.get("/static/floor.js").text
+    assert "SCAN" in js
+    assert "NEWS" in js
+    assert "SIZE" in js
+    assert "BRAIN" in js
+    assert "CHIEF" in js
     assert "Escape" in js
+    assert "GIANT WALL SCREEN" in js or "ACTIVE SETUP" in js
 
-    for asset in ("/static/styles.css", "/static/app.js", "/static/city.js"):
+    for asset in ("/static/styles.css", "/static/app.js", "/static/floor.js"):
         asset_resp = client.get(asset)
         assert asset_resp.status_code == 200
         cache = asset_resp.headers.get("cache-control", "")
