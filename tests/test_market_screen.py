@@ -87,3 +87,4 @@ def test_desk_telemetry_uses_pipeline_and_learning():
     assert desks["size"]["shares"] == 32
     assert desks["chief"]["command"] == "BUY"
     assert desks["brain"]["regime"] == "TRENDING"
+    assert desks["brain"]["price"] is not None

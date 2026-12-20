@@ -202,11 +202,11 @@
     fill(258, 32, 410, 18, "#101826");
     text(symbol + " · " + (screen.interval || "15M") + " · ACTIVE SETUP", 264, 45, "#9fffe0", 11);
     text((screen.source_label || "REAL DATA"), 560, 45, screen.real_data ? "#39ff88" : "#ffbf3c", 10);
-    drawCandles(bars, 262, 54, 360, 128, { ma: true, level: price });
-    fill(624, 54, 42, 128, "#081018");
-    const tagY = 110;
-    fill(624, tagY, 42, 16, price >= Number((bars[0] || {}).open || price) ? "#0f3d28" : "#3d1520");
-    text(price ? price.toFixed(2) : "--", 626, tagY + 12, "#ffbf3c", 10);
+    drawCandles(bars, 262, 54, 348, 128, { ma: true, level: price });
+    fill(612, 54, 54, 128, "#081018");
+    const tagY = 108;
+    fill(614, tagY, 50, 18, price >= Number((bars[0] || {}).open || price) ? "#0f3d28" : "#3d1520");
+    text(price ? price.toFixed(2) : "--", 616, tagY + 13, "#ffbf3c", 11);
   }
 
   function drawMonitor(x, y, w, h, glow) {
@@ -235,49 +235,50 @@
     // shadow
     fill(spec.x + 8, spec.y + 78, 150, 10, "rgba(0,0,0,0.28)");
     // triple monitors
-    drawMonitor(spec.x, spec.y, 52, 40, spec.color);
-    drawMonitor(spec.x + 56, spec.y - 6, 58, 46, spec.color);
-    drawMonitor(spec.x + 118, spec.y, 52, 40, spec.color);
+    drawMonitor(spec.x, spec.y, 58, 46, spec.color);
+    drawMonitor(spec.x + 62, spec.y - 8, 64, 54, spec.color);
+    drawMonitor(spec.x + 130, spec.y, 58, 46, spec.color);
 
     if (id === "scan") {
-      drawLine(bars, spec.x + 2, spec.y + 2, 48, 36, "#ffd0d0");
+      drawLine(bars, spec.x + 2, spec.y + 2, 54, 42, "#ffd0d0");
       const rvol = Number(data.rvol || 1);
-      drawBars([rvol * 0.4, rvol * 0.7, rvol, rvol * 0.8, rvol * 1.1], spec.x + 58, spec.y - 4, 54, 32, "#ff6b6b");
-      text("SCAN", spec.x + 68, spec.y + 36, "#ffd0d0", 10);
+      drawBars([rvol * 0.4, rvol * 0.7, rvol, rvol * 0.8, rvol * 1.1], spec.x + 64, spec.y - 6, 60, 38, "#ff6b6b");
+      text("SCAN", spec.x + 76, spec.y + 40, "#ffd0d0", 11);
       const vols = bars.slice(-8).map((b) => Number(b.volume || 1));
-      drawBars(vols, spec.x + 120, spec.y + 2, 48, 36, "#ffbf3c");
+      drawBars(vols, spec.x + 132, spec.y + 2, 54, 42, "#ffbf3c");
     } else if (id === "news") {
-      drawCandles(bars, spec.x + 2, spec.y + 2, 48, 36, { ma: false });
-      fill(spec.x + 58, spec.y - 4, 54, 42, "#071018");
-      text("NEWS", spec.x + 68, spec.y + 10, "#b8ffd4", 10);
+      drawCandles(bars, spec.x + 2, spec.y + 2, 54, 42, { ma: false });
+      fill(spec.x + 64, spec.y - 6, 60, 50, "#071018");
+      text("NEWS", spec.x + 76, spec.y + 10, "#b8ffd4", 11);
       const headlines = data.headlines || [];
-      text((headlines[0] || data.symbol || "NEWS").slice(0, 10), spec.x + 60, spec.y + 24, "#d7ffe8", 8);
-      text((headlines[1] || "LIVE FEED").slice(0, 10), spec.x + 60, spec.y + 34, "#9ad7b8", 8);
+      text((headlines[0] || data.symbol || "NEWS").slice(0, 11), spec.x + 66, spec.y + 26, "#d7ffe8", 8);
+      text((headlines[1] || "LIVE FEED").slice(0, 11), spec.x + 66, spec.y + 38, "#9ad7b8", 8);
       const sent = Number(data.sentiment || 0);
-      fill(spec.x + 122, spec.y + 16, 44, 10, "#1a2233");
-      fill(spec.x + 122, spec.y + 16, Math.max(2, ((sent + 1) / 2) * 44), 10, sent >= 0 ? "#39ff88" : "#ff4d6d");
+      fill(spec.x + 134, spec.y + 18, 50, 12, "#1a2233");
+      fill(spec.x + 134, spec.y + 18, Math.max(2, ((sent + 1) / 2) * 50), 12, sent >= 0 ? "#39ff88" : "#ff4d6d");
     } else if (id === "size") {
-      drawCandles(bars, spec.x + 2, spec.y + 2, 48, 36, { ma: false, tp: data.take_profit, sl: data.stop_loss });
-      fill(spec.x + 58, spec.y - 4, 54, 42, "#071018");
-      text("SIZE", spec.x + 70, spec.y + 10, "#c8f1ff", 10);
-      text("1% $" + Number(data.dollar_risk || 0).toFixed(0), spec.x + 60, spec.y + 24, "#9fe7ff", 8);
-      text("R:R " + Number(data.risk_reward || 0).toFixed(2), spec.x + 60, spec.y + 34, "#9fe7ff", 8);
-      drawBars([1, 2, 3, 4, Math.max(1, Number(data.shares || 1) / 20)], spec.x + 120, spec.y + 2, 48, 36, "#4cc9ff");
+      drawCandles(bars, spec.x + 2, spec.y + 2, 54, 42, { ma: false, tp: data.take_profit, sl: data.stop_loss });
+      fill(spec.x + 64, spec.y - 6, 60, 50, "#071018");
+      text("SIZE", spec.x + 78, spec.y + 10, "#c8f1ff", 11);
+      text("1% $" + Number(data.dollar_risk || 0).toFixed(0), spec.x + 66, spec.y + 26, "#9fe7ff", 9);
+      text("R:R " + Number(data.risk_reward || 0).toFixed(2), spec.x + 66, spec.y + 38, "#9fe7ff", 9);
+      drawBars([1, 2, 3, 4, Math.max(1, Number(data.shares || 1) / 20)], spec.x + 132, spec.y + 2, 54, 42, "#4cc9ff");
     } else if (id === "brain") {
       const wr = Number(data.win_rate_pct || 0);
-      drawLine([{ close: 40 }, { close: 42 }, { close: wr || 45 }, { close: (wr || 45) + 2 }, { close: wr || 48 }], spec.x + 2, spec.y + 2, 48, 36, "#d4a5ff");
-      fill(spec.x + 58, spec.y - 4, 54, 42, "#071018");
-      text("BRAIN", spec.x + 66, spec.y + 10, "#f0ddff", 10);
-      text(String(data.regime || "QUIET"), spec.x + 62, spec.y + 26, "#e6ccff", 9);
+      drawLine(bars.length ? bars : [{ close: 40 }, { close: 42 }, { close: wr || 45 }, { close: (wr || 45) + 2 }, { close: wr || 48 }], spec.x + 2, spec.y + 2, 54, 42, "#d4a5ff");
+      fill(spec.x + 64, spec.y - 6, 60, 50, "#071018");
+      text("BRAIN", spec.x + 72, spec.y + 10, "#f0ddff", 11);
+      text(String(data.regime || "QUIET"), spec.x + 68, spec.y + 28, "#e6ccff", 10);
       const tops = (data.top_tickers || []).slice(0, 5).map((t) => Number(t.win_rate_pct || t.trades || 1));
-      drawBars(tops.length ? tops : [2, 3, 1, 4, 2], spec.x + 120, spec.y + 2, 48, 36, "#ffbf3c");
+      drawBars(tops.length ? tops : [2, 3, 1, 4, 2], spec.x + 132, spec.y + 2, 54, 42, "#ffbf3c");
     }
 
     // desk + bot
-    fill(spec.x + 8, spec.y + 48, 154, 18, "#6b3f24");
-    fill(spec.x + 8, spec.y + 46, 154, 4, "#8a5530");
-    drawBot(spec.x + 62, spec.y + 50, spec.color, bob);
-    text((data.symbol || screenState().active_symbol || "NVDA") + " $" + Number(data.price || 0).toFixed(2), spec.x + 10, spec.y + 84, "#e8eefc", 10);
+    fill(spec.x + 8, spec.y + 54, 172, 18, "#6b3f24");
+    fill(spec.x + 8, spec.y + 52, 172, 4, "#8a5530");
+    drawBot(spec.x + 70, spec.y + 56, spec.color, bob);
+    const labelPrice = Number(data.price || 0);
+    text((data.symbol || screenState().active_symbol || "NVDA") + " $" + (labelPrice ? labelPrice.toFixed(2) : "--"), spec.x + 8, spec.y + 104, "#e8eefc", 12);
   }
 
   function drawChief() {
@@ -358,8 +359,8 @@
     const ids = ["scan", "news", "size", "brain", "chief"];
     for (const id of ids) {
       const d = desks[id];
-      const w = id === "chief" ? 210 : 180;
-      const h = id === "chief" ? 120 : 100;
+      const w = id === "chief" ? 210 : 196;
+      const h = id === "chief" ? 120 : 108;
       if (mx >= d.x && mx <= d.x + w && my >= d.y - 10 && my <= d.y + h) return id;
     }
     if (mx >= 248 && mx <= 678 && my >= 22 && my <= 198) return "screen";
@@ -453,7 +454,26 @@
     inspect("chief");
   });
 
-  window.floorOnState = function (st) { latest = st || latest; };
+  function renderMobileLabels(st) {
+    const box = document.getElementById("floor-mobile-labels");
+    if (!box) return;
+    const desksPayload = ((st && st.market_screen) || {}).desks || {};
+    const rows = [
+      ["SCAN", desksPayload.scan],
+      ["NEWS", desksPayload.news],
+      ["SIZE", desksPayload.size],
+      ["BRAIN", desksPayload.brain],
+    ];
+    box.innerHTML = rows.map(([role, desk]) => {
+      const price = Number((desk && desk.price) || 0);
+      return `<span>${role} ${(desk && desk.symbol) || "NVDA"} $${price ? price.toFixed(2) : "--"}</span>`;
+    }).join("");
+  }
+
+  window.floorOnState = function (st) {
+    latest = st || latest;
+    renderMobileLabels(latest);
+  };
   window.floorOnPipeline = function (pipeline) { spawnPipeline(pipeline); };
   window.floorInspect = inspect;
 

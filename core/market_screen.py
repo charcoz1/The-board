@@ -219,8 +219,8 @@ class MarketScreenService:
         if active_bars:
             bars_by_symbol[active] = _bars_to_dicts(active_bars)
 
-        # Fill a few more watchlist charts so every desk monitor has real candles.
-        for symbol in symbols[:8]:
+        # Fill watchlist charts so every desk monitor has real candles.
+        for symbol in symbols[:12]:
             if symbol == active:
                 continue
             extra = await _to_thread(self.alpaca.fetch_recent_bars, symbol, BAR_LIMIT, 15)
@@ -270,7 +270,7 @@ class MarketScreenService:
         headers = {"User-Agent": YAHOO_UA, "Accept": "application/json"}
         async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers=headers, follow_redirects=True) as client:
             spark = await self._yahoo_spark(client, symbols)
-            chart_symbols = [active] + [s for s in symbols if s != active][:7]
+            chart_symbols = [active] + [s for s in symbols if s != active][:11]
             bars_by_symbol: dict[str, list[dict[str, Any]]] = dict(self._snapshot.get("bars") or {})
             for symbol in chart_symbols:
                 bars = await self._yahoo_chart_bars(client, symbol)
@@ -523,8 +523,8 @@ def build_desk_telemetry(snapshot: dict[str, Any], bus_state: dict[str, Any] | N
 
     headlines = list(catalyst.get("top_headlines") or snapshot.get("headlines") or [])
     sentiment = _safe_float(catalyst.get("sentiment_score"), 0.0)
-    if not sentiment and headlines:
-        sentiment = 0.15
+    if not sentiment:
+        sentiment = max(-1.0, min(1.0, _safe_float(news_row.get("change_pct")) / 8.0))
 
     size_bars_models = [CandleBar(**b) if isinstance(b, dict) else b for b in size_bars]
     atr = _safe_float(anomaly.get("atr_14"), _atr_from_bars(size_bars_models) if size_bars_models else 1.0)
@@ -582,11 +582,14 @@ def build_desk_telemetry(snapshot: dict[str, Any], bus_state: dict[str, Any] | N
         "brain": {
             "role": "BRAIN",
             "symbol": brain_sym,
+            "price": ticker_row(str(brain_sym)).get("price"),
+            "change_pct": ticker_row(str(brain_sym)).get("change_pct"),
             "regime": learning.get("market_regime") or "QUIET",
             "win_rate_pct": win_rate,
             "lessons": list(learning.get("recent_lessons") or [])[:4],
             "top_tickers": top_tickers,
             "adaptation_score": int(learning.get("adaptation_score") or 0),
+            "bars": bars_map.get(brain_sym) or snapshot.get("active_bars") or [],
             "summary": f"Regime {learning.get('market_regime') or 'QUIET'} · win {win_rate:.1f}%",
         },
         "chief": {

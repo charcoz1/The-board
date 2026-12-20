@@ -215,8 +215,9 @@ html, body {
   white-space: nowrap;
   align-items: center;
   height: 100%;
-  padding-left: 100%;
-  animation: tape-scroll 38s linear infinite;
+  padding-left: 12px;
+  width: max-content;
+  animation: tape-scroll 42s linear infinite;
   color: var(--green);
   text-shadow: 0 0 8px rgba(57, 255, 136, 0.55);
 }
@@ -286,6 +287,7 @@ html, body {
   font-size: 11px;
   pointer-events: none;
 }
+.floor-mobile-labels { display: none; }
 
 .desk-status-strip {
   background: #062015;
@@ -450,8 +452,26 @@ html, body {
 @media (max-width: 980px) {
   .top-header { grid-template-columns: 1fr; }
   .floor-layout { grid-template-columns: 1fr; }
-  .floor-canvas-wrap { min-height: 480px; height: 62vh; }
+  .floor-canvas-wrap { min-height: 560px; height: 70vh; }
+  .brand-title { font-size: 10px; }
+  .ticker-search input { font-size: 12px; }
   .balance-equity { font-size: 28px; }
+  .floor-hint { display: none; }
+  .floor-mobile-labels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 8px;
+    background: #0c1222;
+  }
+  .floor-mobile-labels span {
+    background: rgba(8, 12, 24, 0.92);
+    border: 1px solid rgba(120, 160, 255, 0.25);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+    color: #e8eefc;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

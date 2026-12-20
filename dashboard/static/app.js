@@ -111,7 +111,8 @@ function renderBotCards() {
     } else if (cardId === "scan" && desk) {
       metric = `${desk.symbol || "NVDA"} · RVOL ${Number(desk.rvol || 0).toFixed(1)}x · ${Number(desk.change_pct || 0).toFixed(2)}%`;
     } else if (cardId === "news" && desk) {
-      metric = `${desk.symbol || "NVDA"} · sent ${Number(desk.sentiment || 0).toFixed(2)}`;
+      const sent = Number(desk.sentiment || 0) || Math.max(-1, Math.min(1, Number(desk.change_pct || 0) / 8));
+      metric = `${desk.symbol || "NVDA"} · sent ${sent.toFixed(2)}`;
     } else if (cardId === "chief" && desk) {
       metric = desk.command ? `${desk.command} ${desk.symbol || ""} ${desk.confidence || ""}%` : (desk.summary || "Vetting setups");
     }
