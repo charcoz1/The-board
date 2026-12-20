@@ -7,9 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=14" />
+  <link rel="stylesheet" href="/static/styles.css?v=15" />
   <style>
-    .floor-canvas-wrap { position: relative; width: 100%; min-height: 620px; background: #050a14; }
+    .floor-canvas-wrap { position: relative; width: 100%; min-height: 460px; background: #050a14; }
     .floor-canvas-wrap canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
     @media (max-width: 980px) {
       .floor-canvas-wrap { min-height: 480px; }
@@ -31,7 +31,7 @@
         <div class="brand-mark" aria-hidden="true"></div>
         <div>
           <div class="brand-title">AI TRADING DESK</div>
-          <div class="brand-sub">CYBER COMMAND · 01 SCOUT · 02 NEWS · 03 SENTIMENT · 04 CHARTS · 05 RISK · 06 DECISION</div>
+          <div class="brand-sub">6-BOT CYBER TRADING FLOOR</div>
           <div class="brand-crew">CRAY · ALEX · AJ · AIDEN · TIM · ELIJAH</div>
         </div>
         <span id="mode-badge" class="pill pill-demo">DEMO</span>
@@ -41,7 +41,7 @@
 
       <form class="ticker-search" id="ticker-search-form" role="search">
         <label class="sr-only" for="ticker-search">Search watchlist or click a stock to put on the Big Screen</label>
-        <input id="ticker-search" type="search" placeholder="Search watchlist or click a stock to put on the Big Screen" autocomplete="off" />
+        <input id="ticker-search" type="search" placeholder="Search watchlist" autocomplete="off" />
         <div id="search-suggest" class="search-suggest" hidden></div>
       </form>
 
@@ -277,7 +277,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=14"></script>
-  <script src="/static/floor.js?v=14"></script>
+  <script src="/static/app.js?v=15"></script>
+  <script src="/static/floor.js?v=15"></script>
 </body>
 </html>
