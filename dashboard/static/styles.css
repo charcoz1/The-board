@@ -60,6 +60,7 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 8px;
   backdrop-filter: blur(10px);
+  flex-wrap: wrap;
 }
 
 .brand-group {
@@ -189,6 +190,181 @@ html, body {
   color: #050814;
   border-color: var(--coral);
   box-shadow: 0 0 14px rgba(255, 77, 109, 0.6);
+}
+
+.view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 7px;
+  background: rgba(8, 14, 32, 0.85);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.view-btn {
+  border: 0;
+  cursor: pointer;
+  padding: 5px 10px;
+  border-radius: 5px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  background: transparent;
+}
+
+.view-btn.active {
+  color: #04120c;
+  background: linear-gradient(180deg, #7dffd0, #00f59b);
+  box-shadow: 0 0 12px rgba(0, 245, 155, 0.45);
+}
+
+body.view-city .orbital-view { display: none; }
+body.view-orbital .city-view { display: none; }
+
+.city-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.earnings-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.earn-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.earn-label {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+}
+
+.earn-value {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f4f8ff;
+}
+
+.earn-sub {
+  font-size: 10px;
+  color: #93a7cc;
+}
+
+.city-panel {
+  min-height: 480px;
+}
+
+.city-canvas-wrap {
+  position: relative;
+  height: 480px;
+  min-height: 320px;
+  background: #040714;
+}
+
+.city-canvas-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.calibration-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 8px;
+}
+
+.cal-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cal-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.cal-status {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.cal-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cal-bar-row {
+  display: grid;
+  grid-template-columns: 52px 1fr 36px;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  color: var(--text-dim);
+  letter-spacing: 0.06em;
+}
+
+.bar-track {
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(110, 150, 255, 0.12);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  transition: width 0.35s ease;
+}
+
+.bar-health {
+  background: linear-gradient(90deg, #22d3ee, #00f59b);
+  box-shadow: 0 0 8px rgba(0, 245, 155, 0.45);
+}
+
+.bar-update {
+  background: linear-gradient(90deg, #fbbf24, #ff4d6d);
+}
+
+.cal-note {
+  font-size: 11px;
+  color: #c7d6f5;
+  line-height: 1.35;
 }
 
 /* PANELS */
@@ -657,3 +833,126 @@ html, body {
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: rgba(5, 8, 20, 0.4); }
 ::-webkit-scrollbar-thumb { background: rgba(110, 150, 255, 0.28); border-radius: 4px; }
+
+@media (max-width: 1100px) {
+  .telemetry-bar {
+    flex-wrap: wrap;
+  }
+
+  .earnings-strip,
+  .calibration-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .top-grid {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .balance-panel,
+  .tape-panel {
+    min-height: 220px;
+  }
+
+  .core-panel {
+    height: auto;
+  }
+
+  .core-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .orbital-wrap {
+    min-height: 280px;
+    height: 280px;
+  }
+
+  .agent-cards-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .desk-shell {
+    padding: 6px;
+  }
+
+  .telemetry-bar,
+  .brand-group,
+  .telemetry-metrics,
+  .panel-header,
+  .panel-title,
+  .panel-kpis,
+  .audit-top,
+  .audit-left {
+    flex-wrap: wrap;
+  }
+
+  .telemetry-metrics {
+    width: 100%;
+    gap: 10px 14px;
+  }
+
+  .view-toggle,
+  .kill-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .view-btn {
+    flex: 1;
+  }
+
+  .earnings-strip,
+  .calibration-grid,
+  .agent-cards-row {
+    grid-template-columns: 1fr;
+  }
+
+  .city-panel,
+  .city-canvas-wrap {
+    min-height: 430px;
+    height: 430px;
+  }
+
+  .tape-split {
+    grid-template-columns: 1fr;
+  }
+
+  .tape-chart-wrap {
+    min-height: 160px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(110, 150, 255, 0.1);
+  }
+
+  .volume-feed-wrap {
+    min-height: 140px;
+  }
+
+  .top-grid,
+  .core-panel,
+  .audit-panel {
+    height: auto;
+  }
+
+  .audit-panel {
+    min-height: 220px;
+  }
+
+  .stage-card,
+  .agent-card,
+  .cal-card,
+  .earn-card,
+  .panel {
+    overflow: visible;
+  }
+
+  .ac-summary,
+  .stage-text,
+  .cal-note {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    -webkit-line-clamp: unset;
+  }
+}

@@ -12,7 +12,13 @@ const state = {
   decisions: [],
   active_pipeline: { stage: "IDLE", symbol: null },
   stats: {},
+  earnings: {},
+  department_health: {},
+  runtime: {},
 };
+
+window.deskState = state;
+window.deskView = "city";
 
 // Orbital animation state
 const orbital = {
@@ -78,6 +84,65 @@ function renderHeader() {
   document.getElementById("hdr-risk").textContent = Number(acct.daily_risk_used_pct || 0).toFixed(2) + "% / 3.0%";
   document.getElementById("hdr-positions").textContent = (acct.open_positions?.length || 0) + " / 5";
   document.getElementById("hdr-market").textContent = acct.market_session || (acct.market_open ? "OPEN" : "CLOSED");
+  renderEarnings();
+  renderCalibration();
+}
+
+function renderEarnings() {
+  const earn = state.earnings || {};
+  const acct = state.account || {};
+  const total = Number(earn.total_pnl != null ? earn.total_pnl : (acct.equity || 100000) - 100000);
+  const totalPct = Number(earn.total_pnl_pct != null ? earn.total_pnl_pct : 0);
+  const day = Number(earn.day_pnl != null ? earn.day_pnl : acct.day_pnl || 0);
+  const dayPct = Number(earn.day_pnl_pct != null ? earn.day_pnl_pct : acct.day_pnl_pct || 0);
+  const winRate = Number(earn.win_rate_pct != null ? earn.win_rate_pct : state.stats?.win_rate_pct || 0);
+  const executed = Number(earn.executed_trades != null ? earn.executed_trades : state.stats?.executed_count || 0);
+  const equity = Number(earn.current_equity != null ? earn.current_equity : acct.equity || 0);
+
+  const totalEl = document.getElementById("earn-total");
+  if (!totalEl) return;
+  totalEl.textContent = fmtSigned(total, "$");
+  totalEl.className = "earn-value mono " + (total >= 0 ? "pos" : "neg");
+  const totalPctEl = document.getElementById("earn-total-pct");
+  totalPctEl.textContent = fmtSigned(totalPct, "", "%");
+  totalPctEl.className = "earn-sub mono " + (totalPct >= 0 ? "pos" : "neg");
+
+  const dayEl = document.getElementById("earn-day");
+  dayEl.textContent = fmtSigned(day, "$");
+  dayEl.className = "earn-value mono " + (day >= 0 ? "pos" : "neg");
+  const dayPctEl = document.getElementById("earn-day-pct");
+  dayPctEl.textContent = fmtSigned(dayPct, "", "%");
+  dayPctEl.className = "earn-sub mono " + (dayPct >= 0 ? "pos" : "neg");
+
+  document.getElementById("earn-winrate").textContent = winRate.toFixed(1) + "%";
+  document.getElementById("earn-wl").textContent = (earn.wins || state.stats?.wins || 0) + "W / " + (earn.losses || state.stats?.losses || 0) + "L";
+  document.getElementById("earn-executed").textContent = String(executed);
+  document.getElementById("earn-equity").textContent = fmtMoney(equity);
+  document.getElementById("earn-session").textContent = acct.market_session || (acct.market_open ? "OPEN" : "CLOSED");
+}
+
+function renderCalibration() {
+  const health = state.department_health || {};
+  const overall = health.overall_health_pct;
+  const update = health.overall_update_needed_pct;
+  const overallEl = document.getElementById("cal-overall");
+  if (!overallEl) return;
+  overallEl.textContent = overall == null ? "--%" : overall + "%";
+  document.getElementById("cal-update").textContent = update == null ? "--%" : update + "%";
+  const cityHealth = document.getElementById("city-health");
+  if (cityHealth) cityHealth.textContent = overall == null ? "--%" : overall + "%";
+
+  const depts = health.departments || {};
+  for (const [id, dept] of Object.entries(depts)) {
+    const card = document.querySelector('.cal-card[data-dept="' + id + '"]');
+    if (!card || !dept) continue;
+    card.querySelector('[data-role="status"]').textContent = dept.status_label || "--";
+    card.querySelector('[data-role="health"]').textContent = (dept.health_pct ?? "--") + "%";
+    card.querySelector('[data-role="update"]').textContent = (dept.update_needed_pct ?? "--") + "%";
+    card.querySelector('[data-role="health-bar"]').style.width = (dept.health_pct || 0) + "%";
+    card.querySelector('[data-role="update-bar"]').style.width = (dept.update_needed_pct || 0) + "%";
+    card.querySelector('[data-role="note"]').textContent = dept.note || "";
+  }
 }
 
 function renderAgents() {
@@ -112,6 +177,10 @@ function renderPipeline() {
   const p = state.active_pipeline || {};
   document.getElementById("core-active-sym").textContent = p.symbol || "---";
   document.getElementById("core-stage").textContent = p.stage || "IDLE";
+  const citySym = document.getElementById("city-active-sym");
+  const cityStage = document.getElementById("city-stage");
+  if (citySym) citySym.textContent = p.symbol || "---";
+  if (cityStage) cityStage.textContent = p.stage || "IDLE";
   document.getElementById("core-counts").textContent =
     (state.stats?.buy_count || 0) + " / " + (state.stats?.sell_count || 0) + " / " + (state.stats?.skip_count || 0);
 
@@ -581,6 +650,8 @@ function handleEvent(msg) {
       if (state.equity_history.length > 120) state.equity_history.shift();
     }
     if (data.stats) state.stats = data.stats;
+    if (data.earnings) state.earnings = data.earnings;
+    if (data.department_health) state.department_health = data.department_health;
     renderHeader();
     drawEquityChart();
   } else if (type === "agent_status") {
@@ -595,17 +666,26 @@ function handleEvent(msg) {
     state.candles = data.candles || [];
     drawTapeChart();
   } else if (type === "pipeline_stage") {
-    state.active_pipeline = data;
-    if (data.beam_from) triggerBeam(data.beam_from);
-    if (data.stage === "SKEPTIC_VERDICT") {
+    if (data.department_health) state.department_health = data.department_health;
+    if (data.earnings) state.earnings = data.earnings;
+    const pipeline = Object.assign({}, data);
+    delete pipeline.department_health;
+    delete pipeline.earnings;
+    state.active_pipeline = pipeline;
+    if (pipeline.beam_from) triggerBeam(pipeline.beam_from);
+    if (pipeline.stage === "SKEPTIC_VERDICT") {
       triggerBeam("risk_guard");
-      if (data.execution && data.execution.executed) triggerBeam("alpaca_exec");
+      if (pipeline.execution && pipeline.execution.executed) triggerBeam("alpaca_exec");
     }
+    if (typeof window.cityOnPipeline === "function") window.cityOnPipeline(pipeline);
     renderPipeline();
+    renderCalibration();
   } else if (type === "decision") {
     state.decisions.unshift(data.record);
     if (state.decisions.length > 40) state.decisions.pop();
     if (data.stats) state.stats = data.stats;
+    if (data.earnings) state.earnings = data.earnings;
+    if (data.department_health) state.department_health = data.department_health;
     renderHeader();
     renderAuditLog();
   } else if (type === "kill_switch") {
@@ -639,6 +719,39 @@ document.getElementById("kill-switch-btn").addEventListener("click", async () =>
   state.kill_switch = Boolean(data.kill_switch);
   renderHeader();
 });
+
+function setDeskView(view) {
+  const next = view === "orbital" ? "orbital" : "city";
+  window.deskView = next;
+  document.body.classList.toggle("view-city", next === "city");
+  document.body.classList.toggle("view-orbital", next === "orbital");
+  const cityBtn = document.getElementById("view-city-btn");
+  const orbitalBtn = document.getElementById("view-orbital-btn");
+  cityBtn.classList.toggle("active", next === "city");
+  orbitalBtn.classList.toggle("active", next === "orbital");
+  cityBtn.setAttribute("aria-selected", next === "city" ? "true" : "false");
+  orbitalBtn.setAttribute("aria-selected", next === "orbital" ? "true" : "false");
+  const sub = document.getElementById("brand-sub");
+  if (sub) sub.textContent = next === "city" ? "4-AGENT CITY HQ" : "4-AGENT ALPACA CORE";
+  try { localStorage.setItem("desk-view", next); } catch (e) {}
+  requestAnimationFrame(() => {
+    drawEquityChart();
+    drawTapeChart();
+  });
+}
+
+document.getElementById("view-city-btn").addEventListener("click", () => setDeskView("city"));
+document.getElementById("view-orbital-btn").addEventListener("click", () => setDeskView("orbital"));
+
+try {
+  const params = new URLSearchParams(location.search);
+  const requested = params.get("view");
+  const saved = localStorage.getItem("desk-view");
+  if (requested === "orbital" || requested === "city") setDeskView(requested);
+  else setDeskView(saved === "orbital" ? "orbital" : "city");
+} catch (e) {
+  setDeskView("city");
+}
 
 window.addEventListener("resize", () => {
   drawEquityChart();
