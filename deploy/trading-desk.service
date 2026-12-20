@@ -1,0 +1,22 @@
+[Unit]
+Description=Autonomous 24/7 4-Agent US Stock Trading Desk (Alpaca Paper)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/autonomous-trading-desk
+EnvironmentFile=/opt/autonomous-trading-desk/.env
+ExecStart=/opt/autonomous-trading-desk/.venv/bin/python /opt/autonomous-trading-desk/main.py --paper
+Restart=always
+RestartSec=10
+StandardOutput=append:/opt/autonomous-trading-desk/logs/systemd.log
+StandardError=append:/opt/autonomous-trading-desk/logs/systemd.err.log
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

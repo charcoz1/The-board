@@ -1,0 +1,17 @@
+services:
+  trading-desk:
+    build: .
+    container_name: autonomous-trading-desk
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: ["--paper"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./logs:/app/logs
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
