@@ -17,6 +17,7 @@ const state = {
   runtime: {},
   learning_summary: {},
   market_screen: { tickers: [], bars: {}, active_symbol: "NVDA", desks: {}, real_data: false },
+  live_desks: { news: {}, social: {}, chart: {}, size: {}, vet: {}, chief: {}, source_flags: {} },
 };
 
 window.deskState = state;
@@ -91,30 +92,40 @@ function agentState(name) {
 
 function renderBotCards() {
   const desks = (state.market_screen && state.market_screen.desks) || {};
+  const live = state.live_desks || {};
   const mapping = [
-    ["chief", "skeptic", desks.chief],
-    ["scan", "volume_scanner", desks.scan],
-    ["news", "news_catalyst", desks.news],
-    ["size", "tactician", desks.size],
+    ["chief", "skeptic", live.chief],
+    ["news", "news_catalyst", live.news],
+    ["social", "news_catalyst", live.social],
+    ["chart", "volume_scanner", live.chart],
+    ["size", "tactician", live.size],
+    ["vet", "skeptic", live.vet],
   ];
   mapping.forEach(([cardId, agentName, desk]) => {
     const card = document.querySelector(`.bot-card[data-bot="${cardId}"]`);
     if (!card) return;
     const health = healthFor(agentName);
-    const live = agentState(agentName);
+    const liveState = agentState(agentName);
     const pill = card.querySelector('[data-role="state"]');
-    pill.textContent = live;
-    pill.className = "bot-pill" + (live === "IDLE" ? " idle" : "");
+    pill.textContent = liveState;
+    pill.className = "bot-pill" + (liveState === "IDLE" ? " idle" : "");
     let metric = (desk && desk.summary) || "";
     if (cardId === "size" && desk) {
-      metric = `Risk 1% • ATR ${Number(desk.atr || 0).toFixed(2)} • TP ${Number(desk.risk_reward || 2).toFixed(1)}R`;
-    } else if (cardId === "scan" && desk) {
-      metric = `${desk.symbol || "NVDA"} · RVOL ${Number(desk.rvol || 0).toFixed(1)}x · ${Number(desk.change_pct || 0).toFixed(2)}%`;
+      metric = `${desk.size_label || "SIZE"} · ATR ${Number(desk.atr || 0).toFixed(2)} · meter ${(desk.risk_meter && desk.risk_meter.color) || "green"}`;
+    } else if (cardId === "chart" && desk) {
+      const mon = ((desk.monitors || [])[0]) || {};
+      metric = `${mon.label || "BTC-USD 1m"} · last ${Number(mon.last || 0).toFixed(2)}`;
     } else if (cardId === "news" && desk) {
-      const sent = Number(desk.sentiment || 0) || Math.max(-1, Math.min(1, Number(desk.change_pct || 0) / 8));
-      metric = `${desk.symbol || "NVDA"} · sent ${sent.toFixed(2)}`;
+      const top = ((desk.headlines || [])[0] || {}).title || "Live headlines";
+      metric = String(top).slice(0, 64);
+    } else if (cardId === "social" && desk) {
+      const spike = ((desk.mentions || [])[0]) || {};
+      metric = spike.symbol ? `$${spike.symbol} chatter ${Number(spike.spike || 1).toFixed(1)}x` : `${(desk.posts || []).length} live posts`;
+    } else if (cardId === "vet" && desk) {
+      metric = desk.summary || "Vetting live checklist";
     } else if (cardId === "chief" && desk) {
-      metric = desk.command ? `${desk.command} ${desk.symbol || ""} ${desk.confidence || ""}%` : (desk.summary || "Vetting setups");
+      const ticket = desk.ticket || {};
+      metric = ticket.ticker ? `${ticket.status || ""} ${ticket.side || ""} ${ticket.qty || ""} ${ticket.ticker}` : (desk.summary || "Standing by");
     }
     card.querySelector('[data-role="metric"]').textContent = metric;
     card.querySelector('[data-role="health"]').textContent = health.health_pct + "%";
@@ -247,6 +258,7 @@ function renderAll() {
 function applySnapshot(snap) {
   Object.assign(state, snap);
   if (snap.market_screen) state.market_screen = snap.market_screen;
+  if (snap.live_desks) state.live_desks = snap.live_desks;
   renderAll();
 }
 
@@ -303,6 +315,9 @@ function handleEvent(msg) {
     renderAnalysis();
   } else if (type === "market_screen") {
     state.market_screen = data || state.market_screen;
+    renderAll();
+  } else if (type === "live_desks") {
+    state.live_desks = data || state.live_desks;
     renderAll();
   }
 }
@@ -415,6 +430,14 @@ fetch("/api/market-screen", { cache: "no-store" })
   .then((r) => r.json())
   .then((screen) => {
     state.market_screen = screen;
+    renderAll();
+  })
+  .catch(() => {});
+
+fetch("/api/live-desks", { cache: "no-store" })
+  .then((r) => r.json())
+  .then((desks) => {
+    state.live_desks = desks;
     renderAll();
   })
   .catch(() => {});

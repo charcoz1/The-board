@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
   <style>
     .floor-canvas-wrap { position: relative; width: 100%; min-height: 620px; background: #0b1020; }
     .floor-canvas-wrap canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
@@ -26,7 +26,7 @@
         <div class="brand-mark" aria-hidden="true"></div>
         <div>
           <div class="brand-title">AI TRADING DESK</div>
-          <div class="brand-sub">PIXEL FLOOR · 4 SPECIALISTS + CHIEF</div>
+          <div class="brand-sub">PIXEL FLOOR · 6 LIVE SCREENS DESKS</div>
         </div>
         <span id="mode-badge" class="pill pill-demo">DEMO</span>
         <span id="market-status" class="pill pill-market">MARKET CLOSED</span>
@@ -62,8 +62,8 @@
           </div>
         </div>
         <div class="floor-canvas-wrap" id="floor-canvas-wrap">
-          <canvas id="floor-canvas" width="1024" height="640" tabindex="0" role="application" aria-label="Pixel-art trading floor. Click a bot desk or the Chief to inspect live review data. Click a ticker to put it on the giant wall screen."></canvas>
-          <div class="floor-hint">Click SCAN / NEWS / SIZE / BRAIN / CHIEF to inspect · Click a ticker to load the Big Screen</div>
+          <canvas id="floor-canvas" width="1280" height="780" tabindex="0" role="application" aria-label="Pixel-art trading floor. Click NEWS, SOCIAL, CHART, SIZE, VET, or CHIEF to zoom live monitors. Click a ticker to put it on the giant wall screen."></canvas>
+          <div class="floor-hint">Click any desk to zoom full-size live monitors · Click a ticker to load the Big Screen</div>
           <aside id="review-inspector" class="review-inspector" hidden role="dialog" aria-modal="false" aria-labelledby="inspector-title">
             <div class="inspector-head">
               <h2 id="inspector-title">Live Review Inspector</h2>
@@ -83,18 +83,7 @@
               <span class="bot-badge badge-chief">CHIEF</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
-            <p class="bot-metric" data-role="metric">Vetting watchlist setups</p>
-            <div class="mini-bars">
-              <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
-              <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
-            </div>
-          </article>
-          <article class="bot-card" data-bot="scan" tabindex="0">
-            <div class="bot-card-top">
-              <span class="bot-badge badge-scan">SCAN</span>
-              <span class="bot-pill" data-role="state">IDLE</span>
-            </div>
-            <p class="bot-metric" data-role="metric">RVOL · VWAP · order flow</p>
+            <p class="bot-metric" data-role="metric">Order ticket · positions · P&amp;L</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
@@ -105,7 +94,29 @@
               <span class="bot-badge badge-news">NEWS</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
-            <p class="bot-metric" data-role="metric">Headlines · sentiment</p>
+            <p class="bot-metric" data-role="metric">Headlines · article · sentiment</p>
+            <div class="mini-bars">
+              <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
+              <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
+            </div>
+          </article>
+          <article class="bot-card" data-bot="social" tabindex="0">
+            <div class="bot-card-top">
+              <span class="bot-badge badge-social">SOCIAL</span>
+              <span class="bot-pill" data-role="state">IDLE</span>
+            </div>
+            <p class="bot-metric" data-role="metric">Stocktwits · Reddit · mentions</p>
+            <div class="mini-bars">
+              <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
+              <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
+            </div>
+          </article>
+          <article class="bot-card" data-bot="chart" tabindex="0">
+            <div class="bot-card-top">
+              <span class="bot-badge badge-chart">CHART</span>
+              <span class="bot-pill" data-role="state">IDLE</span>
+            </div>
+            <p class="bot-metric" data-role="metric">BTC 1m · NQ 5m · GOLD 15m</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
@@ -116,7 +127,18 @@
               <span class="bot-badge badge-size">SIZE</span>
               <span class="bot-pill" data-role="state">IDLE</span>
             </div>
-            <p class="bot-metric" data-role="metric">Risk 1% • ATR • TP 2.0R</p>
+            <p class="bot-metric" data-role="metric">ATR calculator · risk meter</p>
+            <div class="mini-bars">
+              <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
+              <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
+            </div>
+          </article>
+          <article class="bot-card" data-bot="vet" tabindex="0">
+            <div class="bot-card-top">
+              <span class="bot-badge badge-vet">VET</span>
+              <span class="bot-pill" data-role="state">IDLE</span>
+            </div>
+            <p class="bot-metric" data-role="metric">Live 6-point vetting checklist</p>
             <div class="mini-bars">
               <div class="mini-bar"><span>HEALTH</span><div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div><strong data-role="health">100%</strong></div>
               <div class="mini-bar"><span>UPDATE</span><div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div><strong data-role="update">0%</strong></div>
@@ -157,7 +179,19 @@
     </main>
   </div>
 
-  <script src="/static/app.js?v=6"></script>
-  <script src="/static/floor.js?v=6"></script>
+  <div id="desk-zoom" class="desk-zoom" hidden role="dialog" aria-modal="true" aria-labelledby="desk-zoom-title">
+    <div class="desk-zoom-panel">
+      <div class="desk-zoom-head">
+        <button type="button" id="desk-zoom-prev" class="action-btn" aria-label="Previous desk">‹ PREV</button>
+        <h2 id="desk-zoom-title">LIVE DESK MONITORS</h2>
+        <button type="button" id="desk-zoom-next" class="action-btn" aria-label="Next desk">NEXT ›</button>
+        <button type="button" id="desk-zoom-close" class="inspector-close" aria-label="Close zoomed monitors">×</button>
+      </div>
+      <div id="desk-zoom-body" class="desk-zoom-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=7"></script>
+  <script src="/static/floor.js?v=7"></script>
 </body>
 </html>
