@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     dashboard_port: int = Field(default=8000, ge=1, le=65535)
     log_level: str = Field(default="INFO")
     log_dir: str = Field(default="logs")
+    learning_db_path: str = Field(
+        default="data/trade_memory.json",
+        description="JSON journal for adaptive learning (LEARNING_DB_PATH)",
+    )
 
     @field_validator("alpaca_paper")
     @classmethod

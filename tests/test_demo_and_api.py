@@ -51,6 +51,8 @@ async def test_full_demo_pipeline_and_api_state():
     }
     assert "department_health" in payload
     assert "earnings" in payload
+    assert "learning_summary" in payload
+    assert payload["learning_summary"]["market_regime"] in {"TRENDING", "CHOPPY", "QUIET", "HIGH_VOL"}
     assert payload["department_health"]["departments"]["skeptic"]["health_pct"] >= 0
     assert payload["runtime"]["scan_cycles"] >= 2
 
@@ -65,9 +67,11 @@ async def test_full_demo_pipeline_and_api_state():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=4" in html
-    assert "/static/app.js?v=4" in html
-    assert "/static/city.js?v=4" in html
+    assert "/static/styles.css?v=5" in html
+    assert "/static/app.js?v=5" in html
+    assert "/static/city.js?v=5" in html
+    assert "ADAPTIVE BRAIN" in html
+    assert 'aria-live="polite"' in html
     assert "ORBITAL CORE" not in html
     assert "orbital-canvas" not in html
     assert "view-city-btn" not in html

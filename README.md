@@ -43,6 +43,7 @@ python main.py --demo
 Open **http://127.0.0.1:8000** in your browser. The dashboard is a single **CITY HQ** view. You will see:
 - Animated neon **Trading City HQ** with the President (Skeptic) and three district offices, typing agents, speech bubbles, courier packets, and Alpaca execution beams
 - Desk earnings: Total P&amp;L, Day P&amp;L, Win Rate, Executed Trades, Current Equity
+- **Adaptive Brain & Learned Lessons** with live market regime, bounded adaptive thresholds, and recent trade lessons
 - **Department Calibration & Update Status** with live Health % and Update Needed % from runtime telemetry
 - Live Balance History equity area chart
 - Live Market Tape (candlesticks + volume bars) & Unusual Volume Scanner feed (`RVOL > 2.5x`)
@@ -73,7 +74,7 @@ Fill in:
 ```bash
 python main.py --paper
 ```
-The orchestrator is **market-hours aware**: it actively scans & trades during US market hours and switches to low-frequency health heartbeats off-hours.
+The orchestrator is **market-hours aware**: it actively scans & trades during US market hours and switches to low-frequency health heartbeats off-hours. Closed Alpaca paper positions are reconciled into the learning journal automatically each cycle.
 
 ---
 
@@ -107,7 +108,8 @@ sudo systemctl status trading-desk
 
 The dashboard (`dashboard/server.py` + `dashboard/static/`) achieves the dark trading-desk aesthetic without heavy frontend build steps:
 - **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, Skeptic decision, earnings snapshot, and department health telemetry in real time.
-- **CITY HQ**: 60 FPS HTML5 Canvas living city on a 2400×1500 world map. Drag, scroll-zoom, WASD, minimap, and jump buttons pan across glass-front Scanner / Catalyst / Tactician / Capitol offices where agents type at their desks. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=4`) and served with `Cache-Control: no-cache, must-revalidate`.
+- **CITY HQ**: 60 FPS HTML5 Canvas living city on a 2400×1500 world map. Drag, scroll-zoom, WASD/arrows, `+`/`-` zoom, `0` overview, minimap, and jump buttons pan across glass-front Scanner / Catalyst / Tactician / Capitol offices plus the AI Memory Vault, Bull & Bear Plaza, Maglev Monorail, coffee/ramen stalls, and waterfront harbor. Click or tap any landmark to zoom and open an inspector card. Keyboard, screen-reader (`aria-live`), touch, and Reduced Motion / Cyber Rain toggles are supported. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=5`) and served with `Cache-Control: no-cache, must-revalidate`.
+- **Adaptive Learning**: `core/learning_engine.py` journals executed trades and closed outcomes to `data/trade_memory.json` (override with `LEARNING_DB_PATH`). It tracks win rate, profit factor, per-ticker and per-catalyst stats, detects market regime, and injects bounded lessons into the Skeptic and Tactician. Adaptive Skeptic confidence stays within 55–80, RVOL within 1.3–3.5, and R:R within 1.5–2.5. Hard rails never move: 1% risk/trade, 3% daily loss, 5 open positions, and the kill switch.
 - **Department Calibration**: `core/department_health.py` computes each desk's Health % and Update Needed % from scan hit rate / zero-anomaly streak, catalyst verification and error rate, average R:R vs target, Skeptic skip/guardrail ratios, and broker connectivity.
 - **HTML5 Canvas Rendering (`app.js` + `city.js`)**:
   - **City HQ camera**: whole-city overview through 2.2× close-ups of each agent's desk, plus Fullscreen.

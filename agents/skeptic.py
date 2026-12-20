@@ -68,12 +68,24 @@ class SkepticAgent:
                     "BUY for a LONG plan or SELL for a SHORT plan, with realistic confidence around 68-85%. "
                     "A good-but-imperfect setup deserves approval, not a skip.\n"
                     "- Use SKIP when a hard veto applies or the evidence is genuinely conflicting, and give low confidence (< {min_conf}%).\n"
-                    "- Confidence below {min_conf}% will be downgraded to SKIP by programmatic guardrails.\n\n"
+                    "- Confidence below {min_conf}% will be downgraded to SKIP by programmatic guardrails.\n"
+                    "- NEVER relax hard risk rails: 1% max risk per trade, 3% daily loss circuit breaker, "
+                    "max 5 open positions, and the kill switch.\n\n"
+                    "LIVE MARKET MEMORY (adapt using these lessons, but never ignore a hard veto):\n"
+                    "{learning_context}\n\n"
                     "Output ONLY one command: BUY (only for LONG plan), SELL (only for SHORT plan), or SKIP. "
                     "List genuine flaws honestly in flaws_identified and explain your decision in reasoning.",
                 ),
                 (
                     "human",
+                    "Ticker: {symbol} | Price: ${price:.2f} ({change_pct:+.2f}%) | RVOL: {rvol:.2f}x\n"
+                    "VWAP: ${vwap:.2f} ({vwap_dev:+.2f}%) | Spread: {spread:.3f}% | Flow: {flow}\n"
+                    "Catalyst: [{category}] verified={verified} sentiment={sentiment:+.2f} dilution={dilution}\n"
+                    "Plan: {direction} {shares}sh @ ${entry:.2f} SL ${stop_loss:.2f} TP ${target:.2f} | "
+                    "R:R {rr:.2f} | risk {risk_pct:.2f}%\n"
+                    "Risk gate approved={risk_approved} reasons={risk_reasons}\n"
+                    "Account equity=${equity:,.0f} day P&L {day_pnl_pct:+.2f}% open {open_pos}/{max_pos}\n"
+                    "Market memory:\n{learning_context}\n"
                     "Render your strict Skeptic verdict (BUY, SELL, or SKIP).",
                 ),
             ]
@@ -86,9 +98,12 @@ class SkepticAgent:
         plan: TradePlan,
         account: AccountSnapshot,
         risk_check: RiskCheckResult,
+        learning_context: str = "",
     ) -> SkepticVerdict:
         """Run Skeptic LLM deliberation, then enforce hard programmatic guardrails."""
-        raw_out = await self._invoke_llm_or_heuristic(anomaly, catalyst, plan, account, risk_check)
+        raw_out = await self._invoke_llm_or_heuristic(
+            anomaly, catalyst, plan, account, risk_check, learning_context=learning_context
+        )
         return self.apply_guardrails(
             symbol=anomaly.symbol,
             raw_command=raw_out.command,
@@ -107,11 +122,13 @@ class SkepticAgent:
         plan: TradePlan,
         account: AccountSnapshot,
         risk_check: RiskCheckResult,
+        learning_context: str = "",
     ) -> _SkepticLLMOutput:
         try:
             if self.settings.llm_configured:
                 llm = build_chat_llm(self.settings, temperature=0.05)
                 chain = self._prompt | llm.with_structured_output(_SkepticLLMOutput)
+                context = learning_context or "No closed-trade lessons yet — stay with baseline guardrails."
                 return await chain.ainvoke(
                     {
                         "symbol": anomaly.symbol,
@@ -149,13 +166,16 @@ class SkepticAgent:
                         "max_pos": self.settings.max_open_positions,
                         "risk_approved": risk_check.approved,
                         "risk_reasons": "; ".join(risk_check.reasons) or "None",
+                        "learning_context": context,
                     }
                 )
         except Exception as exc:
             logger.warning("Skeptic LLM failed for %s (%s); defaulting to strict heuristic.", anomaly.symbol, exc)
 
         # Strict deterministic fallback
-        return self._strict_heuristic_deliberation(anomaly, catalyst, plan, risk_check)
+        return self._strict_heuristic_deliberation(
+            anomaly, catalyst, plan, risk_check, learning_context=learning_context
+        )
 
     def _strict_heuristic_deliberation(
         self,
@@ -163,6 +183,7 @@ class SkepticAgent:
         catalyst: CatalystReport,
         plan: TradePlan,
         risk_check: RiskCheckResult,
+        learning_context: str = "",
     ) -> _SkepticLLMOutput:
         """Calibrated rule-based fallback (used in --demo or if the LLM is unavailable).
 
@@ -234,6 +255,22 @@ class SkepticAgent:
         if not risk_check.approved:
             vetoes.extend(risk_check.reasons)
 
+        lesson_note = ""
+        if learning_context:
+            lowered = learning_context.lower()
+            ticker_token = anomaly.symbol.lower()
+            if f"avoid chasing {ticker_token}" in lowered or (
+                ticker_token in lowered and "consecutive stops" in lowered
+            ):
+                flaws.append(f"Market memory flags recent {anomaly.symbol} stop-outs")
+                score -= 8
+            if "high_vol" in lowered:
+                flaws.append("HIGH_VOL regime — require cleaner confirmation")
+                score -= 4
+            if "choppy" in lowered:
+                score -= 3
+            lesson_note = " Adapted using live market memory."
+
         if vetoes:
             confidence = max(12, min(min_conf - 1, score - 30))
             return _SkepticLLMOutput(
@@ -242,7 +279,7 @@ class SkepticAgent:
                 flaws_identified=vetoes + flaws,
                 reasoning=(
                     f"Rejecting {anomaly.symbol} {plan.direction} setup due to {len(vetoes)} deal-breaker(s): "
-                    f"{'; '.join(vetoes[:2])}. Capital preservation takes priority."
+                    f"{'; '.join(vetoes[:2])}. Capital preservation takes priority.{lesson_note}"
                 ),
             )
 
@@ -268,7 +305,7 @@ class SkepticAgent:
                 f"Approving {anomaly.symbol} {plan.direction}: {anomaly.relative_volume:.1f}x RVOL with "
                 f"{catalyst.catalyst_category} catalyst (sentiment {catalyst.sentiment_score:+.2f}), "
                 f"{plan.risk_reward_ratio:.2f}R reward/risk (>= {min_rr:.1f}), and risk capped at "
-                f"{plan.risk_pct_of_equity:.2f}% equity. No deal-breakers found.{flaw_note}"
+                f"{plan.risk_pct_of_equity:.2f}% equity. No deal-breakers found.{flaw_note}{lesson_note}"
             ),
         )
 

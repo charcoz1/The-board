@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Autonomous Trading Desk — City HQ</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
   <style>
     /* Critical fallback so a stale stylesheet cannot collapse the City HQ canvas to 300x150. */
     .city-canvas-wrap { position: relative; width: 100%; height: 68vh; min-height: 540px; background: #040714; }
@@ -15,6 +15,8 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#city-canvas">Skip to City HQ map</a>
+  <div id="city-live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div class="desk-shell">
     <!-- TOP TELEMETRY HEADER -->
     <header class="telemetry-bar">
@@ -59,7 +61,7 @@
         </div>
       </div>
 
-      <button id="kill-switch-btn" class="kill-btn" title="Emergency halt all new executions">
+      <button id="kill-switch-btn" class="kill-btn" title="Emergency halt all new executions" aria-pressed="false">
         KILL SWITCH: OFF
       </button>
     </header>
@@ -94,7 +96,7 @@
         </article>
       </section>
 
-      <section class="panel city-panel">
+      <section class="panel city-panel" role="region" aria-label="Trading City HQ living map">
         <div class="panel-header">
           <div class="panel-title">
             <span class="dot dot-amber"></span>
@@ -108,22 +110,78 @@
         </div>
         <div class="city-toolbar" role="toolbar" aria-label="City HQ camera">
           <div class="city-jump-btns">
-            <button type="button" class="city-jump-btn" data-jump="overview">OVERVIEW</button>
-            <button type="button" class="city-jump-btn" data-jump="capitol">CAPITOL (PRESIDENT)</button>
-            <button type="button" class="city-jump-btn" data-jump="scanner">SCANNER</button>
-            <button type="button" class="city-jump-btn" data-jump="catalyst">CATALYST</button>
-            <button type="button" class="city-jump-btn" data-jump="tactician">TACTICIAN</button>
-            <button type="button" class="city-jump-btn" data-jump="exchange">EXCHANGE</button>
+            <button type="button" class="city-jump-btn" data-jump="overview" aria-label="Jump camera to city overview">OVERVIEW</button>
+            <button type="button" class="city-jump-btn" data-jump="capitol" aria-label="Inspect Capitol and President Skeptic">CAPITOL (PRESIDENT)</button>
+            <button type="button" class="city-jump-btn" data-jump="scanner" aria-label="Inspect Volume Scanner Tower">SCANNER</button>
+            <button type="button" class="city-jump-btn" data-jump="catalyst" aria-label="Inspect Catalyst Newsroom">CATALYST</button>
+            <button type="button" class="city-jump-btn" data-jump="tactician" aria-label="Inspect Tactician War Room">TACTICIAN</button>
+            <button type="button" class="city-jump-btn" data-jump="exchange" aria-label="Inspect Alpaca Exchange">EXCHANGE</button>
+            <button type="button" class="city-jump-btn" data-jump="memory" aria-label="Inspect AI Memory Vault">MEMORY VAULT</button>
+            <button type="button" class="city-jump-btn" data-jump="plaza" aria-label="Inspect Bull and Bear Plaza">BULL &amp; BEAR</button>
+            <button type="button" class="city-jump-btn" data-jump="stalls" aria-label="Inspect Wall Street coffee and ramen stalls">COFFEE &amp; RAMEN</button>
+            <button type="button" class="city-jump-btn" data-jump="monorail" aria-label="Inspect Maglev Monorail">MONORAIL</button>
           </div>
           <div class="city-toolbar-actions">
             <span id="city-sim-badge" class="sim-badge" hidden>VISUAL SIM</span>
-            <button type="button" id="city-sim-btn" class="city-action-btn">SIMULATE TRADE</button>
-            <button type="button" id="city-fullscreen-btn" class="city-action-btn">FULLSCREEN</button>
+            <button type="button" id="city-weather-btn" class="city-action-btn" aria-pressed="false" aria-label="Toggle atmosphere between clear and cyber rain">CLEAR</button>
+            <button type="button" id="city-motion-btn" class="city-action-btn" aria-pressed="false" aria-label="Toggle reduced motion">REDUCED MOTION</button>
+            <button type="button" id="city-sim-btn" class="city-action-btn" aria-label="Simulate a visual trade with no broker side effects">SIMULATE TRADE</button>
+            <button type="button" id="city-fullscreen-btn" class="city-action-btn" aria-label="Toggle City HQ fullscreen">FULLSCREEN</button>
           </div>
         </div>
+        <nav class="city-landmark-nav" aria-label="Keyboard accessible city landmarks">
+          <button type="button" class="landmark-chip" data-landmark="capitol">Capitol / President</button>
+          <button type="button" class="landmark-chip" data-landmark="scanner">Volume Scanner Tower</button>
+          <button type="button" class="landmark-chip" data-landmark="catalyst">Catalyst Newsroom</button>
+          <button type="button" class="landmark-chip" data-landmark="tactician">Tactician War Room</button>
+          <button type="button" class="landmark-chip" data-landmark="exchange">Alpaca Exchange</button>
+          <button type="button" class="landmark-chip" data-landmark="memory">AI Memory Vault</button>
+          <button type="button" class="landmark-chip" data-landmark="plaza">Bull &amp; Bear Plaza</button>
+          <button type="button" class="landmark-chip" data-landmark="stalls">Wall St. Coffee &amp; Ramen</button>
+          <button type="button" class="landmark-chip" data-landmark="monorail">Maglev Monorail</button>
+        </nav>
         <div class="city-canvas-wrap" id="city-canvas-wrap">
-          <canvas id="city-canvas" width="1280" height="720"></canvas>
-          <div class="city-hint">Drag to pan · Scroll / pinch to zoom · WASD or arrows · Click the minimap</div>
+          <canvas id="city-canvas" width="1280" height="720" tabindex="0" role="application" aria-label="Explorable Trading City HQ. Use WASD or arrow keys to pan, plus and minus to zoom, 0 to reset, Escape to close the inspector."></canvas>
+          <div class="city-hint">Drag to pan · Scroll / pinch to zoom · WASD or arrows · +/- zoom · 0 overview · Esc closes inspector · Click any landmark</div>
+          <aside id="city-inspector" class="city-inspector" hidden role="dialog" aria-modal="false" aria-labelledby="inspector-title">
+            <div class="inspector-head">
+              <h2 id="inspector-title">Landmark</h2>
+              <button type="button" id="inspector-close" class="inspector-close" aria-label="Close landmark inspector">×</button>
+            </div>
+            <div id="inspector-body" class="inspector-body"></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="panel learning-panel" aria-labelledby="learning-heading">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="dot dot-violet"></span>
+            <span id="learning-heading">ADAPTIVE BRAIN &amp; LEARNED LESSONS</span>
+          </div>
+          <div class="panel-kpis">
+            <span class="kpi-chip">REGIME <strong id="learn-regime" class="mono accent-cyan">QUIET</strong></span>
+            <span class="kpi-chip">ADAPT <strong id="learn-score" class="mono accent-emerald">0</strong></span>
+            <span class="kpi-chip">LESSONS <strong id="learn-count" class="mono">0</strong></span>
+          </div>
+        </div>
+        <div class="learning-grid">
+          <article class="learn-card">
+            <span class="earn-label">ADAPTIVE THRESHOLDS</span>
+            <p id="learn-thresholds" class="learn-copy mono">Skeptic 65% · RVOL 2.50x · R:R 1.60</p>
+            <p class="learn-note">Hard rails locked: 1% risk · 3% daily loss · 5 positions · kill switch</p>
+          </article>
+          <article class="learn-card">
+            <span class="earn-label">ROLLING EDGE</span>
+            <p id="learn-edge" class="learn-copy mono">Win 0.0% · PF 0.00 · 0 closed</p>
+            <p id="learn-tickers" class="learn-note">No ticker track record yet</p>
+          </article>
+          <article class="learn-card learn-lessons-card">
+            <span class="earn-label">RECENT LESSONS</span>
+            <ul id="learn-lessons" class="learn-lessons">
+              <li>Collecting first closed-trade outcomes…</li>
+            </ul>
+          </article>
         </div>
       </section>
 
@@ -338,7 +396,7 @@
     </section>
   </div>
 
-  <script src="/static/app.js?v=4"></script>
-  <script src="/static/city.js?v=4"></script>
+  <script src="/static/app.js?v=5"></script>
+  <script src="/static/city.js?v=5"></script>
 </body>
 </html>

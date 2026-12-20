@@ -98,6 +98,22 @@ class EventBus:
         # Seed numeric City HQ telemetry immediately so cards never render "--%".
         self.department_health: dict[str, Any] = self.get_department_health()
         self.earnings: dict[str, Any] = self.get_earnings()
+        self.learning_summary: dict[str, Any] = {
+            "total_lessons": 0,
+            "market_regime": "QUIET",
+            "adaptive_thresholds": {
+                "min_skeptic_confidence": 65,
+                "min_relative_volume": 2.5,
+                "min_risk_reward": 1.6,
+            },
+            "top_tickers": [],
+            "recent_lessons": [],
+            "adaptation_score": 0,
+            "rolling_win_rate_pct": 0.0,
+            "profit_factor": 0.0,
+            "closed_trades": 0,
+            "open_trades": 0,
+        }
 
     def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=100)
@@ -146,6 +162,7 @@ class EventBus:
         payload = dict(self.active_pipeline)
         payload["department_health"] = self.get_department_health()
         payload["earnings"] = self.get_earnings()
+        payload["learning_summary"] = self.get_learning_summary()
         await self.publish("pipeline_stage", payload)
 
     async def push_account(self, snapshot: AccountSnapshot) -> None:
@@ -160,6 +177,7 @@ class EventBus:
                 "stats": self.stats,
                 "earnings": self.get_earnings(),
                 "department_health": self.get_department_health(),
+                "learning_summary": self.get_learning_summary(),
             },
         )
 
@@ -206,6 +224,7 @@ class EventBus:
                 "stats": self.stats,
                 "earnings": self.get_earnings(),
                 "department_health": self.get_department_health(),
+                "learning_summary": self.get_learning_summary(),
             },
         )
 
@@ -235,6 +254,17 @@ class EventBus:
         self.earnings = compute_earnings(self)
         return self.earnings
 
+    def set_learning_summary(self, summary: dict[str, Any]) -> None:
+        self.learning_summary = dict(summary or {})
+
+    def get_learning_summary(self) -> dict[str, Any]:
+        return dict(self.learning_summary or {})
+
+    async def push_learning_summary(self, summary: dict[str, Any] | None = None) -> None:
+        if summary is not None:
+            self.set_learning_summary(summary)
+        await self.publish("learning_update", self.get_learning_summary())
+
     def get_full_state(self) -> dict[str, Any]:
         return {
             "mode": self.mode,
@@ -253,4 +283,5 @@ class EventBus:
             "runtime": dict(self.runtime),
             "earnings": self.get_earnings(),
             "department_health": self.get_department_health(),
+            "learning_summary": self.get_learning_summary(),
         }
