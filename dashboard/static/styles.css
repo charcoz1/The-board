@@ -1302,14 +1302,15 @@ body.reduced-motion .ticker-tape-track { animation: none; padding-left: 12px; tr
 }
 .wall-monitor {
   position: absolute;
-  left: 27.4%;
-  top: 10.6%;
-  width: 45.2%;
-  height: 29.5%;
+  left: 28.60%;
+  top: 12.07%;
+  width: 42.79%;
+  height: 26.56%;
   display: flex;
   flex-direction: column;
-  background: rgba(5, 10, 20, 0.28);
+  background: #060c16;
   overflow: hidden;
+  box-sizing: border-box;
   z-index: 4;
 }
 .wall-monitor-hud {
@@ -1321,7 +1322,18 @@ body.reduced-motion .ticker-tape-track { animation: none; padding-left: 12px; tr
   font-size: 10px;
   background: rgba(5, 10, 20, 0.55);
 }
-.wall-chart { flex: 1; width: 100%; height: 100%; display: block; }
+.wall-chart {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  overflow: hidden;
+  box-sizing: border-box;
+}
 .tf-row.compact { display: flex; gap: 4px; margin-left: auto; }
 .tf-row.compact .action-btn { padding: 2px 6px; font-size: 9px; }
 .desk-hotspot {
@@ -1850,10 +1862,10 @@ html, body {
 .cockpit-stage { margin-bottom: 0; }
 
 .wall-monitor {
-  left: 27.42%;
-  top: 10.42%;
-  width: 45.08%;
-  height: 30.14%;
+  left: 28.60%;
+  top: 12.07%;
+  width: 42.79%;
+  height: 26.56%;
   background: #060c16;
 }
 
@@ -2195,13 +2207,56 @@ html, body {
 .desk-hotspot:hover::after,
 .desk-hotspot:focus-visible::after { opacity: 1; }
 .wall-monitor {
-  box-shadow: 0 0 18px rgba(34, 211, 238, 0.22), inset 0 0 24px rgba(52, 245, 168, 0.12);
+  box-shadow: inset 0 0 24px rgba(52, 245, 168, 0.12);
 }
 .wall-monitor-hud {
   padding: 2px 6px;
   flex-wrap: nowrap;
   overflow: hidden;
   min-height: 18px;
+}
+
+/* v20: lock the live wall chart inside the painted inner glass at every aspect ratio.
+   Backdrop is 1280x720. Inner glass measured at (361, 84, 919, 281).
+   Overlay uses a 0.4% inward margin so it never touches the bezel.
+   .room-stage keeps background-size: 100% 100% so percentages map 1:1. */
+.command-room-stage,
+.room-stage {
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+}
+.wall-monitor {
+  left: 28.60%;
+  top: 12.07%;
+  width: 42.79%;
+  height: 26.56%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.wall-monitor-hud {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.wall-monitor .wall-chart,
+#wall-chart {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .blob-layer {
   position: absolute;

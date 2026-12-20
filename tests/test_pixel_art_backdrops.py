@@ -22,7 +22,7 @@ def test_pixel_art_assets_are_served():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     html = client.get("/").text
-    assert "/static/art/command-room-bg.jpg?v=19" in html
+    assert "/static/art/command-room-bg.jpg?v=20" in html
     for name in ART_FILES:
         resp = client.get(f"/static/art/{name}")
         assert resp.status_code == 200, name
@@ -62,7 +62,14 @@ def test_floor_js_draws_full_wicks_and_preserves_zoom_scroll():
     assert "aj-chart-png" not in js
     assert html.count('id="chart-main"') == 0
     assert "aspect-ratio: 16 / 9" in css
-    assert "left: 27.42%" in css
+    assert "left: 28.60%" in css
+    assert "top: 12.07%" in css
+    assert "width: 42.79%" in css
+    assert "height: 26.56%" in css
+    assert "background-size: 100% 100%" in css
+    assert "background-size: cover" not in css
+    assert "getBoundingClientRect" in js
+    assert "flex: 1 1 0" in css
     assert "cockpit-04-charts.jpg" in js
     assert "cockpit-05-risk.jpg" in js
     assert "cockpit-06-decision.jpg" in js
