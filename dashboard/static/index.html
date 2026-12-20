@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=17" />
+  <link rel="stylesheet" href="/static/styles.css?v=18" />
 </head>
 <body class="room-view">
   <a class="skip-link" href="#command-room-stage">Skip to command room</a>
@@ -73,7 +73,8 @@
 
     <main class="room-layout" id="room-view" data-view="room">
       <section class="command-room-wrap" role="region" aria-label="Pixel-art command room">
-        <div id="command-room-stage" class="command-room-stage" style="background-image:url('/static/art/command-room-bg.jpg?v=17')">
+        <div class="stage-fit" id="room-stage-fit">
+        <div id="command-room-stage" class="command-room-stage" style="background-image:url('/static/art/command-room-bg.jpg?v=18')">
           <div class="fx-layer room-fx" id="room-fx" aria-hidden="true"></div>
           <canvas id="room-fx-canvas" class="fx-canvas" width="1280" height="720" aria-hidden="true"></canvas>
           <div class="crt-scanlines" aria-hidden="true"></div>
@@ -121,6 +122,7 @@
             <span class="hotspot-led" data-role="led"></span>
             <span class="hotspot-badge"><strong>06 DECISION</strong> · Elijah · <em data-role="status">IDLE</em> · <span data-role="metric">WAIT</span></span>
           </button>
+        </div>
         </div>
       </section>
     </main>
@@ -214,7 +216,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=17"></script>
-  <script src="/static/floor.js?v=17"></script>
+  <script src="/static/app.js?v=18"></script>
+  <script src="/static/floor.js?v=18"></script>
 </body>
 </html>

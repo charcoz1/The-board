@@ -212,7 +212,7 @@ class AlpacaMarketDataClient:
         feed = DataFeed.SIP if self.settings.alpaca_data_feed == "sip" else DataFeed.IEX
         now = datetime.now(timezone.utc)
         # Weekends / holidays: look back far enough to still capture the last session.
-        lookback_days = 21 if int(minutes) >= 60 else 7
+        lookback_days = 28 if int(minutes) >= 60 else 10
         start = now - timedelta(days=lookback_days)
         alpaca_tf = TimeFrame.Hour if int(minutes) >= 60 else TimeFrame(int(minutes), TimeFrameUnit.Minute)
         try:
@@ -225,18 +225,25 @@ class AlpacaMarketDataClient:
                     feed=feed,
                 )
             )
-            items = list(bars.data.get(symbol, []) or [])[-limit:]
-            return [
-                CandleBar(
-                    time=b.timestamp.strftime("%H:%M"),
-                    open=round(float(b.open), 2),
-                    high=round(float(b.high), 2),
-                    low=round(float(b.low), 2),
-                    close=round(float(b.close), 2),
-                    volume=int(b.volume),
+            items = list(bars.data.get(symbol, []) or [])[-max(limit * 3, limit) :]
+            out = []
+            for b in items:
+                ts = b.timestamp
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                ts_i = int(ts.timestamp())
+                out.append(
+                    CandleBar(
+                        time=ts.astimezone(timezone.utc).strftime("%H:%M"),
+                        open=round(float(b.open), 2),
+                        high=round(float(b.high), 2),
+                        low=round(float(b.low), 2),
+                        close=round(float(b.close), 2),
+                        volume=int(b.volume),
+                        ts=ts_i,
+                    )
                 )
-                for b in items
-            ]
+            return out
         except Exception as exc:
             logger.debug("Alpaca bars fetch failed for %s: %s", symbol, exc)
             return []

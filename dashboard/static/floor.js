@@ -19,12 +19,12 @@
     chief: { name: "Elijah", role: "CHIEF", neon: "DECISION", num: "06", color: "#ff8c24", plate: "DECISION" },
   };
   const COCKPIT_ART = {
-    size: "/static/art/cockpit-01-scout.jpg?v=17",
-    news: "/static/art/cockpit-02-news.jpg?v=17",
-    social: "/static/art/cockpit-03-sentiment.jpg?v=17",
-    chart: "/static/art/cockpit-04-charts.jpg?v=17",
-    vet: "/static/art/cockpit-05-risk.jpg?v=17",
-    chief: "/static/art/cockpit-06-decision.jpg?v=17",
+    size: "/static/art/cockpit-01-scout.jpg?v=18",
+    news: "/static/art/cockpit-02-news.jpg?v=18",
+    social: "/static/art/cockpit-03-sentiment.jpg?v=18",
+    chart: "/static/art/cockpit-04-charts.jpg?v=18",
+    vet: "/static/art/cockpit-05-risk.jpg?v=18",
+    chief: "/static/art/cockpit-06-decision.jpg?v=18",
   };
   const PACE_MARKERS = { news: 3700, social: 2900, chart: 5300 };
   const TIMEFRAMES = ["1m", "5m", "15m", "1h"];
@@ -36,15 +36,14 @@
     vet: { x: 0.50, y: 0.71 },
     chief: { x: 0.695, y: 0.71 },
   };
-  const PACKET_PATHS = [
-    ["size", "news"],
-    ["size", "social"],
-    ["size", "chart"],
-    ["news", "vet"],
-    ["social", "vet"],
-    ["chart", "vet"],
-    ["vet", "chief"],
-  ];
+  const CABLE_PATHS = {
+    c1: "M28.12 16.4 L28.28 18.3 L29.06 21.1 L31.45 22.8 L38.83 24.4 L43.59 26.0 L44.69 27.6 L44.61 29.9",
+    c2: "M42.97 14.4 L39.22 16.8 L39.30 19.3 L42.03 21.9 L46.64 24.3 L47.42 26.8 L47.03 28.2",
+    c3: "M50.00 14.4 L50.00 18.5 L50.00 22.8 L50.00 26.8",
+    c4: "M60.98 14.4 L60.94 18.3 L58.44 22.1 L54.06 23.5 L52.66 26.9 L52.89 28.2",
+    c5: "M75.94 14.4 L71.80 16.7 L70.08 21.9 L61.25 24.4 L55.62 26.8 L55.16 28.6",
+  };
+  let lastWallPrice = 0;
 
   let latest = window.deskState || {};
   let zoomDesk = null;
@@ -178,7 +177,7 @@
     for (let gx = 0; gx < w; gx += 16) ctx.fillRect(gx, 0, 1, h);
     for (let gy = 0; gy < h; gy += 16) ctx.fillRect(0, gy, w, 1);
 
-    const view = usableBars(bars).slice(-(opts.limit || 42));
+    const view = usableBars(bars).slice(-(opts.limit || 36));
     if (!view.length) {
       ctx.fillStyle = "#ff9f1c";
       ctx.font = "12px monospace";
@@ -193,17 +192,9 @@
     const padLeft = Math.max(10, 10);
     let yMin = Math.min.apply(null, view.map((c) => c.low));
     let yMax = Math.max.apply(null, view.map((c) => c.high));
-    const candleSpan = Math.max(0.01, yMax - yMin);
     const levels = opts.levels || {};
-    ["support", "resistance", "vwap", "entry", "stop", "target"].forEach((k) => {
-      const n = num(levels[k]);
-      if (n > 0 && n >= yMin - candleSpan * 0.35 && n <= yMax + candleSpan * 0.35) {
-        yMin = Math.min(yMin, n);
-        yMax = Math.max(yMax, n);
-      }
-    });
     const rawSpan = Math.max(0.01, yMax - yMin);
-    const pad = rawSpan * 0.12;
+    const pad = rawSpan * 0.10;
     yMin -= pad;
     yMax += pad;
     const span = Math.max(0.01, yMax - yMin);
@@ -216,15 +207,13 @@
     void wickDevice;
 
     view.forEach((b, i) => {
-      const cx = Math.floor(padLeft + i * step + step / 2) + 0.5;
+      const cx = Math.floor(padLeft + i * step + step / 2);
       const up = b.close >= b.open;
       const color = up ? "#4dffb8" : "#ff6b81";
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2 * dpr / dpr;
-      ctx.beginPath();
-      ctx.moveTo(cx, yOf(b.high));
-      ctx.lineTo(cx, yOf(b.low));
-      ctx.stroke();
+      const yHigh = yOf(b.high);
+      const yLow = yOf(b.low);
+      ctx.fillStyle = color;
+      ctx.fillRect(cx - 1, Math.min(yHigh, yLow), 2, Math.max(2, Math.abs(yLow - yHigh)));
     });
     view.forEach((b, i) => {
       const cx = padLeft + i * step + step / 2;
@@ -332,6 +321,8 @@
   }
 
   function paintGauge(cv, score) {
+    const needleEl = document.getElementById("social-needle");
+    if (needleEl) needleEl.style.transform = "rotate(" + (-90 + (score / 100) * 180) + "deg)";
     if (!cv) return;
     const sized = sizeCanvas(cv);
     const c = sized.ctx;
@@ -464,7 +455,7 @@
     drawCandles(document.getElementById("wall-chart"), bars, {
       levels: { vwap: lv.vwap, support: lv.support, resistance: lv.resistance },
       axis: true,
-      limit: activeTf === "1m" ? 56 : activeTf === "1h" ? 36 : 44,
+      limit: 36,
       timeframe: activeTf,
       hover: hoverState.wall,
     });
@@ -479,6 +470,13 @@
     const quote = (screen.tickers || []).find((r) => String(r.symbol).toUpperCase() === ticker) || {};
     const last = num(quote.price || lv.last);
     const chg = num(quote.change_pct);
+    const priceEl = document.getElementById("wall-price");
+    if (priceEl && lastWallPrice && last && last !== lastWallPrice) {
+      priceEl.classList.remove("price-flash-up", "price-flash-down");
+      priceEl.classList.add(last > lastWallPrice ? "price-flash-up" : "price-flash-down");
+      window.setTimeout(() => priceEl.classList.remove("price-flash-up", "price-flash-down"), 420);
+    }
+    if (last) lastWallPrice = last;
     const setText = (id, value) => {
       const el = document.getElementById(id);
       if (el) el.textContent = value;
@@ -497,7 +495,7 @@
     drawCandles(document.getElementById("wall-chart"), bars, {
       levels: { vwap: lv.vwap, support: lv.support, resistance: lv.resistance },
       axis: true,
-      limit: activeTf === "1m" ? 56 : activeTf === "1h" ? 36 : 44,
+      limit: 36,
       timeframe: activeTf,
       hover: hoverState.wall,
     });
@@ -544,10 +542,17 @@
   }
 
   function rackLeds(side) {
-    let html = '<div class="rack-leds rack-' + side + '">';
-    for (let i = 0; i < 18; i += 1) {
-      const tone = i % 3 === 0 ? "emerald" : i % 3 === 1 ? "cyan" : "amber";
-      html += '<i class="rack-led ' + tone + '" style="animation-delay:' + ((i * 137) % 1600) + 'ms;animation-duration:' + (900 + (i * 83) % 1100) + 'ms"></i>';
+    let html = '<div class="rack-matrix ' + side + '" data-rack="' + side + '">';
+    const cols = 4;
+    const rows = 14;
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const i = r * cols + c;
+        const tone = i % 3 === 0 ? "emerald" : i % 3 === 1 ? "cyan" : "amber";
+        const left = 10 + c * 22;
+        const top = 4 + r * 6.6;
+        html += '<i class="rack-led ' + tone + '" style="left:' + left + '%;top:' + top + '%;animation-delay:' + ((i * 137) % 1600) + 'ms;animation-duration:' + (900 + (i * 83) % 1100) + 'ms"></i>';
+      }
     }
     html += "</div>";
     return html;
@@ -556,25 +561,19 @@
   function cockpitFx(id) {
     let extra = "";
     if (id === "size") {
-      extra = '<div class="radar-rings"><i></i><i></i><i></i></div><div class="scan-sweep"></div>';
-    } else if (id === "news") {
-      extra = '<div class="breaking-beacon">BREAKING</div>';
-    } else if (id === "social") {
-      extra = '<div class="eq-pulse"><i></i><i></i><i></i><i></i><i></i></div>';
-    } else if (id === "chart") {
-      extra = '<div class="chart-scan-indicator">SCAN</div>';
+      extra = '<div class="radar-rings"><i></i><i></i><i></i></div>';
     } else if (id === "vet") {
       extra = '<div class="vault-glow"></div>';
     } else if (id === "chief") {
       extra = `<svg class="cable-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path class="cable-path c1" d="M28 14 C28 24, 46 26, 50 34" />
-        <path class="cable-path c2" d="M41 14 C41 24, 48 26, 50 34" />
-        <path class="cable-path c3" d="M50 14 C50 22, 50 28, 50 34" />
-        <path class="cable-path c4" d="M61 14 C61 24, 52 26, 50 34" />
-        <path class="cable-path c5" d="M72 14 C72 24, 54 26, 50 34" />
+        <path class="cable-pulse c1" d="${CABLE_PATHS.c1}" />
+        <path class="cable-pulse c2" d="${CABLE_PATHS.c2}" />
+        <path class="cable-pulse c3" d="${CABLE_PATHS.c3}" />
+        <path class="cable-pulse c4" d="${CABLE_PATHS.c4}" />
+        <path class="cable-pulse c5" d="${CABLE_PATHS.c5}" />
       </svg>
-      <i class="cable-orb o1"></i><i class="cable-orb o2"></i><i class="cable-orb o3"></i><i class="cable-orb o4"></i><i class="cable-orb o5"></i>
-      <div class="robot-eye-pulse"></div>`;
+      <div class="robot-eye-pulse"></div>
+      <div class="robot-antenna-pulse"></div>`;
     }
     return '<div class="fx-layer cockpit-fx" aria-hidden="true">' + rackLeds("left") + rackLeds("right") + extra + "</div>";
   }
@@ -590,24 +589,24 @@
 
   function scoutHtml() {
     return `<section class="glass-panel scout-scan zoom-scroll" id="scout-scan"><h3>MARKET SCANNER</h3><div class="zoom-scroll" id="scout-scan-body"></div></section>
-      <section class="glass-panel scout-global"><h3>GLOBAL MARKETS / SESSION</h3><div class="zoom-scroll" id="scout-global-body"></div></section>
+      <section class="glass-panel scout-global safe-head"><h3>GLOBAL MARKETS / SESSION</h3><div class="zoom-scroll" id="scout-global-body"></div></section>
       <section class="glass-panel scout-opp"><h3>OPPORTUNITIES &amp; SIZING</h3><div class="zoom-scroll" id="scout-opp-body"></div></section>`;
   }
   function newsHtml() {
     return `<section class="glass-panel news-feed"><h3>LIVE BREAKING NEWS</h3><div class="zoom-scroll" id="news-feed-body"></div></section>
-      <section class="glass-panel news-macro"><h3>MACRO / CATALYST</h3><div class="zoom-scroll" id="news-macro-body"></div></section>
+      <section class="glass-panel news-macro safe-head"><h3>MACRO / CATALYST</h3><div class="zoom-scroll" id="news-macro-body"></div></section>
       <section class="glass-panel news-json"><h3>CRAY LIVE JSON</h3><div class="zoom-scroll" id="news-json-body"></div></section>`;
   }
   function socialHtml() {
     return `<section class="glass-panel social-feed"><h3>LIVE SOCIAL FEED</h3><div class="zoom-scroll" id="social-feed-body"></div></section>
-      <section class="glass-panel social-gauge"><h3>SENTIMENT GAUGE</h3><div class="gauge-wrap"><canvas class="gauge-canvas" id="social-gauge" width="320" height="90"></canvas><div class="gauge-score" id="social-score">50</div><p id="social-mood">HYPE</p></div></section>
+      <section class="glass-panel social-gauge safe-head"><h3>SENTIMENT GAUGE</h3><div class="gauge-wrap"><div class="gauge-needle-wrap"><div class="gauge-arc"></div><i class="gauge-needle" id="social-needle"></i></div><canvas class="gauge-canvas sr-only" id="social-gauge" width="320" height="90"></canvas><div class="gauge-score" id="social-score">50</div><p id="social-mood">HYPE</p></div></section>
       <section class="glass-panel social-vol"><h3>MENTION VOLUME</h3><div class="vol-bars" id="social-vol-bars"></div><div class="zoom-scroll" id="social-mentions-body"></div></section>
       <section class="glass-panel social-assess"><h3>ALEX ASSESSMENT</h3><div class="zoom-scroll" id="social-assess-body"></div></section>`;
   }
   function chartHtml() {
-    return `<section class="glass-panel chart-main">
-        <h3>04 · CHARTS · LIVE FULL-WICK CANDLES · <span id="chart-tf-label">${activeTf}</span></h3>
-        <div class="level-legend"><span class="res">RESISTANCE</span><span class="sup">SUPPORT</span><span>VWAP</span><span>KEY LEVELS</span></div>
+    return `<section class="glass-panel chart-left"><h3>04 · LEVELS</h3><div class="zoom-scroll" id="chart-left-body"></div></section>
+      <section class="glass-panel chart-main safe-head">
+        <h3>LIVE FULL-WICK · <span id="chart-tf-label">${activeTf}</span></h3>
         <div class="tf-row" id="chart-tf-row">${TIMEFRAMES.map((tf) => `<button type="button" class="action-btn${tf === activeTf ? " active" : ""}" data-tf="${tf}">${tf}</button>`).join("")}</div>
         <canvas class="zoom-chart" id="chart-main" width="960" height="420"></canvas>
         <div id="chart-ohlc" class="ohlc-readout" hidden></div>
@@ -616,7 +615,7 @@
   }
   function riskHtml() {
     return `<section class="glass-panel risk-guard"><h3>RISK GUARDRAILS</h3><div class="zoom-scroll" id="risk-guard-body"></div></section>
-      <section class="glass-panel risk-exposure"><h3>EXPOSURE + POSITIONS</h3><div class="zoom-scroll" id="risk-exposure-body"></div></section>
+      <section class="glass-panel risk-exposure safe-head"><h3>EXPOSURE + POSITIONS</h3><div class="zoom-scroll" id="risk-exposure-body"></div></section>
       <section class="glass-panel risk-vet"><h3>TIM VET + SIMILAR TRADES</h3><div class="zoom-scroll" id="risk-vet-body"></div></section>
       <button type="button" id="zoom-kill-switch" class="kill-btn cockpit-kill">RISK STOP · KILL SWITCH</button>`;
   }
@@ -695,7 +694,7 @@
     if (!feed) feed = "<p>Waiting on live headlines…</p>";
     setHtml(document.getElementById("news-feed-body"), feed);
     const mins = ((cognition().features || {}).minutes_to_next_news);
-    setHtml(document.getElementById("news-macro-body"), `<p>Minutes to next news: <strong>${mins == null ? "—" : mins}</strong></p><p>${escapeHtml(((news.article || {}).title) || ((news.headlines || [])[0] || {}).title || "Waiting on live headlines")}</p><p>Impact ${escapeHtml(cray.impact || "—")} · sentiment ${cray.sentiment != null ? cray.sentiment : "—"}</p>`);
+    setHtml(document.getElementById("news-macro-body"), `<p>Minutes to next news: <strong>${mins == null ? "—" : mins}</strong></p><p>${escapeHtml(clipText(((news.article || {}).title) || ((news.headlines || [])[0] || {}).title || "Waiting on live headlines", 64))}</p>`);
     setHtml(document.getElementById("news-json-body"), `<pre class="json-block">${escapeHtml(JSON.stringify(cray && Object.keys(cray).length ? cray : { status: news.agent_status || "pending", source: news.source || "" }, null, 2))}</pre>`);
   }
 
@@ -749,12 +748,18 @@
       target: sizeMatches ? sizeDesk.target : localLv.resistance,
     };
     drawCandles(document.getElementById("chart-main"), tickerBars, {
-      levels, axis: true, limit: 48, timeframe: activeTf, hover: hoverState.chart,
+      levels, axis: true, limit: 36, timeframe: activeTf, hover: hoverState.chart,
     });
     bindChartHover(document.getElementById("chart-main"), document.getElementById("chart-ohlc"));
     syncTfButtons();
     const see = (live().chart || {}).what_i_see || cognition().what_i_see || "Waiting for AJ chart read";
     const verdict = ((cognition().outputs || {}).aj || {}).verdict || (live().chart || {}).agent_status || "LIVE";
+    setHtml(document.getElementById("chart-left-body"), `
+      <p>SUPPORT ${num(levels.support).toFixed(2)}</p>
+      <p>RESISTANCE ${num(levels.resistance).toFixed(2)}</p>
+      <p>VWAP ${num(levels.vwap).toFixed(2)}</p>
+      <p>LAST ${num(lastPx).toFixed(2)}</p>
+    `);
     setHtml(document.getElementById("chart-side-body"), `
       <p class="what-i-see"><strong>what_i_see:</strong> ${escapeHtml(see)}</p>
       <p>RSI ${num(feat.rsi_14).toFixed(1)}</p>
@@ -806,9 +811,9 @@
     const data = live();
     const votes = {
       size: (data.size || {}).size_label || "scan",
-      news: clipText((((data.news || {}).headlines || [])[0] || {}).title || "headlines", 28),
+      news: clipText((((data.news || {}).headlines || [])[0] || {}).title || "headlines", 16),
       social: String(sentimentScore()),
-      chart: clipText((data.chart || {}).what_i_see || "levels", 28),
+      chart: clipText((data.chart || {}).what_i_see || "levels", 16),
       vet: (data.vet || {}).verdict || "vet",
     };
     document.querySelectorAll("#signal-boxes .signal-box").forEach((box) => {
@@ -831,7 +836,7 @@
     setText("dec-status", cmd === "WAIT" ? waitLabel : chiefTicketLabel(t));
     setText("dec-confidence", "confidence: " + (elijahOut.confidence != null ? elijahOut.confidence : (t.confidence || "—")));
     setText("dec-similar", chief.similar_trades_banner || cognition().similar_trades_banner || "5 similar past trades");
-    setText("dec-reason", (elijahOut.main_reason || chief.summary || "") + (elijahOut.main_risk ? " · risk " + elijahOut.main_risk : ""));
+    setText("dec-reason", clipText((elijahOut.main_reason || chief.summary || "") + (elijahOut.main_risk ? " · risk " + elijahOut.main_risk : ""), 88));
   }
 
   function updateZoomLive(id) {
@@ -919,6 +924,7 @@
     zoomRoot.hidden = false;
     cloneDock();
     renderZoom(id, true);
+    fitAllStages();
     if (id === "chart") loadTimeframeBars(false).then(() => withPreservedScroll(() => updateChart()));
   }
   function closeZoom() {
@@ -957,6 +963,26 @@
     if (typeof window.pushActivity === "function") window.pushActivity("MEETING called");
   }
 
+  function fitSixteenNine(stage, host) {
+    if (!stage || !host) return;
+    const aw = host.clientWidth;
+    const ah = host.clientHeight;
+    if (aw < 8 || ah < 8) return;
+    let width = aw;
+    let height = width * 9 / 16;
+    if (height > ah) {
+      height = ah;
+      width = height * 16 / 9;
+    }
+    stage.style.width = Math.floor(width) + "px";
+    stage.style.height = Math.floor(height) + "px";
+  }
+  function fitAllStages() {
+    fitSixteenNine(document.getElementById("command-room-stage"), document.getElementById("room-stage-fit"));
+    const zoomStage = zoomBody && zoomBody.querySelector(".cockpit-stage");
+    if (zoomStage) fitSixteenNine(zoomStage, zoomBody);
+  }
+
   function buildRoomFx() {
     if (fxBuilt) return;
     const host = document.getElementById("room-fx");
@@ -966,40 +992,11 @@
     fxBuilt = true;
   }
 
-  function drawRoomPackets(now) {
+  function drawRoomPackets() {
     const cv = document.getElementById("room-fx-canvas");
-    if (!cv || !roomStage) return;
-    const sized = sizeCanvas(cv);
-    const ctx = sized.ctx;
-    ctx.clearRect(0, 0, sized.cssW, sized.cssH);
-    if (reduced()) return;
-    const w = sized.cssW;
-    const h = sized.cssH;
-    ctx.fillStyle = "rgba(34,211,238,0.18)";
-    PACKET_PATHS.forEach((pair) => {
-      const a = DESK_POS[pair[0]];
-      const b = DESK_POS[pair[1]];
-      const x0 = a.x * w;
-      const y0 = a.y * h;
-      const x1 = b.x * w;
-      const y1 = b.y * h;
-      const steps = 18;
-      for (let i = 0; i <= steps; i += 1) {
-        const t = i / steps;
-        ctx.fillRect(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 2, 2);
-      }
-    });
-    const burst = now < packetBurstUntil;
-    PACKET_PATHS.forEach((pair, idx) => {
-      const a = DESK_POS[pair[0]];
-      const b = DESK_POS[pair[1]];
-      const speed = burst ? 0.0018 : 0.00055;
-      const t = ((now * speed) + idx * 0.17) % 1;
-      const x = (a.x + (b.x - a.x) * t) * w;
-      const y = (a.y + (b.y - a.y) * t) * h;
-      ctx.fillStyle = idx % 2 ? "#4dffb8" : "#22d3ee";
-      ctx.fillRect(x - 2, y - 2, 5, 5);
-    });
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
   }
 
   document.querySelectorAll(".desk-hotspot").forEach((spot) => {
@@ -1044,9 +1041,16 @@
   const meetBtn = document.getElementById("call-meeting-btn");
   if (meetBtn) meetBtn.addEventListener("click", startMeeting);
   window.addEventListener("resize", () => {
+    fitAllStages();
     renderRoom();
     if (zoomDesk) withPreservedScroll(() => updateZoomLive(zoomDesk));
   });
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => fitAllStages());
+    const roomFit = document.getElementById("room-stage-fit");
+    if (roomFit) ro.observe(roomFit);
+    if (zoomBody) ro.observe(zoomBody);
+  }
 
   window.floorOnState = function (st) {
     latest = st || latest;
@@ -1065,6 +1069,7 @@
   window.floorActiveTimeframe = function () { return activeTf; };
 
   buildRoomFx();
+  fitAllStages();
   refreshDock();
   renderRoom();
   loadTimeframeBars(true).then(() => redrawCharts());
@@ -1086,7 +1091,7 @@
       lastCandlePoll = now;
       loadTimeframeBars(true).then(() => redrawCharts());
     }
-    drawRoomPackets(now);
+    drawRoomPackets();
     requestAnimationFrame(tick);
   });
 

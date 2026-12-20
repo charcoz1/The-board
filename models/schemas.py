@@ -184,6 +184,7 @@ class CandleBar(BaseModel):
     low: float
     close: float
     volume: int
+    ts: int = 0
 
 
 class EquityPoint(BaseModel):
