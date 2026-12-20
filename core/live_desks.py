@@ -23,6 +23,7 @@ import httpx
 
 from config import Settings
 from core.broker import AlpacaMarketDataClient
+from core.live_prices import fetch_btc_quote, fetch_symbol_quote, format_et
 from models.schemas import CandleBar
 
 logger = logging.getLogger("trading_desk.live_desks")
@@ -31,7 +32,10 @@ YAHOO_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
-REDDIT_UA = "TheBoardTradingDesk/1.0 (educational paper-trading floor; live-desks)"
+REDDIT_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+)
 HTTP_TIMEOUT = 5.0
 NEWS_TTL = 45.0
 SOCIAL_TTL = 30.0
@@ -666,10 +670,11 @@ def evaluate_vet_checklist(
         if str(row.get("symbol") or "").upper() == symbol:
             ticker_edge = row
             break
-    if closed <= 0:
+    min_sample = int(learning.get("min_sample_size") or 50)
+    if closed < min_sample:
         edge_status = "pending"
-        edge_reason = "Learning Engine still collecting first closed-trade outcomes"
-        observed = "0 closed trades"
+        edge_reason = f"{closed} / {min_sample} trades — NOT ENOUGH DATA"
+        observed = f"{closed} / {min_sample} trades — NOT ENOUGH DATA"
     else:
         edge_ok = win_rate >= 45.0 or (ticker_edge and safe_float(ticker_edge.get("win_rate_pct")) >= 50.0)
         edge_status = "pass" if edge_ok else "fail"
@@ -748,7 +753,7 @@ def build_chief_book(
     elif vet.get("verdict") == "APPROVE":
         status = "CANDIDATE"
     elif side == "SKIP":
-        status = "SKIPPED"
+        status = "SKIP"
     ticket = {
         "ticker": symbol,
         "side": side,
@@ -787,7 +792,11 @@ def build_chief_book(
             "day": round(day_pnl, 2),
             "equity": safe_float(account.get("equity"), 100000.0),
         },
-        "summary": f"{ticket['status']} {ticket['side']} {ticket['qty']} {ticket['ticker']}".strip(),
+        "summary": (
+            f"{ticket['side']} {ticket['ticker']}".strip()
+            if ticket.get("side") in {"BUY", "SELL", "SKIP"}
+            else f"{ticket['status']} {ticket['ticker']}".strip()
+        ),
     }
 
 
@@ -1115,6 +1124,49 @@ class LiveDesksService:
             "key_lines": extract_key_lines(f"{chosen.get('title', '')}. {body}", limit=8),
         }
 
+    def _posts_from_rss(self, xml_text: str, source: str, source_label: str) -> list[dict[str, Any]]:
+        posts = []
+        for item in parse_rss_items(xml_text, source)[:10]:
+            title = str(item.get("title") or "").strip()
+            if not title:
+                continue
+            posts.append(
+                {
+                    "source": source,
+                    "source_label": source_label,
+                    "handle": source_label,
+                    "text": title[:400],
+                    "cashtags": [t for t in (item.get("tickers") or [])][:6],
+                    "created_at": item.get("published") or "",
+                    "likes": 0,
+                    "url": item.get("url") or "",
+                    "symbol": item.get("symbol") or "",
+                }
+            )
+        return posts
+
+    def _threads_from_rss(self, xml_text: str, source: str, subreddit: str) -> list[dict[str, Any]]:
+        threads = []
+        for item in parse_rss_items(xml_text, source)[:8]:
+            title = str(item.get("title") or "").strip()
+            if not title:
+                continue
+            threads.append(
+                {
+                    "source": source,
+                    "source_label": source,
+                    "subreddit": subreddit,
+                    "title": title[:240],
+                    "upvotes": 0,
+                    "comments": 0,
+                    "tickers": item.get("tickers") or [],
+                    "created_at": item.get("published") or "",
+                    "url": item.get("url") or "",
+                    "author": "",
+                }
+            )
+        return threads
+
     async def _refresh_social(self) -> dict[str, Any]:
         cached = self._cached("social", SOCIAL_TTL)
         if cached:
@@ -1124,21 +1176,60 @@ class LiveDesksService:
         social_source = "degraded"
         reddit_source = "degraded"
         timeout = httpx.Timeout(HTTP_TIMEOUT)
+        headers_json = {"User-Agent": YAHOO_UA, "Accept": "application/json"}
+        headers_rss = {"User-Agent": YAHOO_UA, "Accept": "application/rss+xml, application/xml, text/xml"}
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             for symbol in SOCIAL_SYMBOLS:
                 try:
                     resp = await client.get(
                         f"https://api.stocktwits.com/api/2/streams/symbol/{symbol}.json",
-                        headers={"User-Agent": YAHOO_UA, "Accept": "application/json"},
+                        headers=headers_json,
                     )
                     if resp.status_code == 200:
                         parsed = parse_stocktwits_stream(resp.json(), symbol)
                         posts.extend(parsed[:8])
-                        social_source = "live"
+                        social_source = "Stocktwits"
                     elif resp.status_code in {429, 403}:
-                        social_source = "degraded" if social_source != "live" else social_source
+                        logger.debug("Stocktwits limited for %s: %s", symbol, resp.status_code)
                 except Exception as exc:
                     logger.debug("Stocktwits fetch failed for %s: %s", symbol, exc)
+            if not posts:
+                fallback_feeds = (
+                    ("https://seekingalpha.com/feed.xml", "seekingalpha", "Seeking Alpha"),
+                    ("https://feeds.finance.yahoo.com/rss/2.0/headline?s=NVDA,TSLA,AMD&region=US&lang=en-US", "yahoo", "Yahoo Finance"),
+                    ("https://hn.algolia.com/api/v1/search?query=stock%20market&tags=story&hitsPerPage=8", "hackernews", "Hacker News"),
+                )
+                for url, source, label in fallback_feeds:
+                    try:
+                        resp = await client.get(url, headers=headers_rss if "rss" in url or "feed" in url or "headline" in url else headers_json)
+                        if resp.status_code != 200:
+                            continue
+                        if "algolia" in url:
+                            for hit in (resp.json().get("hits") or [])[:8]:
+                                title = str(hit.get("title") or "").strip()
+                                if not title:
+                                    continue
+                                posts.append(
+                                    {
+                                        "source": "hackernews",
+                                        "source_label": "Hacker News",
+                                        "handle": str(hit.get("author") or "hn"),
+                                        "text": title[:400],
+                                        "cashtags": match_tickers(title, self.watchlist()),
+                                        "created_at": str(hit.get("created_at") or ""),
+                                        "likes": int(hit.get("points") or 0),
+                                        "url": str(hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID')}"),
+                                        "symbol": "",
+                                    }
+                                )
+                        else:
+                            posts.extend(self._posts_from_rss(resp.text, source, label))
+                        if posts:
+                            social_source = label
+                            break
+                    except Exception as exc:
+                        logger.debug("Social fallback %s failed: %s", label, exc)
+
             reddit_headers = {"User-Agent": REDDIT_UA, "Accept": "application/json"}
             universe = self.watchlist()
             for sub, sort in REDDIT_FEEDS:
@@ -1153,38 +1244,74 @@ class LiveDesksService:
                         parsed = parse_reddit_listing(resp.json(), sub, universe)
                         if parsed:
                             reddit.extend(parsed[:6])
-                            reddit_source = "live"
+                            reddit_source = "Reddit"
                             fetched = True
-                    elif resp.status_code in {403, 429}:
-                        reddit_source = "degraded" if reddit_source != "live" else reddit_source
                 except Exception as exc:
                     logger.debug("Reddit JSON failed for r/%s: %s", sub, exc)
                 if not fetched:
+                    for rss_url in (
+                        f"https://www.reddit.com/r/{sub}/{sort}.rss",
+                        f"https://www.reddit.com/r/{sub}/.rss",
+                    ):
+                        try:
+                            rss = await client.get(rss_url, headers=headers_rss)
+                            if rss.status_code == 200 and "<" in rss.text[:40]:
+                                items = self._threads_from_rss(rss.text, "Reddit RSS", sub)
+                                if items:
+                                    reddit.extend(items[:6])
+                                    reddit_source = "Reddit RSS"
+                                    fetched = True
+                                    break
+                        except Exception as exc:
+                            logger.debug("Reddit RSS failed for r/%s: %s", sub, exc)
+            if not reddit:
+                community_feeds = (
+                    (
+                        "https://news.google.com/rss/search?q=site:reddit.com/r/wallstreetbets+OR+site:reddit.com/r/stocks&hl=en-US&gl=US&ceid=US:en",
+                        "Google News / Reddit",
+                        "wallstreetbets",
+                    ),
+                    (
+                        "https://hn.algolia.com/api/v1/search?query=wallstreetbets%20OR%20stocks&tags=story&hitsPerPage=8",
+                        "Hacker News",
+                        "community",
+                    ),
+                    (
+                        "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SPY&region=US&lang=en-US",
+                        "Yahoo Finance community",
+                        "yahoo",
+                    ),
+                )
+                for url, label, sub in community_feeds:
                     try:
-                        rss = await client.get(
-                            f"https://www.reddit.com/r/{sub}/{sort}.rss",
-                            headers={"User-Agent": REDDIT_UA, "Accept": "application/rss+xml, application/xml"},
-                        )
-                        if rss.status_code == 200:
-                            items = parse_rss_items(rss.text, f"r/{sub}")
-                            for item in items[:6]:
-                                reddit.append(
-                                    {
-                                        "source": "reddit",
-                                        "subreddit": sub,
-                                        "title": item.get("title"),
-                                        "upvotes": 0,
-                                        "comments": 0,
-                                        "tickers": item.get("tickers") or [],
-                                        "created_at": item.get("published") or "",
-                                        "url": item.get("url") or "",
-                                        "author": "",
-                                    }
-                                )
-                            if items:
-                                reddit_source = "live"
+                        resp = await client.get(url, headers=headers_rss if "rss" in url or "headline" in url else headers_json)
+                        if resp.status_code != 200:
+                            continue
+                        if "algolia" in url:
+                            for hit in (resp.json().get("hits") or [])[:8]:
+                                title = str(hit.get("title") or "").strip()
+                                if title:
+                                    reddit.append(
+                                        {
+                                            "source": "hackernews",
+                                            "source_label": "Hacker News",
+                                            "subreddit": sub,
+                                            "title": title[:240],
+                                            "upvotes": int(hit.get("points") or 0),
+                                            "comments": int(hit.get("num_comments") or 0),
+                                            "tickers": match_tickers(title, universe),
+                                            "created_at": str(hit.get("created_at") or ""),
+                                            "url": str(hit.get("url") or ""),
+                                            "author": str(hit.get("author") or ""),
+                                        }
+                                    )
+                        else:
+                            reddit.extend(self._threads_from_rss(resp.text, label, sub))
+                        if reddit:
+                            reddit_source = label
+                            break
                     except Exception as exc:
-                        logger.debug("Reddit RSS failed for r/%s: %s", sub, exc)
+                        logger.debug("Community fallback %s failed: %s", label, exc)
 
         if not posts:
             stale = self._stale("social")
@@ -1196,16 +1323,25 @@ class LiveDesksService:
             if stale and stale.get("reddit"):
                 reddit = list(stale.get("reddit") or [])
                 reddit_source = "cached"
-            elif reddit_source != "live":
-                reddit_source = "degraded"
 
         mentions = self._compute_mentions(posts, reddit)
+        if not mentions:
+            mentions = [
+                {
+                    "symbol": symbol,
+                    "count": 0,
+                    "baseline": 1.0,
+                    "spike": 1.0,
+                    "bars": [0, 0, 0, 0],
+                }
+                for symbol in SOCIAL_SYMBOLS
+            ]
         payload = {
             "posts": posts[:40],
             "reddit": reddit[:24],
             "mentions": mentions,
-            "source": social_source if posts else ("cached" if social_source == "cached" else "degraded"),
-            "reddit_source": reddit_source,
+            "source": social_source if posts else "offline",
+            "reddit_source": reddit_source if reddit else "offline",
             "updated_at": utc_now_iso(),
         }
         if posts or reddit:
@@ -1346,8 +1482,14 @@ class LiveDesksService:
         symbol = spec["symbol"]
         bars: list[dict[str, Any]] = []
         source = "degraded"
+        quote: dict[str, Any] = {}
+        if str(symbol).upper() in {"BTC-USD", "BTC"}:
+            quote = await fetch_btc_quote(client)
+            if quote.get("bars"):
+                bars = [_normalize_bar(b) for b in quote.get("bars") or []]
+                source = str(quote.get("source") or "coinbase")
         # Alpaca stocks only (no crypto/futures).
-        if self.alpaca.is_available and symbol.isalpha():
+        if not bars and self.alpaca.is_available and symbol.isalpha():
             try:
                 minutes = {"1m": 1, "5m": 5, "15m": 15}.get(spec["interval"], 15)
                 alpaca_bars = await _to_thread(self.alpaca.fetch_recent_bars, symbol, 60, minutes)
@@ -1357,9 +1499,21 @@ class LiveDesksService:
             except Exception as exc:
                 logger.debug("Alpaca chart bars failed for %s: %s", symbol, exc)
         if not bars:
-            bars = await self._yahoo_chart(client, symbol, spec["interval"], spec.get("range") or "5d")
-            if bars:
-                source = "yahoo"
+            quote = await fetch_symbol_quote(symbol, client)
+            if quote.get("bars"):
+                bars = [_normalize_bar(b) for b in quote.get("bars") or []]
+                source = str(quote.get("source") or "yahoo")
+            elif not bars:
+                bars = await self._yahoo_chart(client, symbol, spec["interval"], spec.get("range") or "5d")
+                if bars:
+                    source = "yahoo"
+                    quote = {
+                        "price": bars[-1]["close"],
+                        "source_badge": "YAHOO LIVE",
+                        "price_timestamp": format_et(),
+                        "live": True,
+                        "stale": False,
+                    }
         if not bars and spec.get("fallback"):
             bars = await self._yahoo_chart(client, spec["fallback"], spec["interval"], spec.get("range") or "5d")
             if bars:
@@ -1368,12 +1522,17 @@ class LiveDesksService:
         if not bars:
             raw = ((market_snapshot or {}).get("bars") or {}).get(symbol) or []
             bars = [_normalize_bar(b) for b in raw][-60:]
-            if bars:
+            if bars and (market_snapshot or {}).get("real_data"):
                 source = "cached"
+            elif bars:
+                source = "offline"
+                bars = []
         levels = technical_levels(bars)
         label = spec.get("label") or f"{symbol} {spec['interval']}"
         if spec.get("fallback") and symbol == spec.get("fallback"):
             label = f"{symbol} {spec['interval']}"
+        last = quote.get("price") if quote.get("price") else (levels.get("last") if bars else None)
+        live_ok = bool(bars) and source not in {"offline", "demo", "degraded"} and not bool(quote.get("stale"))
         return {
             "id": spec["id"],
             "symbol": symbol,
@@ -1381,8 +1540,13 @@ class LiveDesksService:
             "label": label,
             "bars": bars,
             "levels": levels,
-            "source": source,
             **levels,
+            "source": source if live_ok else "offline",
+            "source_badge": ("OFFLINE / STALE" if not live_ok else (quote.get("source_badge") or "LIVE")),
+            "price_timestamp": quote.get("price_timestamp") or format_et(),
+            "live": live_ok,
+            "stale": not live_ok,
+            "last": last if last is not None else 0.0,
         }
 
     async def _yahoo_chart(self, client: httpx.AsyncClient, symbol: str, interval: str, range_: str) -> list[dict[str, Any]]:

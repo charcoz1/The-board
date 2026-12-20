@@ -71,9 +71,20 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
     log_dir: str = Field(default="logs")
     learning_db_path: str = Field(
-        default="data/trade_memory.json",
-        description="JSON journal for adaptive learning (LEARNING_DB_PATH)",
+        default="data/trade_journal.db",
+        description="Legacy alias for the structured trade journal path",
     )
+    journal_db_path: str = Field(
+        default="data/trade_journal.db",
+        description="SQLite trade journal (JOURNAL_DB_PATH)",
+    )
+    journal_csv_path: str = Field(
+        default="data/trade_journal.csv",
+        description="CSV mirror of the trade journal (JOURNAL_CSV_PATH)",
+    )
+    drift_expectancy_drop_r: float = Field(default=0.4, ge=0.05, le=5.0)
+    drift_drawdown_multiple: float = Field(default=1.5, ge=1.0, le=10.0)
+    live_drift_min_trades: int = Field(default=10, ge=1, le=500)
 
     @field_validator("alpaca_paper")
     @classmethod

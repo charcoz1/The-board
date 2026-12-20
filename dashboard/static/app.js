@@ -60,6 +60,8 @@ function renderHeader() {
   killBtn.setAttribute("aria-pressed", state.kill_switch ? "true" : "false");
 }
 
+let tapeOffset = 0;
+let tapeWidth = 0;
 function renderTickerTape() {
   const track = document.getElementById("ticker-tape-track");
   const rows = tickerRows();
@@ -71,18 +73,73 @@ function renderTickerTape() {
     const chg = Number(row.change_pct || 0);
     const arrow = chg >= 0 ? "▲" : "▼";
     const cls = chg >= 0 ? "up" : "down";
-    return `<button type="button" class="${cls}" data-symbol="${row.symbol}">${row.symbol} $${Number(row.price || 0).toFixed(2)} ${arrow}${Math.abs(chg).toFixed(2)}%</button>`;
+    const stamp = row.price_timestamp ? " · " + row.price_timestamp : "";
+    const badge = row.source_badge || (row.live === false ? "OFFLINE / STALE" : "");
+    return `<button type="button" class="${cls}" data-symbol="${row.symbol}" title="${row.symbol} ${badge}${stamp}">${row.symbol} $${Number(row.price || 0).toFixed(2)} ${arrow}${Math.abs(chg).toFixed(2)}%${stamp}</button>`;
   }).join("");
   track.innerHTML = html + html;
+  track.style.animation = "none";
+  tapeWidth = track.scrollWidth / 2;
   track.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("click", () => focusSymbol(btn.getAttribute("data-symbol")));
   });
 }
+function stepTicker() {
+  const track = document.getElementById("ticker-tape-track");
+  if (track && tapeWidth > 0 && !window.floorReducedMotion) {
+    tapeOffset = (tapeOffset + 0.45) % tapeWidth;
+    track.style.transform = "translate3d(" + (-tapeOffset) + "px,0,0)";
+  }
+  requestAnimationFrame(stepTicker);
+}
+requestAnimationFrame(stepTicker);
 
 function healthFor(deptId) {
   const depts = (state.department_health && state.department_health.departments) || {};
   return depts[deptId] || { health_pct: 100, update_needed_pct: 0 };
 }
+
+function freshnessFor(cardId, desk) {
+  const live = state.live_desks || {};
+  const stamp = (desk && (desk.updated_at || desk.price_timestamp)) || live.updated_at;
+  if (cardId === "social") {
+    const posts = ((live.social || {}).posts || []).length;
+    const reddit = ((live.social || {}).reddit || []).length;
+    return Math.max(35, Math.min(100, 40 + posts * 2 + reddit * 2));
+  }
+  if (cardId === "chart") {
+    const mon = (((live.chart || {}).monitors || [])[0]) || {};
+    return mon.live === false ? 28 : 92;
+  }
+  if (cardId === "news") return ((live.news || {}).headlines || []).length ? 90 : 40;
+  if (stamp) return 88;
+  return Math.max(40, Number((healthFor("skeptic") || {}).health_pct || 70));
+}
+
+const activityLines = [];
+window.pushActivity = function (line) {
+  const now = new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  activityLines.unshift(now + ", " + line);
+  if (activityLines.length > 40) activityLines.pop();
+  const box = document.getElementById("activity-log");
+  if (box) box.innerHTML = activityLines.map((row) => `<div>${row}</div>`).join("");
+};
+
+let soundMuted = true;
+let audioCtx = null;
+window.playDeskSound = function (kind) {
+  if (soundMuted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.frequency.value = kind === "win" ? 880 : kind === "click" ? 420 : 660;
+    gain.gain.value = 0.04;
+    osc.start();
+    osc.stop(audioCtx.currentTime + (kind === "win" ? 0.18 : 0.07));
+  } catch (e) {}
+};
 
 function agentState(name) {
   const agent = (state.agents && state.agents[name]) || {};
@@ -114,7 +171,8 @@ function renderBotCards() {
       metric = `${desk.size_label || "SIZE"} · ATR ${Number(desk.atr || 0).toFixed(2)} · meter ${(desk.risk_meter && desk.risk_meter.color) || "green"}`;
     } else if (cardId === "chart" && desk) {
       const mon = ((desk.monitors || [])[0]) || {};
-      metric = `${mon.label || "BTC-USD 1m"} · last ${Number(mon.last || 0).toFixed(2)}`;
+      const last = mon.last ? Number(mon.last).toFixed(2) : "OFFLINE / STALE";
+      metric = `${mon.label || "BTC-USD 1m"} · last ${last} · ${mon.price_timestamp || ""} · ${mon.source_badge || mon.source || ""}`;
     } else if (cardId === "news" && desk) {
       const top = ((desk.headlines || [])[0] || {}).title || "Live headlines";
       metric = String(top).slice(0, 64);
@@ -125,13 +183,14 @@ function renderBotCards() {
       metric = desk.summary || "Vetting live checklist";
     } else if (cardId === "chief" && desk) {
       const ticket = desk.ticket || {};
-      metric = ticket.ticker ? `${ticket.status || ""} ${ticket.side || ""} ${ticket.qty || ""} ${ticket.ticker}` : (desk.summary || "Standing by");
+      metric = ticket.ticker ? `${ticket.side || ticket.status || "IDLE"} ${ticket.ticker}` : (desk.summary || "Standing by");
     }
     card.querySelector('[data-role="metric"]').textContent = metric;
     card.querySelector('[data-role="health"]').textContent = health.health_pct + "%";
-    card.querySelector('[data-role="update"]').textContent = health.update_needed_pct + "%";
+    const fresh = freshnessFor(cardId, desk);
+    card.querySelector('[data-role="update"]').textContent = fresh + "%";
     card.querySelector('[data-role="health-bar"]').style.width = health.health_pct + "%";
-    card.querySelector('[data-role="update-bar"]').style.width = health.update_needed_pct + "%";
+    card.querySelector('[data-role="update-bar"]').style.width = fresh + "%";
   });
 }
 
@@ -139,7 +198,21 @@ function renderBalance() {
   const acct = state.account || {};
   const earn = state.earnings || {};
   const equity = Number(earn.current_equity != null ? earn.current_equity : acct.equity || 100000);
-  document.getElementById("balance-equity").textContent = fmtMoney(equity);
+  const eqEl = document.getElementById("balance-equity");
+  const prev = Number(eqEl.getAttribute("data-equity") || equity);
+  eqEl.setAttribute("data-equity", String(equity));
+  if (Math.abs(equity - prev) > 0.009 && !window.floorReducedMotion) {
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / 500);
+      eqEl.textContent = fmtMoney(prev + (equity - prev) * t);
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    if (typeof window.floorTradeFx === "function") window.floorTradeFx("close", equity >= prev);
+  } else {
+    eqEl.textContent = fmtMoney(equity);
+  }
 
   const total = Number(earn.total_pnl != null ? earn.total_pnl : equity - 100000);
   const totalPct = Number(earn.total_pnl_pct != null ? earn.total_pnl_pct : 0);
@@ -166,29 +239,34 @@ function renderAnalysis() {
   const source = screen.source_label || (screen.real_data ? "REAL DATA" : "DEMO CANDLES");
   document.getElementById("analysis-symbol").textContent = symbol + " · " + source;
   document.getElementById("stage-symbol").textContent = symbol;
-  document.getElementById("stage-source").textContent = source;
+  const stamp = screen.price_timestamp || ((screen.desks || {}).big_screen || {}).price_timestamp || "";
+  document.getElementById("stage-source").textContent = source + (stamp ? " · " + stamp : "");
   document.getElementById("stage-pipeline").textContent = (state.active_pipeline && state.active_pipeline.stage) || "IDLE";
 
-  const chief = desks.chief || {};
-  const verdict = chief.command
-    ? `${chief.command} ${chief.symbol || symbol} (${chief.confidence || 0}%) — ${chief.reasoning || chief.summary || ""}`
-    : (chief.reasoning || chief.summary || "Chief standing by for the next real setup.");
-  document.getElementById("analysis-verdict").textContent = verdict;
+  document.getElementById("analysis-verdict").textContent =
+    "Bots never change their own rules. Proposals wait for Eli's approval.";
 
-  const list = document.getElementById("analysis-lessons");
-  const lessons = learn.recent_lessons || [];
-  list.innerHTML = "";
-  if (!lessons.length) {
-    const li = document.createElement("li");
-    li.textContent = "Collecting first closed-trade outcomes…";
-    list.appendChild(li);
-  } else {
-    lessons.forEach((lesson) => {
-      const li = document.createElement("li");
-      li.textContent = lesson;
-      list.appendChild(li);
-    });
+  const versionEl = document.getElementById("learn-version");
+  const countEl = document.getElementById("learn-count");
+  const pendingEl = document.getElementById("learn-pending");
+  const driftEl = document.getElementById("learn-drift");
+  const sampleEl = document.getElementById("learn-sample");
+  const journalCount = Number(learn.journal_trade_count != null ? learn.journal_trade_count : learn.closed_trades || 0);
+  if (versionEl) versionEl.textContent = learn.active_strategy_version || "v1.0";
+  if (countEl) countEl.textContent = String(journalCount);
+  if (pendingEl) pendingEl.textContent = String(learn.pending_proposals || 0);
+  const driftPaused = Boolean(learn.drift_paused || (learn.drift && learn.drift.drift_paused));
+  if (driftEl) {
+    driftEl.textContent = driftPaused ? "DRIFT PAUSED" : "OK";
+    driftEl.className = "mono " + (driftPaused ? "neg" : "accent-emerald");
   }
+  if (sampleEl) {
+    sampleEl.textContent = journalCount < 50
+      ? `${journalCount} / 50 trades — NOT ENOUGH DATA`
+      : `${journalCount} journal trades · expectancy ${Number(learn.expectancy || 0).toFixed(2)}R`;
+  }
+  const banner = document.getElementById("drift-banner");
+  if (banner) banner.hidden = !driftPaused;
 
   const acct = state.account || {};
   const open = (acct.open_positions && acct.open_positions.length) || 0;
@@ -397,6 +475,13 @@ document.getElementById("kill-switch-btn").addEventListener("click", async () =>
   renderHeader();
 });
 
+const soundBtn = document.getElementById("sound-btn");
+if (soundBtn) soundBtn.addEventListener("click", () => {
+  soundMuted = !soundMuted;
+  soundBtn.textContent = soundMuted ? "SOUND MUTED" : "SOUND ON";
+  soundBtn.setAttribute("aria-pressed", soundMuted ? "false" : "true");
+});
+
 document.getElementById("motion-btn").addEventListener("click", () => {
   window.floorReducedMotion = !window.floorReducedMotion;
   document.body.classList.toggle("reduced-motion", window.floorReducedMotion);
@@ -418,6 +503,235 @@ document.querySelectorAll(".bot-card").forEach((card) => {
 });
 
 window.addEventListener("resize", () => drawEquityChart());
+
+const learningLabState = { tab: "stats", payload: null };
+
+function badgeFor(bucket) {
+  if (!bucket) return "";
+  if ((bucket.trades || 0) < 50) {
+    return `<span class="sample-badge ned">${bucket.trades || 0} / 50 trades — NOT ENOUGH DATA</span>`;
+  }
+  if (bucket.split_half_passed) {
+    return `<span class="sample-badge ok">split-half ✓ ${bucket.trades} trades</span>`;
+  }
+  return `<span class="sample-badge warn">INCONSISTENT ACROSS HALVES</span>`;
+}
+
+function metricLine(bucket) {
+  if (!bucket) return "";
+  return `n=${bucket.trades} · win ${Number(bucket.win_rate || 0).toFixed(1)}% · avg R ${Number(bucket.avg_r || 0).toFixed(2)} · exp ${Number(bucket.expectancy || 0).toFixed(2)} · PF ${Number(bucket.profit_factor || 0).toFixed(2)} · DD ${Number((bucket.max_drawdown && bucket.max_drawdown.r) || bucket.max_drawdown_r || 0).toFixed(2)}R · streak ${bucket.longest_losing_streak || 0}`;
+}
+
+function renderBucketTable(title, buckets) {
+  const rows = Object.values(buckets || {}).map((b) =>
+    `<tr><td>${b.name}</td><td>${metricLine(b)}</td><td>${badgeFor(b)}</td></tr>`
+  ).join("") || `<tr><td colspan="3">No buckets yet</td></tr>`;
+  return `<h3>${title}</h3><table class="learn-table"><thead><tr><th>Bucket</th><th>Metrics</th><th>Sample</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function renderLearningTab() {
+  const body = document.getElementById("learning-lab-body");
+  const payload = learningLabState.payload || {};
+  const stats = payload.stats || {};
+  const tab = learningLabState.tab;
+  if (tab === "stats") {
+    const agents = stats.agents || {};
+    const agentRows = Object.keys(agents).map((name) => {
+      const a = agents[name];
+      return `<tr><td>${name}</td><td>${a.label || a.sample_status}</td><td>delta ${a.value_add_delta == null ? "—" : a.value_add_delta}</td><td>${a.adds_value ? "adds value" : (a.sample_status || "")}</td></tr>`;
+    }).join("");
+    body.innerHTML = `
+      <p class="learn-note">No conclusions below 50 trades. Split-half consistency is required even after 50.</p>
+      ${renderBucketTable("Setups", stats.setups)}
+      ${renderBucketTable("Markets", stats.markets)}
+      ${renderBucketTable("Sessions", stats.sessions)}
+      ${renderBucketTable("Market Conditions", stats.conditions)}
+      <h3>Agents</h3>
+      <table class="learn-table"><thead><tr><th>Agent</th><th>Sample</th><th>Value-add</th><th>Verdict</th></tr></thead><tbody>${agentRows || "<tr><td colspan='4'>No agent stats yet</td></tr>"}</tbody></table>
+    `;
+  } else if (tab === "journal") {
+    const trades = payload.journal || [];
+    const rows = trades.slice().reverse().slice(0, 200).map((t) =>
+      `<tr><td>${t.trade_id}</td><td>${t.timestamp_utc || ""}</td><td>${t.mode}</td><td>${t.market}</td><td>${t.setup_name}</td><td>${t.side}</td><td>${t.strategy_version}</td><td>${t.exit_reason || t.status}</td><td>${t.result_r == null ? "—" : t.result_r}</td><td>${t.result_dollars == null ? "—" : t.result_dollars}</td></tr>`
+    ).join("") || `<tr><td colspan="10">Journal is empty</td></tr>`;
+    body.innerHTML = `
+      <div class="learning-actions">
+        <a class="action-btn" href="/api/learning/journal.csv">Export CSV</a>
+      </div>
+      <table class="learn-table"><thead><tr><th>ID</th><th>UTC</th><th>Mode</th><th>Market</th><th>Setup</th><th>Side</th><th>Ver</th><th>Exit</th><th>R</th><th>$</th></tr></thead><tbody>${rows}</tbody></table>
+    `;
+  } else if (tab === "weekly") {
+    const report = payload.weekly_report || {};
+    const proposals = (payload.proposals || []).filter((p) => p.status === "pending_approval");
+    const best = (report.top_best || []).map((b) => `<li>${b.name}: exp ${b.expectancy} · ${badgeFor(b)}</li>`).join("") || "<li>NOT ENOUGH DATA (need 50+ trades)</li>";
+    const worst = (report.top_worst || []).map((b) => `<li>${b.name}: exp ${b.expectancy} · ${badgeFor(b)}</li>`).join("") || "<li>NOT ENOUGH DATA (need 50+ trades)</li>";
+    const agents = (report.agents_not_adding_value || []).map((a) => `<tr><td>${a.agent}</td><td>${a.status}</td><td>${a.value_add_delta == null ? "—" : a.value_add_delta}</td></tr>`).join("") || "<tr><td colspan='3'>NOT ENOUGH DATA</td></tr>";
+    const propHtml = proposals.map((p) => `
+      <article class="proposal-card">
+        <strong>${p.title}</strong>
+        <p>${p.exact_rule_change.key}: ${JSON.stringify(p.exact_rule_change.current_value)} → ${JSON.stringify(p.exact_rule_change.proposed_value)}</p>
+        <p>Sample ${p.sample_size} · status ${p.status}</p>
+        <button type="button" class="action-btn sim-btn" data-approve="${p.proposal_id}">Approve → Backtest &amp; Shadow Test</button>
+        <button type="button" class="action-btn" data-reject="${p.proposal_id}">Reject</button>
+      </article>
+    `).join("") || "<p>No pending proposals. Bots never auto-apply rule changes.</p>";
+    body.innerHTML = `
+      <div class="lab-stack">
+        <div class="lab-panel">
+          <button type="button" id="generate-weekly" class="action-btn sim-btn">Generate Weekly Report</button>
+          <p>Ranking: ${report.ranking_status || "NOT ENOUGH DATA (need 50+ trades)"}</p>
+        </div>
+        <div class="lab-panel"><h3>Top 3 Best</h3><ul>${best}</ul></div>
+        <div class="lab-panel"><h3>Top 3 Worst</h3><ul>${worst}</ul></div>
+        <div class="lab-panel">
+          <h3>Agents Not Adding Value</h3>
+          <table class="learn-table"><thead><tr><th>Agent</th><th>Status</th><th>Delta</th></tr></thead><tbody>${agents}</tbody></table>
+        </div>
+        <div class="lab-panel"><h3>Pending Proposals</h3>${propHtml}</div>
+      </div>
+    `;
+    const gen = document.getElementById("generate-weekly");
+    if (gen) gen.addEventListener("click", async () => {
+      await fetch("/api/learning/weekly-report/generate", { method: "POST" });
+      await loadLearningLab();
+    });
+    body.querySelectorAll("[data-approve]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await fetch("/api/learning/proposals/" + btn.getAttribute("data-approve") + "/approve", { method: "POST" });
+        await loadLearningLab();
+      });
+    });
+    body.querySelectorAll("[data-reject]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await fetch("/api/learning/proposals/" + btn.getAttribute("data-reject") + "/reject", { method: "POST" });
+        await loadLearningLab();
+      });
+    });
+  } else if (tab === "versions") {
+    const versions = payload.versions || [];
+    const shadow = payload.shadow || {};
+    const changelog = payload.changelog || [];
+    const canPromote = shadow.active && shadow.gate_sample_or_time && shadow.beats_expectancy && shadow.beats_drawdown && shadow.backtest && shadow.backtest.passed;
+    const versionRows = versions.map((v) => `
+      <tr>
+        <td>${v.version}</td><td>${v.status}</td>
+        <td>${v.status !== "active" && v.status !== "shadow_testing" ? `<button type="button" class="action-btn" data-rollback="${v.version}">One-Click Rollback</button>` : ""}</td>
+      </tr>`).join("");
+    const fmtDate = (value) => {
+      if (!value) return "—";
+      const dt = new Date(value);
+      return Number.isNaN(dt.getTime()) ? String(value) : dt.toISOString().replace("T", " ").slice(0, 19) + " UTC";
+    };
+    const changeRows = changelog.map((c) => `<tr><td>${fmtDate(c.date)}</td><td>${c.version}</td><td>${c.status}</td><td>${c.what_changed}</td><td>${c.why}</td></tr>`).join("");
+    const candExp = shadow.candidate_metrics ? shadow.candidate_metrics.expectancy : "n/a";
+    const actExp = shadow.active_metrics ? shadow.active_metrics.expectancy : "n/a";
+    const candDd = shadow.candidate_metrics ? shadow.candidate_metrics.max_drawdown_r : "n/a";
+    const actDd = shadow.active_metrics ? shadow.active_metrics.max_drawdown_r : "n/a";
+    body.innerHTML = `
+      <div class="lab-stack">
+        <div class="lab-panel"><p>Active version: <strong>${(payload.summary && payload.summary.active_strategy_version) || "v1.0"}</strong></p></div>
+        <div class="lab-panel">
+          <h3>Shadow / Side-by-Side Testing</h3>
+          <p>${shadow.active ? shadow.candidate_version : "No candidate in shadow testing"} · ${shadow.days || 0}/14 days · ${shadow.trades || 0}/50 trades</p>
+          ${shadow.active ? `<div class="shadow-bar"><div class="shadow-fill" style="width:${shadow.progress_pct || 0}%"></div></div>` : ""}
+          <p>Candidate expectancy ${candExp} vs active ${actExp}</p>
+          <p>Candidate drawdown ${candDd} vs active ${actDd}</p>
+          <button type="button" id="promote-btn" class="action-btn sim-btn" ${canPromote ? "" : "disabled"}>Promote</button>
+        </div>
+        <div class="lab-panel">
+          <h3>Versions</h3>
+          <table class="learn-table"><thead><tr><th>Version</th><th>Status</th><th></th></tr></thead><tbody>${versionRows}</tbody></table>
+        </div>
+        <div class="lab-panel">
+          <h3>Changelog</h3>
+          <table class="learn-table"><thead><tr><th>Date</th><th>Version</th><th>Status</th><th>What changed</th><th>Why</th></tr></thead><tbody>${changeRows}</tbody></table>
+        </div>
+      </div>
+    `;
+    const promote = document.getElementById("promote-btn");
+    if (promote) promote.addEventListener("click", async () => {
+      if (!shadow.candidate_version) return;
+      const resp = await fetch("/api/learning/versions/" + shadow.candidate_version + "/promote", { method: "POST" });
+      if (!resp.ok) {
+        const err = await resp.json();
+        alert(err.detail || "Promotion blocked");
+      }
+      await loadLearningLab();
+    });
+    body.querySelectorAll("[data-rollback]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await fetch("/api/learning/versions/" + btn.getAttribute("data-rollback") + "/rollback", { method: "POST" });
+        await loadLearningLab();
+      });
+    });
+  } else {
+    const g = payload.guardrails || {};
+    const limits = g.hard_limits || {};
+    const drift = g.drift || {};
+    body.innerHTML = `
+      <div class="guardrail-grid">
+        <div class="lab-panel">
+          <p><span class="lock-badge">HARD-LOCKED</span></p>
+          <p>Max risk/trade ${limits.max_risk_per_trade_pct || 1}%</p>
+          <p>Max daily loss ${limits.max_daily_loss_pct || 3}%</p>
+          <p>Kill switch owner-controlled</p>
+        </div>
+        <div class="lab-panel">
+          <p>Minimum sample rule: ${g.min_sample_size || 50} trades</p>
+          <p>Status: ${(payload.summary && payload.summary.journal_trade_count) || 0} / 50</p>
+        </div>
+        <div class="lab-panel">
+          <p>Live-vs-Paper Drift Monitor: <strong>${drift.status || "OK"}</strong></p>
+          <p>${drift.reason || "OK"}</p>
+          ${drift.drift_paused ? `<button type="button" id="lab-resume" class="action-btn">Resume trading</button>` : ""}
+        </div>
+      </div>
+    `;
+    const resume = document.getElementById("lab-resume");
+    if (resume) resume.addEventListener("click", async () => {
+      await fetch("/api/learning/drift/resume", { method: "POST" });
+      await loadLearningLab();
+    });
+  }
+}
+
+async function loadLearningLab() {
+  const resp = await fetch("/api/learning/lab", { cache: "no-store" });
+  learningLabState.payload = await resp.json();
+  renderLearningTab();
+}
+
+function openLearningLab() {
+  const lab = document.getElementById("learning-lab");
+  if (!lab) return;
+  lab.hidden = false;
+  loadLearningLab().catch((e) => console.error(e));
+}
+
+function closeLearningLab() {
+  const lab = document.getElementById("learning-lab");
+  if (lab) lab.hidden = true;
+}
+
+document.querySelectorAll(".learning-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".learning-tab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    learningLabState.tab = btn.getAttribute("data-tab");
+    renderLearningTab();
+  });
+});
+
+const openLabBtn = document.getElementById("open-learning-lab");
+if (openLabBtn) openLabBtn.addEventListener("click", openLearningLab);
+const closeLabBtn = document.getElementById("learning-lab-close");
+if (closeLabBtn) closeLabBtn.addEventListener("click", closeLearningLab);
+const resumeBtn = document.getElementById("drift-resume-btn");
+if (resumeBtn) resumeBtn.addEventListener("click", async () => {
+  await fetch("/api/learning/drift/resume", { method: "POST" });
+  const banner = document.getElementById("drift-banner");
+  if (banner) banner.hidden = true;
+});
 
 setupSearch();
 

@@ -52,7 +52,8 @@ async def test_market_screen_falls_back_when_live_sources_fail(monkeypatch):
     snapshot = await service.refresh()
     assert snapshot["source"] == "demo"
     assert snapshot["real_data"] is False
-    assert snapshot["source_label"] == "DEMO CANDLES"
+    assert snapshot["source_label"] == "OFFLINE / STALE"
+    assert snapshot["real_data"] is False
     assert snapshot["active_bars"]
     assert snapshot["tickers"]
 
