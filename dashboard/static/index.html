@@ -4,7 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Autonomous Trading Desk — City HQ</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+  <style>
+    /* Critical fallback so a stale stylesheet cannot collapse the City HQ canvas to 300x150. */
+    .city-canvas-wrap { position: relative; width: 100%; height: 68vh; min-height: 540px; background: #040714; }
+    .city-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+    @media (max-width: 720px) {
+      .city-canvas-wrap { height: 62vh; min-height: 420px; }
+    }
+  </style>
 </head>
 <body class="view-city">
   <div class="desk-shell">
@@ -100,11 +108,27 @@
           <div class="panel-kpis">
             <span class="kpi-chip">ACTIVE <strong id="city-active-sym" class="mono accent-cyan">---</strong></span>
             <span class="kpi-chip">STAGE <strong id="city-stage" class="mono accent-amber">IDLE</strong></span>
-            <span class="kpi-chip">DESK HEALTH <strong id="city-health" class="mono accent-emerald">--%</strong></span>
+            <span class="kpi-chip">DESK HEALTH <strong id="city-health" class="mono accent-emerald">100%</strong></span>
           </div>
         </div>
-        <div class="city-canvas-wrap">
-          <canvas id="city-canvas"></canvas>
+        <div class="city-toolbar" role="toolbar" aria-label="City HQ camera">
+          <div class="city-jump-btns">
+            <button type="button" class="city-jump-btn" data-jump="overview">OVERVIEW</button>
+            <button type="button" class="city-jump-btn" data-jump="capitol">CAPITOL (PRESIDENT)</button>
+            <button type="button" class="city-jump-btn" data-jump="scanner">SCANNER</button>
+            <button type="button" class="city-jump-btn" data-jump="catalyst">CATALYST</button>
+            <button type="button" class="city-jump-btn" data-jump="tactician">TACTICIAN</button>
+            <button type="button" class="city-jump-btn" data-jump="exchange">EXCHANGE</button>
+          </div>
+          <div class="city-toolbar-actions">
+            <span id="city-sim-badge" class="sim-badge" hidden>VISUAL SIM</span>
+            <button type="button" id="city-sim-btn" class="city-action-btn">SIMULATE TRADE</button>
+            <button type="button" id="city-fullscreen-btn" class="city-action-btn">FULLSCREEN</button>
+          </div>
+        </div>
+        <div class="city-canvas-wrap" id="city-canvas-wrap">
+          <canvas id="city-canvas" width="1280" height="720"></canvas>
+          <div class="city-hint">Drag to pan · Scroll / pinch to zoom · WASD or arrows · Click the minimap</div>
         </div>
       </section>
 
@@ -115,86 +139,86 @@
             <span>DEPARTMENT CALIBRATION &amp; UPDATE STATUS</span>
           </div>
           <div class="panel-kpis">
-            <span class="kpi-chip">OVERALL <strong id="cal-overall" class="mono accent-emerald">--%</strong></span>
-            <span class="kpi-chip">UPDATE NEEDED <strong id="cal-update" class="mono accent-amber">--%</strong></span>
+            <span class="kpi-chip">OVERALL <strong id="cal-overall" class="mono accent-emerald">100%</strong></span>
+            <span class="kpi-chip">UPDATE NEEDED <strong id="cal-update" class="mono accent-amber">0%</strong></span>
           </div>
         </div>
         <div class="calibration-grid" id="calibration-grid">
           <article class="cal-card" data-dept="volume_scanner">
             <div class="cal-head">
               <span class="cal-name"><span class="dot dot-cyan"></span>SCANNER</span>
-              <span class="cal-status mono" data-role="status">--</span>
+              <span class="cal-status mono" data-role="status">100% Optimal</span>
             </div>
             <div class="cal-bars">
               <div class="cal-bar-row">
                 <span>HEALTH</span>
-                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div>
-                <strong class="mono" data-role="health">--%</strong>
+                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar" style="width:100%"></div></div>
+                <strong class="mono" data-role="health">100%</strong>
               </div>
               <div class="cal-bar-row">
                 <span>UPDATE</span>
-                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div>
-                <strong class="mono" data-role="update">--%</strong>
+                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar" style="width:0%"></div></div>
+                <strong class="mono" data-role="update">0%</strong>
               </div>
             </div>
-            <p class="cal-note" data-role="note">Collecting scanner telemetry...</p>
+            <p class="cal-note" data-role="note">Standing by — collecting first scan cycles</p>
           </article>
           <article class="cal-card" data-dept="news_catalyst">
             <div class="cal-head">
               <span class="cal-name"><span class="dot dot-violet"></span>CATALYST</span>
-              <span class="cal-status mono" data-role="status">--</span>
+              <span class="cal-status mono" data-role="status">100% Optimal</span>
             </div>
             <div class="cal-bars">
               <div class="cal-bar-row">
                 <span>HEALTH</span>
-                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div>
-                <strong class="mono" data-role="health">--%</strong>
+                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar" style="width:100%"></div></div>
+                <strong class="mono" data-role="health">100%</strong>
               </div>
               <div class="cal-bar-row">
                 <span>UPDATE</span>
-                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div>
-                <strong class="mono" data-role="update">--%</strong>
+                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar" style="width:0%"></div></div>
+                <strong class="mono" data-role="update">0%</strong>
               </div>
             </div>
-            <p class="cal-note" data-role="note">Collecting catalyst telemetry...</p>
+            <p class="cal-note" data-role="note">Standing by — awaiting first catalyst read</p>
           </article>
           <article class="cal-card" data-dept="tactician">
             <div class="cal-head">
               <span class="cal-name"><span class="dot dot-amber"></span>TACTICIAN</span>
-              <span class="cal-status mono" data-role="status">--</span>
+              <span class="cal-status mono" data-role="status">100% Optimal</span>
             </div>
             <div class="cal-bars">
               <div class="cal-bar-row">
                 <span>HEALTH</span>
-                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div>
-                <strong class="mono" data-role="health">--%</strong>
+                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar" style="width:100%"></div></div>
+                <strong class="mono" data-role="health">100%</strong>
               </div>
               <div class="cal-bar-row">
                 <span>UPDATE</span>
-                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div>
-                <strong class="mono" data-role="update">--%</strong>
+                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar" style="width:0%"></div></div>
+                <strong class="mono" data-role="update">0%</strong>
               </div>
             </div>
-            <p class="cal-note" data-role="note">Collecting tactician telemetry...</p>
+            <p class="cal-note" data-role="note">Standing by — awaiting first trade plan</p>
           </article>
           <article class="cal-card" data-dept="skeptic">
             <div class="cal-head">
               <span class="cal-name"><span class="dot dot-coral"></span>PRESIDENT · SKEPTIC</span>
-              <span class="cal-status mono" data-role="status">--</span>
+              <span class="cal-status mono" data-role="status">100% Optimal</span>
             </div>
             <div class="cal-bars">
               <div class="cal-bar-row">
                 <span>HEALTH</span>
-                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div>
-                <strong class="mono" data-role="health">--%</strong>
+                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar" style="width:100%"></div></div>
+                <strong class="mono" data-role="health">100%</strong>
               </div>
               <div class="cal-bar-row">
                 <span>UPDATE</span>
-                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div>
-                <strong class="mono" data-role="update">--%</strong>
+                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar" style="width:0%"></div></div>
+                <strong class="mono" data-role="update">0%</strong>
               </div>
             </div>
-            <p class="cal-note" data-role="note">Collecting Skeptic telemetry...</p>
+            <p class="cal-note" data-role="note">Standing by — awaiting first presidential verdict</p>
           </article>
         </div>
       </section>
@@ -387,7 +411,7 @@
     </section>
   </div>
 
-  <script src="/static/app.js"></script>
-  <script src="/static/city.js"></script>
+  <script src="/static/app.js?v=3"></script>
+  <script src="/static/city.js?v=3"></script>
 </body>
 </html>

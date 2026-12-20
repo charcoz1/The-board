@@ -108,10 +108,11 @@ sudo systemctl status trading-desk
 
 The dashboard (`dashboard/server.py` + `dashboard/static/`) achieves the dark trading-desk aesthetic without heavy frontend build steps:
 - **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, Skeptic decision, earnings snapshot, and department health telemetry in real time.
-- **CITY HQ (default)**: 60 FPS HTML5 Canvas night skyline with the President at the Capitol desk, Scanner / Catalyst / Tactician district offices, typing hands, speech bubbles, courier packets along the data lanes, and an execution beam to the Alpaca Exchange when a trade is approved.
+- **CITY HQ (default)**: 60 FPS HTML5 Canvas living city on a 2400×1500 world map. Drag, scroll-zoom, WASD, minimap, and jump buttons pan across glass-front Scanner / Catalyst / Tactician / Capitol offices where agents type at their desks. A **SIMULATE TRADE** button runs a client-side visual demo with a `VISUAL SIM` badge and no broker side effects. Static assets are cache-busted (`?v=3`) and served with `Cache-Control: no-cache, must-revalidate`.
 - **Department Calibration**: `core/department_health.py` computes each desk's Health % and Update Needed % from scan hit rate / zero-anomaly streak, catalyst verification and error rate, average R:R vs target, Skeptic skip/guardrail ratios, and broker connectivity.
 - **ORBITAL CORE**: toggle in the header to the original 60 FPS orbital animation with emerald/coral plasma lobes, 3 tilted glowing elliptical orbits, 5 orbiting nodes (`SCANNER`, `CATALYST`, `TACTICIAN`, `RISK GUARD`, `ALPACA EXEC`), and animated energy beams firing into the central glowing **Skeptic** nucleus as each pipeline stage finishes.
 - **HTML5 Canvas Rendering (`app.js` + `city.js`)**:
+  - **City HQ camera**: overview at 0.55× through 2.2× close-ups of each agent's desk, plus Fullscreen.
   - **Equity Area Chart**: Smooth emerald curve with linear gradient fill and live tip indicator.
   - **Market Tape**: Real-time 5-minute candlesticks + synchronized volume histogram alongside the live `RVOL > 2.5x` scanner table.
 

@@ -95,6 +95,9 @@ class EventBus:
             "min_skeptic_confidence": 65,
             "min_risk_reward": 1.6,
         }
+        # Seed numeric City HQ telemetry immediately so cards never render "--%".
+        self.department_health: dict[str, Any] = self.get_department_health()
+        self.earnings: dict[str, Any] = self.get_earnings()
 
     def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=100)
@@ -225,10 +228,12 @@ class EventBus:
             self.runtime["catalyst_errors"] = int(self.runtime.get("catalyst_errors", 0) or 0) + 1
 
     def get_department_health(self) -> dict[str, Any]:
-        return compute_department_health(self)
+        self.department_health = compute_department_health(self)
+        return self.department_health
 
     def get_earnings(self) -> dict[str, Any]:
-        return compute_earnings(self)
+        self.earnings = compute_earnings(self)
+        return self.earnings
 
     def get_full_state(self) -> dict[str, Any]:
         return {

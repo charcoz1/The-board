@@ -213,8 +213,13 @@ def test_off_hours_and_broker_disconnect_notes():
     )
     bus.configure_runtime(broker_connected=True)
     health = compute_department_health(bus)
-    assert health["departments"]["volume_scanner"]["note"] == "Awaiting US market open"
-    assert health["departments"]["skeptic"]["note"] == "Market closed — monitoring watchlist"
+    assert health["overall_health_pct"] == 100
+    assert health["overall_update_needed_pct"] == 0
+    assert health["departments"]["volume_scanner"]["note"] == "Market closed — standing by for US open"
+    assert health["departments"]["skeptic"]["note"] == "Market closed — standing by for US open"
+    for dept in health["departments"].values():
+        assert dept["health_pct"] == 100
+        assert dept["update_needed_pct"] == 0
 
     bus.configure_runtime(broker_connected=False)
     disconnected = compute_department_health(bus)
@@ -259,3 +264,24 @@ def test_api_state_and_departments_include_health_telemetry():
     payload = departments.json()
     assert payload["department_health"]["overall_health_pct"] == state["department_health"]["overall_health_pct"]
     assert payload["earnings"]["current_equity"] == 101_420.50
+
+
+def test_fresh_event_bus_seeds_numeric_department_health():
+    paper = EventBus(mode="PAPER")
+    paper.configure_runtime(broker_connected=True)
+    paper_state = paper.get_full_state()
+    health = paper_state["department_health"]
+    assert health["overall_health_pct"] == 100
+    assert health["overall_update_needed_pct"] == 0
+    for dept in health["departments"].values():
+        assert isinstance(dept["health_pct"], int)
+        assert dept["health_pct"] == 100
+        assert dept["update_needed_pct"] == 0
+        assert dept["note"] == "Market closed — standing by for US open"
+
+    demo = EventBus(mode="DEMO")
+    demo_health = demo.get_full_state()["department_health"]
+    assert demo_health["overall_health_pct"] == 100
+    for dept in demo_health["departments"].values():
+        assert dept["health_pct"] == 100
+        assert "--" not in str(dept["health_pct"])

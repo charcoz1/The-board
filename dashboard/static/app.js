@@ -127,20 +127,24 @@ function renderCalibration() {
   const update = health.overall_update_needed_pct;
   const overallEl = document.getElementById("cal-overall");
   if (!overallEl) return;
-  overallEl.textContent = overall == null ? "--%" : overall + "%";
-  document.getElementById("cal-update").textContent = update == null ? "--%" : update + "%";
+  const overallPct = overall == null ? 100 : overall;
+  const updatePct = update == null ? 0 : update;
+  overallEl.textContent = overallPct + "%";
+  document.getElementById("cal-update").textContent = updatePct + "%";
   const cityHealth = document.getElementById("city-health");
-  if (cityHealth) cityHealth.textContent = overall == null ? "--%" : overall + "%";
+  if (cityHealth) cityHealth.textContent = overallPct + "%";
 
   const depts = health.departments || {};
   for (const [id, dept] of Object.entries(depts)) {
     const card = document.querySelector('.cal-card[data-dept="' + id + '"]');
     if (!card || !dept) continue;
-    card.querySelector('[data-role="status"]').textContent = dept.status_label || "--";
-    card.querySelector('[data-role="health"]').textContent = (dept.health_pct ?? "--") + "%";
-    card.querySelector('[data-role="update"]').textContent = (dept.update_needed_pct ?? "--") + "%";
-    card.querySelector('[data-role="health-bar"]').style.width = (dept.health_pct || 0) + "%";
-    card.querySelector('[data-role="update-bar"]').style.width = (dept.update_needed_pct || 0) + "%";
+    const healthPct = dept.health_pct == null ? 100 : dept.health_pct;
+    const neededPct = dept.update_needed_pct == null ? 0 : dept.update_needed_pct;
+    card.querySelector('[data-role="status"]').textContent = dept.status_label || "100% Optimal";
+    card.querySelector('[data-role="health"]').textContent = healthPct + "%";
+    card.querySelector('[data-role="update"]').textContent = neededPct + "%";
+    card.querySelector('[data-role="health-bar"]').style.width = healthPct + "%";
+    card.querySelector('[data-role="update-bar"]').style.width = neededPct + "%";
     card.querySelector('[data-role="note"]').textContent = dept.note || "";
   }
 }
@@ -759,7 +763,7 @@ window.addEventListener("resize", () => {
 });
 
 // Boot: load REST state immediately, then connect WebSocket & start orbital animation
-fetch("/api/state")
+fetch("/api/state", { cache: "no-store" })
   .then((r) => r.json())
   .then((snap) => applySnapshot(snap))
   .catch(() => {});
