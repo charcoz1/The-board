@@ -22,7 +22,7 @@ def test_pixel_art_assets_are_served():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     html = client.get("/").text
-    assert "/static/art/command-room-bg.jpg?v=18" in html
+    assert "/static/art/command-room-bg.jpg?v=19" in html
     for name in ART_FILES:
         resp = client.get(f"/static/art/{name}")
         assert resp.status_code == 200, name
@@ -66,3 +66,21 @@ def test_floor_js_draws_full_wicks_and_preserves_zoom_scroll():
     assert "cockpit-04-charts.jpg" in js
     assert "cockpit-05-risk.jpg" in js
     assert "cockpit-06-decision.jpg" in js
+    assert "width: 100%" in css and "height: 100%" in css
+    assert "max-width: none" in css
+    assert "blob-jiggle" in css
+    assert "transform-origin: center bottom" in css
+    assert "pixel-blob" in js
+    for blob in (
+        "room-scout.png",
+        "room-news.png",
+        "room-sentiment.png",
+        "room-charts.png",
+        "room-risk.png",
+        "room-decision.png",
+        "cockpit-01-scout.png",
+        "cockpit-06-decision.png",
+    ):
+        resp = client.get(f"/static/art/blobs/{blob}")
+        assert resp.status_code == 200, blob
+        assert resp.headers.get("content-type", "").startswith("image/")

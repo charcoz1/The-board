@@ -19,13 +19,30 @@
     chief: { name: "Elijah", role: "CHIEF", neon: "DECISION", num: "06", color: "#ff8c24", plate: "DECISION" },
   };
   const COCKPIT_ART = {
-    size: "/static/art/cockpit-01-scout.jpg?v=18",
-    news: "/static/art/cockpit-02-news.jpg?v=18",
-    social: "/static/art/cockpit-03-sentiment.jpg?v=18",
-    chart: "/static/art/cockpit-04-charts.jpg?v=18",
-    vet: "/static/art/cockpit-05-risk.jpg?v=18",
-    chief: "/static/art/cockpit-06-decision.jpg?v=18",
+    size: "/static/art/cockpit-01-scout.jpg?v=19",
+    news: "/static/art/cockpit-02-news.jpg?v=19",
+    social: "/static/art/cockpit-03-sentiment.jpg?v=19",
+    chart: "/static/art/cockpit-04-charts.jpg?v=19",
+    vet: "/static/art/cockpit-05-risk.jpg?v=19",
+    chief: "/static/art/cockpit-06-decision.jpg?v=19",
   };
+  const ROOM_BLOBS = [
+    { id: "size", file: "room-scout.png", left: 29.141, top: 45.556, width: 5.469, height: 7.778, dur: "2.2s", delay: "0s" },
+    { id: "news", file: "room-news.png", left: 48.047, top: 45.417, width: 4.609, height: 7.361, dur: "2.5s", delay: "0.28s" },
+    { id: "social", file: "room-sentiment.png", left: 65.234, top: 44.306, width: 6.484, height: 9.028, dur: "2.7s", delay: "0.46s" },
+    { id: "chart", file: "room-charts.png", left: 27.812, top: 62.222, width: 5.0, height: 8.056, dur: "2.35s", delay: "0.18s" },
+    { id: "vet", file: "room-risk.png", left: 47.656, top: 62.5, width: 5.078, height: 8.056, dur: "2.9s", delay: "0.62s" },
+    { id: "chief", file: "room-decision.png", left: 67.031, top: 62.361, width: 5.156, height: 8.056, dur: "2.15s", delay: "0.74s" },
+  ];
+  const COCKPIT_BLOBS = {
+    size: { file: "cockpit-01-scout.png", left: 40.547, top: 53.333, width: 18.438, height: 21.528, dur: "2.3s", delay: "0.1s" },
+    news: { file: "cockpit-02-news.png", left: 40.703, top: 61.389, width: 17.266, height: 19.167, dur: "2.55s", delay: "0.22s" },
+    social: { file: "cockpit-03-sentiment.png", left: 40.703, top: 56.389, width: 18.75, height: 22.917, dur: "2.8s", delay: "0.4s" },
+    chart: { file: "cockpit-04-charts.png", left: 37.031, top: 56.806, width: 22.734, height: 23.472, dur: "2.45s", delay: "0.16s" },
+    vet: { file: "cockpit-05-risk.png", left: 43.281, top: 69.306, width: 13.203, height: 14.167, dur: "2.65s", delay: "0.5s" },
+    chief: { file: "cockpit-06-decision.png", left: 43.906, top: 29.306, width: 12.109, height: 15.833, dur: "2.7s", delay: "0.12s", head: true },
+  };
+  let lastDeskTick = {};
   const PACE_MARKERS = { news: 3700, social: 2900, chart: 5300 };
   const TIMEFRAMES = ["1m", "5m", "15m", "1h"];
   const DESK_POS = {
@@ -186,15 +203,24 @@
       return;
     }
 
-    const padTop = Math.max(28, 28);
-    const padBottom = Math.max(20, 20);
-    const padRight = Math.max(58, 58);
+    const wall = cv.id === "wall-chart";
+    const padTop = wall ? Math.max(10, Math.round(h * 0.06)) : Math.max(28, 28);
+    const padBottom = wall ? Math.max(8, Math.round(h * 0.05)) : Math.max(20, 20);
+    const padRight = wall ? Math.max(46, 46) : Math.max(58, 58);
     const padLeft = Math.max(10, 10);
-    let yMin = Math.min.apply(null, view.map((c) => c.low));
-    let yMax = Math.max.apply(null, view.map((c) => c.high));
+    const lows = view.map((c) => c.low).slice().sort((a, b) => a - b);
+    const highs = view.map((c) => c.high).slice().sort((a, b) => a - b);
+    const mid = Math.floor(view.length / 2);
+    const medianLow = lows[mid];
+    const medianHigh = highs[mid];
+    const typical = Math.max(0.01, medianHigh - medianLow);
+    const visible = view.filter((c) => c.low >= medianLow - typical * 3 && c.high <= medianHigh + typical * 3);
+    const scaleBars = visible.length ? visible : view;
+    let yMin = Math.min.apply(null, scaleBars.map((c) => c.low));
+    let yMax = Math.max.apply(null, scaleBars.map((c) => c.high));
     const levels = opts.levels || {};
     const rawSpan = Math.max(0.01, yMax - yMin);
-    const pad = rawSpan * 0.10;
+    const pad = rawSpan * (wall ? 0.08 : 0.10);
     yMin -= pad;
     yMax += pad;
     const span = Math.max(0.01, yMax - yMin);
@@ -206,24 +232,49 @@
     const wickDevice = 2 * dpr;
     void wickDevice;
 
+    if (wall) {
+      const closeGrad = ctx.createLinearGradient(0, padTop, 0, h - padBottom);
+      closeGrad.addColorStop(0, "rgba(52, 245, 168, 0.28)");
+      closeGrad.addColorStop(1, "rgba(52, 245, 168, 0.02)");
+      ctx.beginPath();
+      view.forEach((b, i) => {
+        const cx = padLeft + i * step + step / 2;
+        const yy = yOf(b.close);
+        if (i === 0) ctx.moveTo(cx, yy);
+        else ctx.lineTo(cx, yy);
+      });
+      ctx.lineTo(padLeft + (view.length - 1) * step + step / 2, h - padBottom);
+      ctx.lineTo(padLeft + step / 2, h - padBottom);
+      ctx.closePath();
+      ctx.fillStyle = closeGrad;
+      ctx.fill();
+    }
     view.forEach((b, i) => {
       const cx = Math.floor(padLeft + i * step + step / 2);
       const up = b.close >= b.open;
-      const color = up ? "#4dffb8" : "#ff6b81";
+      const color = wall ? (up ? "#34f5a8" : "#ff5b73") : (up ? "#4dffb8" : "#ff6b81");
       const yHigh = yOf(b.high);
       const yLow = yOf(b.low);
+      if (wall) {
+        ctx.fillStyle = up ? "rgba(52,245,168,0.22)" : "rgba(255,91,115,0.22)";
+        ctx.fillRect(cx - 2, Math.min(yHigh, yLow), 4, Math.max(2, Math.abs(yLow - yHigh)));
+      }
       ctx.fillStyle = color;
       ctx.fillRect(cx - 1, Math.min(yHigh, yLow), 2, Math.max(2, Math.abs(yLow - yHigh)));
     });
     view.forEach((b, i) => {
       const cx = padLeft + i * step + step / 2;
       const up = b.close >= b.open;
-      const color = up ? "#4dffb8" : "#ff6b81";
-      const bodyW = Math.max(3, step * 0.58);
+      const color = wall ? (up ? "#34f5a8" : "#ff5b73") : (up ? "#4dffb8" : "#ff6b81");
+      const bodyW = Math.max(wall ? 4 : 3, step * (wall ? 0.64 : 0.58));
       const yOpen = yOf(b.open);
       const yClose = yOf(b.close);
       const top = Math.min(yOpen, yClose);
       const bodyH = Math.max(2, Math.abs(yClose - yOpen));
+      if (wall) {
+        ctx.fillStyle = up ? "rgba(52,245,168,0.28)" : "rgba(255,91,115,0.28)";
+        ctx.fillRect(cx - bodyW / 2 - 1, top - 1, bodyW + 2, bodyH + 2);
+      }
       ctx.fillStyle = color;
       ctx.fillRect(cx - bodyW / 2, top, bodyW, bodyH);
     });
@@ -244,7 +295,25 @@
     };
     dash(levels.support, "#4dffb8");
     dash(levels.resistance, "#ff6b81");
-    dash(levels.vwap, "#ff9f1c");
+    if (wall && levels.vwap) {
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      let run = 0;
+      let acc = 0;
+      view.forEach((b, i) => {
+        const typicalPx = (b.high + b.low + b.close) / 3;
+        acc += typicalPx;
+        run += 1;
+        const cx = padLeft + i * step + step / 2;
+        const yy = yOf(acc / run);
+        if (i === 0) ctx.moveTo(cx, yy);
+        else ctx.lineTo(cx, yy);
+      });
+      ctx.stroke();
+    } else {
+      dash(levels.vwap, "#ff9f1c");
+    }
     dash(levels.entry, "#22d3ee");
     dash(levels.stop, "#ff6b81");
     dash(levels.target, "#facc15");
@@ -253,8 +322,10 @@
       ctx.font = "10px monospace";
       ctx.fillText(yMax.toFixed(2), Math.max(4, w - 54), padTop);
       ctx.fillText(yMin.toFixed(2), Math.max(4, w - 54), h - 6);
-      ctx.fillStyle = "#ff9f1c";
-      ctx.fillText(String(opts.timeframe || activeTf), padLeft, 16);
+      if (!wall) {
+        ctx.fillStyle = "#ff9f1c";
+        ctx.fillText(String(opts.timeframe || activeTf), padLeft, 16);
+      }
     }
 
     const hover = opts.hover;
@@ -503,13 +574,14 @@
     document.querySelectorAll(".desk-hotspot").forEach((spot) => {
       const id = spot.getAttribute("data-desk");
       const info = deskMetric(id);
-      const statusEl = spot.querySelector('[data-role="status"]');
-      const metricEl = spot.querySelector('[data-role="metric"]');
       const led = spot.querySelector('[data-role="led"]');
-      if (statusEl) statusEl.textContent = info.status;
-      if (metricEl) metricEl.textContent = info.metric;
       if (led) led.className = "hotspot-led" + (info.status === "ERROR" ? " error" : " live");
+      spot.setAttribute("data-tip", CAST[id].num + " " + CAST[id].neon + " · " + CAST[id].name + " · " + info.status + " · " + info.metric);
+      const tickKey = info.status + "|" + info.metric;
+      if (lastDeskTick[id] && lastDeskTick[id] !== tickKey) exciteBlob(id);
+      lastDeskTick[id] = tickKey;
     });
+    refreshDock();
     bindChartHover(document.getElementById("wall-chart"), document.getElementById("wall-ohlc"));
     void feat;
     void PACE_MARKERS;
@@ -578,10 +650,37 @@
     return '<div class="fx-layer cockpit-fx" aria-hidden="true">' + rackLeds("left") + rackLeds("right") + extra + "</div>";
   }
 
+  function blobMarkup(spec, deskId) {
+    if (!spec) return "";
+    const cls = "pixel-blob" + (spec.head ? " robot-head" : "");
+    return `<img class="${cls}" data-blob="${deskId}" src="/static/art/blobs/${spec.file}?v=19" alt="" style="left:${spec.left}%;top:${spec.top}%;width:${spec.width}%;height:${spec.height}%;animation-duration:${spec.dur};animation-delay:${spec.delay}">`;
+  }
+
+  function mountRoomBlobs() {
+    const host = document.getElementById("room-blobs");
+    if (!host || host.childElementCount) return;
+    host.innerHTML = ROOM_BLOBS.map((spec) => blobMarkup(spec, spec.id)).join("");
+  }
+
+  function exciteBlob(id) {
+    if (reduced()) return;
+    document.querySelectorAll('.pixel-blob[data-blob="' + id + '"]').forEach((el) => {
+      el.classList.remove("excited");
+      void el.offsetWidth;
+      el.classList.add("excited");
+      window.setTimeout(() => el.classList.remove("excited"), 900);
+    });
+  }
+
+  function exciteAllBlobs() {
+    DESK_ORDER.forEach((id) => exciteBlob(id));
+  }
+
   function cockpitShell(id) {
     const spec = CAST[id];
     return `<div class="cockpit-stage cockpit-${id}" data-cockpit="${id}" style="background-image:url('${COCKPIT_ART[id]}')">
       ${cockpitFx(id)}
+      ${blobMarkup(COCKPIT_BLOBS[id], id)}
       <div class="cockpit-live" id="cockpit-live"></div>
       <div class="cockpit-caption">${spec.num} ${spec.neon} · ${spec.name}</div>
     </div>`;
@@ -901,9 +1000,14 @@
     document.querySelectorAll("#bot-dock .dock-slot, #zoom-dock .dock-slot").forEach((slot) => {
       const id = slot.getAttribute("data-desk");
       const desk = live()[id] || {};
+      const info = deskMetric(id);
       const led = slot.querySelector("[data-role='led']");
+      const statusEl = slot.querySelector("[data-role='status']");
+      const metricEl = slot.querySelector("[data-role='metric']");
       const err = desk.agent_status === "ERROR";
       slot.classList.toggle("agent-error", err);
+      if (statusEl) statusEl.textContent = info.status;
+      if (metricEl) metricEl.textContent = clipText(info.metric, 42);
       if (!led) return;
       led.className = "dock-led" + (err ? " error" : desk.agent_status === "IDLE" || !desk.agent_status ? " wait" : "");
     });
@@ -923,6 +1027,7 @@
     zoomDesk = id;
     zoomRoot.hidden = false;
     cloneDock();
+    refreshDock();
     renderZoom(id, true);
     fitAllStages();
     if (id === "chart") loadTimeframeBars(false).then(() => withPreservedScroll(() => updateChart()));
@@ -955,6 +1060,7 @@
     packetBurstUntil = performance.now() + 2400;
     if (roomStage) roomStage.classList.add("packet-burst");
     window.setTimeout(() => { if (roomStage) roomStage.classList.remove("packet-burst"); }, 2400);
+    exciteAllBlobs();
   }
 
   function startMeeting() {
@@ -963,24 +1069,17 @@
     if (typeof window.pushActivity === "function") window.pushActivity("MEETING called");
   }
 
-  function fitSixteenNine(stage, host) {
-    if (!stage || !host) return;
-    const aw = host.clientWidth;
-    const ah = host.clientHeight;
-    if (aw < 8 || ah < 8) return;
-    let width = aw;
-    let height = width * 9 / 16;
-    if (height > ah) {
-      height = ah;
-      width = height * 16 / 9;
-    }
-    stage.style.width = Math.floor(width) + "px";
-    stage.style.height = Math.floor(height) + "px";
+  function fillStage(stage) {
+    if (!stage) return;
+    stage.style.width = "100%";
+    stage.style.height = "100%";
+    stage.style.maxWidth = "none";
+    stage.style.maxHeight = "none";
   }
   function fitAllStages() {
-    fitSixteenNine(document.getElementById("command-room-stage"), document.getElementById("room-stage-fit"));
+    fillStage(document.getElementById("command-room-stage"));
     const zoomStage = zoomBody && zoomBody.querySelector(".cockpit-stage");
-    if (zoomStage) fitSixteenNine(zoomStage, zoomBody);
+    if (zoomStage) fillStage(zoomStage);
   }
 
   function buildRoomFx() {
@@ -1069,6 +1168,7 @@
   window.floorActiveTimeframe = function () { return activeTf; };
 
   buildRoomFx();
+  mountRoomBlobs();
   fitAllStages();
   refreshDock();
   renderRoom();
