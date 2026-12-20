@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from datetime import datetime, timezone
 
@@ -261,6 +262,7 @@ class TradingOrchestrator:
         is_demo: bool = False,
     ) -> DecisionRecord:
         """Run Agents 2 -> 3 -> RiskGate -> Agent 4 (Skeptic) -> Broker Execution."""
+        decision_started = time.perf_counter()
         account = self.bus.account
 
         # Stage 2: News & Catalyst Reader Agent
@@ -432,6 +434,7 @@ class TradingOrchestrator:
                 status="skipped_by_skeptic",
             )
 
+        decision_latency_ms = (time.perf_counter() - decision_started) * 1000.0
         record = DecisionRecord(
             id=uuid.uuid4().hex[:10],
             symbol=anomaly.symbol,
@@ -441,6 +444,7 @@ class TradingOrchestrator:
             verdict=verdict,
             risk_check=risk_check,
             execution=execution,
+            decision_latency_ms=decision_latency_ms,
         )
 
         await self.bus.update_pipeline(
@@ -453,7 +457,7 @@ class TradingOrchestrator:
         await self.bus.push_decision(record)
 
         audit_logger.info(
-            "VERDICT=%s | SYM=%s | CONF=%d%% | RR=%.2f | QTY=%d | RISK=%.2f%% | OVERRIDE=%s | EXEC=%s | FLAWS=%s",
+            "VERDICT=%s | SYM=%s | CONF=%d%% | RR=%.2f | QTY=%d | RISK=%.2f%% | OVERRIDE=%s | EXEC=%s | decision_latency_ms=%.3f | FLAWS=%s",
             verdict.command,
             anomaly.symbol,
             verdict.confidence,
@@ -462,6 +466,7 @@ class TradingOrchestrator:
             plan.risk_pct_of_equity,
             verdict.guardrail_override,
             execution.status,
+            decision_latency_ms,
             verdict.flaws_identified,
         )
 
