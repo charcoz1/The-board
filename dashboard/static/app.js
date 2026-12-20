@@ -301,7 +301,7 @@ function renderAnalysis() {
   const driftPaused = Boolean(learn.drift_paused || (learn.drift && learn.drift.drift_paused));
   if (driftEl) {
     driftEl.textContent = driftPaused ? "DRIFT PAUSED" : "OK";
-    driftEl.className = "mono " + (driftPaused ? "neg" : "accent-emerald");
+    driftEl.className = "mono sr-only " + (driftPaused ? "neg" : "accent-emerald");
   }
   if (sampleEl) {
     sampleEl.textContent = journalCount < 50
@@ -534,7 +534,9 @@ if (killSwitchBtn) killSwitchBtn.addEventListener("click", async () => {
 const soundBtn = document.getElementById("sound-btn");
 if (soundBtn) soundBtn.addEventListener("click", () => {
   soundMuted = !soundMuted;
-  soundBtn.textContent = soundMuted ? "SOUND MUTED" : "SOUND ON";
+  soundBtn.textContent = soundMuted ? "Sound" : "Sound On";
+  soundBtn.setAttribute("aria-label", soundMuted ? "SOUND MUTED" : "SOUND ON");
+  soundBtn.setAttribute("title", soundMuted ? "SOUND MUTED" : "SOUND ON");
   soundBtn.setAttribute("aria-pressed", soundMuted ? "false" : "true");
 });
 
@@ -550,12 +552,14 @@ if (motionBtnEl) motionBtnEl.addEventListener("click", () => {
   document.body.classList.toggle("reduced-motion", window.floorReducedMotion);
   const btn = document.getElementById("motion-btn");
   btn.setAttribute("aria-pressed", window.floorReducedMotion ? "true" : "false");
-  btn.textContent = window.floorReducedMotion ? "REDUCED MOTION ON" : "REDUCED MOTION";
+  btn.textContent = window.floorReducedMotion ? "Motion On" : "Motion";
+  btn.setAttribute("aria-label", window.floorReducedMotion ? "REDUCED MOTION ON" : "REDUCED MOTION");
 });
 if (window.floorReducedMotion) {
   const motionBtn = document.getElementById("motion-btn");
   motionBtn.setAttribute("aria-pressed", "true");
-  motionBtn.textContent = "REDUCED MOTION ON";
+  motionBtn.textContent = "Motion On";
+  motionBtn.setAttribute("aria-label", "REDUCED MOTION ON");
 }
 
 document.querySelectorAll(".bot-card").forEach((card) => {

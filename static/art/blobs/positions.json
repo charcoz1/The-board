@@ -1,0 +1,162 @@
+{
+  "room": {
+    "scout": {
+      "file": "room-scout.png",
+      "left": 29.141,
+      "top": 45.556,
+      "width": 5.469,
+      "height": 7.778,
+      "box": [
+        373,
+        328,
+        443,
+        384
+      ]
+    },
+    "news": {
+      "file": "room-news.png",
+      "left": 48.047,
+      "top": 45.417,
+      "width": 4.609,
+      "height": 7.361,
+      "box": [
+        615,
+        327,
+        674,
+        380
+      ]
+    },
+    "sentiment": {
+      "file": "room-sentiment.png",
+      "left": 65.234,
+      "top": 44.306,
+      "width": 6.484,
+      "height": 9.028,
+      "box": [
+        835,
+        319,
+        918,
+        384
+      ]
+    },
+    "charts": {
+      "file": "room-charts.png",
+      "left": 27.812,
+      "top": 62.222,
+      "width": 5.0,
+      "height": 8.056,
+      "box": [
+        356,
+        448,
+        420,
+        506
+      ]
+    },
+    "risk": {
+      "file": "room-risk.png",
+      "left": 47.656,
+      "top": 62.5,
+      "width": 5.078,
+      "height": 8.056,
+      "box": [
+        610,
+        450,
+        675,
+        508
+      ]
+    },
+    "decision": {
+      "file": "room-decision.png",
+      "left": 67.031,
+      "top": 62.361,
+      "width": 5.156,
+      "height": 8.056,
+      "box": [
+        858,
+        449,
+        924,
+        507
+      ]
+    }
+  },
+  "cockpit": {
+    "01-scout": {
+      "file": "cockpit-01-scout.png",
+      "left": 40.547,
+      "top": 53.333,
+      "width": 18.438,
+      "height": 21.528,
+      "box": [
+        519,
+        384,
+        755,
+        539
+      ]
+    },
+    "02-news": {
+      "file": "cockpit-02-news.png",
+      "left": 40.703,
+      "top": 61.389,
+      "width": 17.266,
+      "height": 19.167,
+      "box": [
+        521,
+        442,
+        742,
+        580
+      ]
+    },
+    "03-sentiment": {
+      "file": "cockpit-03-sentiment.png",
+      "left": 40.703,
+      "top": 56.389,
+      "width": 18.75,
+      "height": 22.917,
+      "box": [
+        521,
+        406,
+        761,
+        571
+      ]
+    },
+    "04-charts": {
+      "file": "cockpit-04-charts.png",
+      "left": 37.031,
+      "top": 56.806,
+      "width": 22.734,
+      "height": 23.472,
+      "box": [
+        474,
+        409,
+        765,
+        578
+      ]
+    },
+    "05-risk": {
+      "file": "cockpit-05-risk.png",
+      "left": 43.281,
+      "top": 69.306,
+      "width": 13.203,
+      "height": 14.167,
+      "box": [
+        554,
+        499,
+        723,
+        601
+      ]
+    },
+    "06-decision": {
+      "file": "cockpit-06-decision.png",
+      "left": 43.906,
+      "top": 29.306,
+      "width": 12.109,
+      "height": 15.833,
+      "box": [
+        562,
+        211,
+        717,
+        325
+      ]
+    }
+  }
+}
