@@ -7,6 +7,7 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any
 
+from core.department_health import compute_department_health, compute_earnings
 from models.schemas import (
     AccountSnapshot,
     AgentName,
@@ -25,6 +26,7 @@ class EventBus:
         self.mode: str = mode
         self.kill_switch: bool = False
         self.started_at: datetime = datetime.now(timezone.utc)
+        self.starting_equity: float = 100_000.0
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
 
         self.account: AccountSnapshot = AccountSnapshot(
@@ -77,6 +79,21 @@ class EventBus:
             "avg_rr": 0.0,
             "wins": 0,
             "losses": 0,
+            "executed_count": 0,
+        }
+
+        # Runtime counters used by City HQ department health telemetry
+        self.runtime: dict[str, Any] = {
+            "scan_cycles": 0,
+            "scan_hits": 0,
+            "zero_anomaly_streak": 0,
+            "catalyst_reads": 0,
+            "catalyst_verified": 0,
+            "catalyst_errors": 0,
+            "broker_connected": mode == "DEMO",
+            "min_relative_volume": 2.5,
+            "min_skeptic_confidence": 65,
+            "min_risk_reward": 1.6,
         }
 
     def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
@@ -123,7 +140,10 @@ class EventBus:
 
     async def update_pipeline(self, **kwargs: Any) -> None:
         self.active_pipeline.update(kwargs)
-        await self.publish("pipeline_stage", self.active_pipeline)
+        payload = dict(self.active_pipeline)
+        payload["department_health"] = self.get_department_health()
+        payload["earnings"] = self.get_earnings()
+        await self.publish("pipeline_stage", payload)
 
     async def push_account(self, snapshot: AccountSnapshot) -> None:
         self.account = snapshot
@@ -135,6 +155,8 @@ class EventBus:
                 "account": snapshot.model_dump(mode="json"),
                 "equity_point": {"time": ts_label, "equity": round(snapshot.equity, 2)},
                 "stats": self.stats,
+                "earnings": self.get_earnings(),
+                "department_health": self.get_department_health(),
             },
         )
 
@@ -166,6 +188,8 @@ class EventBus:
             self.stats["skip_count"] += 1
         if record.verdict.guardrail_override:
             self.stats["guardrail_blocks"] += 1
+        if record.execution is not None and record.execution.executed:
+            self.stats["executed_count"] = int(self.stats.get("executed_count", 0) or 0) + 1
 
         # Recompute rolling average R:R across evaluated plans
         rrs = [d.plan.risk_reward_ratio for d in self.decisions if d.plan.risk_reward_ratio > 0]
@@ -177,14 +201,41 @@ class EventBus:
             {
                 "record": record.model_dump(mode="json"),
                 "stats": self.stats,
+                "earnings": self.get_earnings(),
+                "department_health": self.get_department_health(),
             },
         )
+
+    def configure_runtime(self, **kwargs: Any) -> None:
+        self.runtime.update(kwargs)
+
+    def record_scan_cycle(self, hit: bool) -> None:
+        self.runtime["scan_cycles"] = int(self.runtime.get("scan_cycles", 0) or 0) + 1
+        if hit:
+            self.runtime["scan_hits"] = int(self.runtime.get("scan_hits", 0) or 0) + 1
+            self.runtime["zero_anomaly_streak"] = 0
+        else:
+            self.runtime["zero_anomaly_streak"] = int(self.runtime.get("zero_anomaly_streak", 0) or 0) + 1
+
+    def record_catalyst_read(self, verified: bool, error: bool = False) -> None:
+        self.runtime["catalyst_reads"] = int(self.runtime.get("catalyst_reads", 0) or 0) + 1
+        if verified:
+            self.runtime["catalyst_verified"] = int(self.runtime.get("catalyst_verified", 0) or 0) + 1
+        if error:
+            self.runtime["catalyst_errors"] = int(self.runtime.get("catalyst_errors", 0) or 0) + 1
+
+    def get_department_health(self) -> dict[str, Any]:
+        return compute_department_health(self)
+
+    def get_earnings(self) -> dict[str, Any]:
+        return compute_earnings(self)
 
     def get_full_state(self) -> dict[str, Any]:
         return {
             "mode": self.mode,
             "kill_switch": self.kill_switch,
             "started_at": self.started_at.isoformat(),
+            "starting_equity": self.starting_equity,
             "account": self.account.model_dump(mode="json"),
             "agents": {k: v.model_dump(mode="json") for k, v in self.agents.items()},
             "equity_history": [p.model_dump(mode="json") for p in self.equity_history],
@@ -194,4 +245,7 @@ class EventBus:
             "decisions": [d.model_dump(mode="json") for d in self.decisions],
             "active_pipeline": self.active_pipeline,
             "stats": self.stats,
+            "runtime": dict(self.runtime),
+            "earnings": self.get_earnings(),
+            "department_health": self.get_department_health(),
         }

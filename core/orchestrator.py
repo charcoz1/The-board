@@ -62,6 +62,12 @@ class TradingOrchestrator:
         self.demo_feed = DemoMarketFeed() if settings.demo_mode else None
         self._stop_event = asyncio.Event()
         self._last_heartbeat = datetime.now(timezone.utc)
+        self.bus.configure_runtime(
+            broker_connected=True if settings.demo_mode else self.broker.is_connected,
+            min_relative_volume=settings.min_relative_volume,
+            min_skeptic_confidence=settings.min_skeptic_confidence,
+            min_risk_reward=settings.min_risk_reward,
+        )
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -123,6 +129,7 @@ class TradingOrchestrator:
         anomaly, catalyst, candles = self.demo_feed.next_scenario()
         await self.bus.push_candles(anomaly.symbol, candles)
         await self.bus.push_volume_anomaly(anomaly)
+        self.bus.record_scan_cycle(hit=True)
         await self.bus.update_agent(
             "volume_scanner",
             "COMPLETE",
@@ -147,6 +154,7 @@ class TradingOrchestrator:
 
     async def run_paper_cycle(self) -> None:
         """Execute one live Alpaca Paper Trading scan & evaluation cycle (market-hours aware)."""
+        self.bus.configure_runtime(broker_connected=self.broker.is_connected)
         if not self.broker.is_connected:
             logger.error("Alpaca broker not connected. Check ALPACA_API_KEY / ALPACA_SECRET_KEY in .env.")
             await self._sleep_interruptible(self.settings.off_hours_heartbeat_seconds)
@@ -162,6 +170,21 @@ class TradingOrchestrator:
                 "IDLE",
                 last_summary="US Market CLOSED — off-hours health heartbeat active",
             )
+            await self.bus.update_agent(
+                "news_catalyst",
+                "IDLE",
+                last_summary="Market closed — monitoring watchlist",
+            )
+            await self.bus.update_agent(
+                "tactician",
+                "IDLE",
+                last_summary="Market closed — monitoring watchlist",
+            )
+            await self.bus.update_agent(
+                "skeptic",
+                "IDLE",
+                last_summary="Market closed — monitoring watchlist",
+            )
             if (now - self._last_heartbeat).total_seconds() >= self.settings.off_hours_heartbeat_seconds:
                 self._last_heartbeat = now
                 logger.info(
@@ -176,6 +199,7 @@ class TradingOrchestrator:
         await self.bus.update_agent("volume_scanner", "SCANNING", last_summary="Scanning Alpaca market data...")
         anomalies = await self.volume_scanner.scan_universe()
         if not anomalies:
+            self.bus.record_scan_cycle(hit=False)
             await self.bus.update_agent(
                 "volume_scanner",
                 "IDLE",
@@ -192,6 +216,7 @@ class TradingOrchestrator:
             if candles:
                 await self.bus.push_candles(anomaly.symbol, candles)
             await self.bus.push_volume_anomaly(anomaly)
+            self.bus.record_scan_cycle(hit=True)
             await self.bus.update_agent(
                 "volume_scanner",
                 "COMPLETE",
@@ -219,7 +244,18 @@ class TradingOrchestrator:
             active_symbol=anomaly.symbol,
             last_summary=f"Reading live news & filings for {anomaly.symbol}...",
         )
-        catalyst = prebuilt_catalyst or await self.news_catalyst.analyze(anomaly)
+        try:
+            catalyst = prebuilt_catalyst or await self.news_catalyst.analyze(anomaly)
+        except Exception:
+            self.bus.record_catalyst_read(verified=False, error=True)
+            await self.bus.update_agent(
+                "news_catalyst",
+                "ERROR",
+                active_symbol=anomaly.symbol,
+                last_summary=f"Catalyst read failed for {anomaly.symbol}",
+            )
+            raise
+        self.bus.record_catalyst_read(verified=bool(catalyst.is_verified_catalyst), error=False)
         await self.bus.update_agent(
             "news_catalyst",
             "COMPLETE",

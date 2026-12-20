@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Autonomous Trading Desk — 4-Agent Orbital Core</title>
+  <title>Autonomous Trading Desk — City HQ</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
+<body class="view-city">
   <div class="desk-shell">
     <!-- TOP TELEMETRY HEADER -->
     <header class="telemetry-bar">
@@ -14,10 +14,15 @@
         <div class="brand-orb"></div>
         <div class="brand-title">
           <span class="title-main">AUTONOMOUS TRADING DESK</span>
-          <span class="title-sub">4-AGENT ALPACA CORE</span>
+          <span class="title-sub" id="brand-sub">4-AGENT CITY HQ</span>
         </div>
         <span id="mode-badge" class="pill pill-demo">DEMO</span>
         <span id="ws-status" class="ws-dot" title="WebSocket Stream"></span>
+      </div>
+
+      <div class="view-toggle" role="tablist" aria-label="Dashboard view">
+        <button id="view-city-btn" class="view-btn active" type="button" role="tab" aria-selected="true">CITY HQ</button>
+        <button id="view-orbital-btn" class="view-btn" type="button" role="tab" aria-selected="false">ORBITAL CORE</button>
       </div>
 
       <div class="telemetry-metrics">
@@ -56,9 +61,147 @@
       </button>
     </header>
 
+    <!-- ===================== CITY HQ VIEW (DEFAULT) ===================== -->
+    <div id="city-view" class="city-view">
+      <section class="earnings-strip" aria-label="Desk earnings">
+        <article class="earn-card">
+          <span class="earn-label">TOTAL P&amp;L</span>
+          <strong id="earn-total" class="earn-value mono pos">+$0.00</strong>
+          <span id="earn-total-pct" class="earn-sub mono">+0.00%</span>
+        </article>
+        <article class="earn-card">
+          <span class="earn-label">DAY P&amp;L</span>
+          <strong id="earn-day" class="earn-value mono pos">+$0.00</strong>
+          <span id="earn-day-pct" class="earn-sub mono">+0.00%</span>
+        </article>
+        <article class="earn-card">
+          <span class="earn-label">WIN RATE</span>
+          <strong id="earn-winrate" class="earn-value mono">0.0%</strong>
+          <span id="earn-wl" class="earn-sub mono">0W / 0L</span>
+        </article>
+        <article class="earn-card">
+          <span class="earn-label">EXECUTED TRADES</span>
+          <strong id="earn-executed" class="earn-value mono">0</strong>
+          <span class="earn-sub">President-approved fills</span>
+        </article>
+        <article class="earn-card">
+          <span class="earn-label">CURRENT EQUITY</span>
+          <strong id="earn-equity" class="earn-value mono">$100,000.00</strong>
+          <span id="earn-session" class="earn-sub mono">DEMO_LIVE</span>
+        </article>
+      </section>
+
+      <section class="panel city-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="dot dot-amber"></span>
+            <span>TRADING CITY HQ — THE PRESIDENT &amp; 3 DISTRICT OFFICES</span>
+          </div>
+          <div class="panel-kpis">
+            <span class="kpi-chip">ACTIVE <strong id="city-active-sym" class="mono accent-cyan">---</strong></span>
+            <span class="kpi-chip">STAGE <strong id="city-stage" class="mono accent-amber">IDLE</strong></span>
+            <span class="kpi-chip">DESK HEALTH <strong id="city-health" class="mono accent-emerald">--%</strong></span>
+          </div>
+        </div>
+        <div class="city-canvas-wrap">
+          <canvas id="city-canvas"></canvas>
+        </div>
+      </section>
+
+      <section class="panel calibration-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="dot dot-cyan"></span>
+            <span>DEPARTMENT CALIBRATION &amp; UPDATE STATUS</span>
+          </div>
+          <div class="panel-kpis">
+            <span class="kpi-chip">OVERALL <strong id="cal-overall" class="mono accent-emerald">--%</strong></span>
+            <span class="kpi-chip">UPDATE NEEDED <strong id="cal-update" class="mono accent-amber">--%</strong></span>
+          </div>
+        </div>
+        <div class="calibration-grid" id="calibration-grid">
+          <article class="cal-card" data-dept="volume_scanner">
+            <div class="cal-head">
+              <span class="cal-name"><span class="dot dot-cyan"></span>SCANNER</span>
+              <span class="cal-status mono" data-role="status">--</span>
+            </div>
+            <div class="cal-bars">
+              <div class="cal-bar-row">
+                <span>HEALTH</span>
+                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div>
+                <strong class="mono" data-role="health">--%</strong>
+              </div>
+              <div class="cal-bar-row">
+                <span>UPDATE</span>
+                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div>
+                <strong class="mono" data-role="update">--%</strong>
+              </div>
+            </div>
+            <p class="cal-note" data-role="note">Collecting scanner telemetry...</p>
+          </article>
+          <article class="cal-card" data-dept="news_catalyst">
+            <div class="cal-head">
+              <span class="cal-name"><span class="dot dot-violet"></span>CATALYST</span>
+              <span class="cal-status mono" data-role="status">--</span>
+            </div>
+            <div class="cal-bars">
+              <div class="cal-bar-row">
+                <span>HEALTH</span>
+                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div>
+                <strong class="mono" data-role="health">--%</strong>
+              </div>
+              <div class="cal-bar-row">
+                <span>UPDATE</span>
+                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div>
+                <strong class="mono" data-role="update">--%</strong>
+              </div>
+            </div>
+            <p class="cal-note" data-role="note">Collecting catalyst telemetry...</p>
+          </article>
+          <article class="cal-card" data-dept="tactician">
+            <div class="cal-head">
+              <span class="cal-name"><span class="dot dot-amber"></span>TACTICIAN</span>
+              <span class="cal-status mono" data-role="status">--</span>
+            </div>
+            <div class="cal-bars">
+              <div class="cal-bar-row">
+                <span>HEALTH</span>
+                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div>
+                <strong class="mono" data-role="health">--%</strong>
+              </div>
+              <div class="cal-bar-row">
+                <span>UPDATE</span>
+                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div>
+                <strong class="mono" data-role="update">--%</strong>
+              </div>
+            </div>
+            <p class="cal-note" data-role="note">Collecting tactician telemetry...</p>
+          </article>
+          <article class="cal-card" data-dept="skeptic">
+            <div class="cal-head">
+              <span class="cal-name"><span class="dot dot-coral"></span>PRESIDENT · SKEPTIC</span>
+              <span class="cal-status mono" data-role="status">--</span>
+            </div>
+            <div class="cal-bars">
+              <div class="cal-bar-row">
+                <span>HEALTH</span>
+                <div class="bar-track"><div class="bar-fill bar-health" data-role="health-bar"></div></div>
+                <strong class="mono" data-role="health">--%</strong>
+              </div>
+              <div class="cal-bar-row">
+                <span>UPDATE</span>
+                <div class="bar-track"><div class="bar-fill bar-update" data-role="update-bar"></div></div>
+                <strong class="mono" data-role="update">--%</strong>
+              </div>
+            </div>
+            <p class="cal-note" data-role="note">Collecting Skeptic telemetry...</p>
+          </article>
+        </div>
+      </section>
+    </div>
+
     <!-- TOP ROW: BALANCE HISTORY + LIVE TAPE & VOLUME SCANNER -->
     <section class="top-grid">
-      <!-- Top-Left: Balance History -->
       <article class="panel balance-panel">
         <div class="panel-header">
           <div class="panel-title">
@@ -76,7 +219,6 @@
         </div>
       </article>
 
-      <!-- Top-Right: The Tape & Unusual Volume Feed -->
       <article class="panel tape-panel">
         <div class="panel-header">
           <div class="panel-title">
@@ -108,74 +250,73 @@
       </article>
     </section>
 
-    <!-- CENTERPIECE: AGENT CORE (ORBITAL VISUALIZATION + STAGE MINI-CARDS) -->
-    <section class="panel core-panel">
-      <div class="panel-header core-header">
-        <div class="panel-title">
-          <span class="dot dot-violet"></span>
-          <span>AGENT CORE — 4 SPECIALIZED AGENTS • SKEPTIC IS THE NUCLEUS</span>
+    <!-- ORBITAL CORE VIEW -->
+    <div id="orbital-view" class="orbital-view">
+      <section class="panel core-panel">
+        <div class="panel-header core-header">
+          <div class="panel-title">
+            <span class="dot dot-violet"></span>
+            <span>AGENT CORE — 4 SPECIALIZED AGENTS • SKEPTIC IS THE NUCLEUS</span>
+          </div>
+          <div class="panel-kpis">
+            <span class="kpi-chip">ACTIVE <strong id="core-active-sym" class="mono accent-cyan">---</strong></span>
+            <span class="kpi-chip">STAGE <strong id="core-stage" class="mono accent-amber">IDLE</strong></span>
+            <span class="kpi-chip">BUY/SELL/SKIP <strong id="core-counts" class="mono">0 / 0 / 0</strong></span>
+          </div>
         </div>
-        <div class="panel-kpis">
-          <span class="kpi-chip">ACTIVE <strong id="core-active-sym" class="mono accent-cyan">---</strong></span>
-          <span class="kpi-chip">STAGE <strong id="core-stage" class="mono accent-amber">IDLE</strong></span>
-          <span class="kpi-chip">BUY/SELL/SKIP <strong id="core-counts" class="mono">0 / 0 / 0</strong></span>
-        </div>
-      </div>
 
-      <div class="core-grid">
-        <!-- Left Stage Mini-Cards -->
-        <div class="stage-col">
-          <div class="stage-card border-cyan" id="stage-scanner">
-            <div class="stage-card-head">
-              <span class="stage-tag tag-cyan">01 • VOLUME SCANNER</span>
-              <span id="sc-score" class="mono stage-badge">--/100</span>
+        <div class="core-grid">
+          <div class="stage-col">
+            <div class="stage-card border-cyan" id="stage-scanner">
+              <div class="stage-card-head">
+                <span class="stage-tag tag-cyan">01 • VOLUME SCANNER</span>
+                <span id="sc-score" class="mono stage-badge">--/100</span>
+              </div>
+              <div id="sc-metrics" class="stage-metrics mono">RVOL -- | VWAP -- | Spread --</div>
+              <div id="sc-summary" class="stage-text">Awaiting unusual volume anomaly (&gt; 2.5x RVOL)...</div>
             </div>
-            <div id="sc-metrics" class="stage-metrics mono">RVOL -- | VWAP -- | Spread --</div>
-            <div id="sc-summary" class="stage-text">Awaiting unusual volume anomaly (&gt; 2.5x RVOL)...</div>
+
+            <div class="stage-card border-violet" id="stage-catalyst">
+              <div class="stage-card-head">
+                <span class="stage-tag tag-violet">02 • NEWS &amp; CATALYST</span>
+                <span id="cat-sent" class="mono stage-badge">SENT 0.00</span>
+              </div>
+              <div id="cat-metrics" class="stage-metrics mono">Category: -- | Verified: --</div>
+              <div id="cat-summary" class="stage-text">Waiting for ticker handoff from Volume Scanner...</div>
+            </div>
           </div>
 
-          <div class="stage-card border-violet" id="stage-catalyst">
-            <div class="stage-card-head">
-              <span class="stage-tag tag-violet">02 • NEWS &amp; CATALYST</span>
-              <span id="cat-sent" class="mono stage-badge">SENT 0.00</span>
+          <div class="orbital-wrap">
+            <canvas id="orbital-canvas"></canvas>
+            <div class="nucleus-overlay" id="nucleus-overlay">
+              <div id="nuc-symbol" class="nuc-symbol mono">---</div>
+              <div id="nuc-cmd" class="nuc-cmd pill-skip">IDLE</div>
+              <div id="nuc-conf" class="nuc-conf mono">--% CONF</div>
             </div>
-            <div id="cat-metrics" class="stage-metrics mono">Category: -- | Verified: --</div>
-            <div id="cat-summary" class="stage-text">Waiting for ticker handoff from Volume Scanner...</div>
+          </div>
+
+          <div class="stage-col">
+            <div class="stage-card border-amber" id="stage-tactician">
+              <div class="stage-card-head">
+                <span class="stage-tag tag-amber">03 • ENTRY &amp; EXIT TACTICIAN</span>
+                <span id="tac-rr" class="mono stage-badge">R:R --</span>
+              </div>
+              <div id="tac-metrics" class="stage-metrics mono">Entry -- | SL -- | TP --</div>
+              <div id="tac-summary" class="stage-text">Deterministic sizing strictly capped at 1.0% max equity risk.</div>
+            </div>
+
+            <div class="stage-card border-emerald" id="stage-risk">
+              <div class="stage-card-head">
+                <span class="stage-tag tag-emerald">04 • RISK GUARD &amp; ALPACA EXEC</span>
+                <span id="rk-status" class="mono stage-badge">READY</span>
+              </div>
+              <div id="rk-metrics" class="stage-metrics mono">Max Risk 1.0% | Daily Cap 3.0%</div>
+              <div id="rk-summary" class="stage-text">Only Skeptic BUY/SELL verdicts above confidence &amp; R:R thresholds execute.</div>
+            </div>
           </div>
         </div>
-
-        <!-- Center Orbital Atom Visualization -->
-        <div class="orbital-wrap">
-          <canvas id="orbital-canvas"></canvas>
-          <div class="nucleus-overlay" id="nucleus-overlay">
-            <div id="nuc-symbol" class="nuc-symbol mono">---</div>
-            <div id="nuc-cmd" class="nuc-cmd pill-skip">IDLE</div>
-            <div id="nuc-conf" class="nuc-conf mono">--% CONF</div>
-          </div>
-        </div>
-
-        <!-- Right Stage Mini-Cards -->
-        <div class="stage-col">
-          <div class="stage-card border-amber" id="stage-tactician">
-            <div class="stage-card-head">
-              <span class="stage-tag tag-amber">03 • ENTRY &amp; EXIT TACTICIAN</span>
-              <span id="tac-rr" class="mono stage-badge">R:R --</span>
-            </div>
-            <div id="tac-metrics" class="stage-metrics mono">Entry -- | SL -- | TP --</div>
-            <div id="tac-summary" class="stage-text">Deterministic sizing strictly capped at 1.0% max equity risk.</div>
-          </div>
-
-          <div class="stage-card border-emerald" id="stage-risk">
-            <div class="stage-card-head">
-              <span class="stage-tag tag-emerald">04 • RISK GUARD &amp; ALPACA EXEC</span>
-              <span id="rk-status" class="mono stage-badge">READY</span>
-            </div>
-            <div id="rk-metrics" class="stage-metrics mono">Max Risk 1.0% | Daily Cap 3.0%</div>
-            <div id="rk-summary" class="stage-text">Only Skeptic BUY/SELL verdicts above confidence &amp; R:R thresholds execute.</div>
-          </div>
-        </div>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <!-- BOTTOM SECTION: 4 AGENT STATUS CARDS + SKEPTIC AUDIT LOG -->
     <section class="bottom-section">
@@ -229,7 +370,6 @@
         </div>
       </div>
 
-      <!-- Skeptic Decision & Flaw Audit Log -->
       <article class="panel audit-panel">
         <div class="panel-header">
           <div class="panel-title">
@@ -248,5 +388,6 @@
   </div>
 
   <script src="/static/app.js"></script>
+  <script src="/static/city.js"></script>
 </body>
 </html>

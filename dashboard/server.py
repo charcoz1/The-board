@@ -44,6 +44,16 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     async def get_state() -> JSONResponse:
         return JSONResponse(content=event_bus.get_full_state())
 
+    @app.get("/api/departments")
+    async def departments() -> JSONResponse:
+        return JSONResponse(
+            content={
+                "earnings": event_bus.get_earnings(),
+                "department_health": event_bus.get_department_health(),
+                "runtime": dict(event_bus.runtime),
+            }
+        )
+
     @app.post("/api/kill-switch")
     async def toggle_kill_switch(payload: dict[str, Any] | None = None) -> dict[str, Any]:
         desired = not event_bus.kill_switch

@@ -49,6 +49,10 @@ async def test_full_demo_pipeline_and_api_state():
         "tactician",
         "skeptic",
     }
+    assert "department_health" in payload
+    assert "earnings" in payload
+    assert payload["department_health"]["departments"]["skeptic"]["health_pct"] >= 0
+    assert payload["runtime"]["scan_cycles"] >= 2
 
     # Verify kill switch toggle endpoint
     ks = client.post("/api/kill-switch", json={"active": True})

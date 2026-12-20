@@ -1,6 +1,6 @@
 # Autonomous 24/7 4-Agent US Stock Trading Desk
 
-A production-structured, 24/7 autonomous US equities paper-trading system built with **Python 3.11+**, **Pydantic v2**, **LangChain** (OpenAI or any OpenAI-compatible provider like **xAI Grok**), **Alpaca Paper Trading (`alpaca-py`)**, **Telegram alerts**, and a real-time **Dark-Mode Orbital Monitoring Dashboard** (FastAPI + WebSockets + HTML5 Canvas).
+A production-structured, 24/7 autonomous US equities paper-trading system built with **Python 3.11+**, **Pydantic v2**, **LangChain** (OpenAI or any OpenAI-compatible provider like **xAI Grok**), **Alpaca Paper Trading (`alpaca-py`)**, **Telegram alerts**, and a real-time **Dark-Mode Trading City HQ / Orbital Monitoring Dashboard** (FastAPI + WebSockets + HTML5 Canvas).
 
 ---
 
@@ -40,7 +40,10 @@ pip install -r requirements.txt
 python main.py --demo
 ```
 
-Open **http://127.0.0.1:8000** in your browser. You will see:
+Open **http://127.0.0.1:8000** in your browser. **CITY HQ** is the default view; use the header toggle to switch to **ORBITAL CORE**. You will see:
+- Animated neon **Trading City HQ** with the President (Skeptic) and three district offices, typing agents, speech bubbles, courier packets, and Alpaca execution beams
+- Desk earnings: Total P&amp;L, Day P&amp;L, Win Rate, Executed Trades, Current Equity
+- **Department Calibration & Update Status** with live Health % and Update Needed % from runtime telemetry
 - Live Balance History equity area chart
 - Live Market Tape (candlesticks + volume bars) & Unusual Volume Scanner feed (`RVOL > 2.5x`)
 - Animated **Orbital Agent Core** with the Skeptic Agent as the glowing central nucleus and orbiting agent nodes firing energy beams into the core as each stage completes
@@ -101,14 +104,16 @@ sudo systemctl status trading-desk
 
 ---
 
-## 5. How the Dark-Mode Orbital Dashboard Works
+## 5. How the Dark-Mode City HQ / Orbital Dashboard Works
 
-The dashboard (`dashboard/server.py` + `dashboard/static/`) achieves the dark cyber-orbital trading desk aesthetic without heavy frontend build steps:
-- **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, and Skeptic decision in real time.
-- **HTML5 Canvas Rendering (`app.js`)**:
+The dashboard (`dashboard/server.py` + `dashboard/static/`) achieves the dark trading-desk aesthetic without heavy frontend build steps:
+- **FastAPI + WebSocket (`/ws`)**: The `EventBus` streams every agent state change, volume anomaly, candlestick update, pipeline stage handoff, Skeptic decision, earnings snapshot, and department health telemetry in real time.
+- **CITY HQ (default)**: 60 FPS HTML5 Canvas night skyline with the President at the Capitol desk, Scanner / Catalyst / Tactician district offices, typing hands, speech bubbles, courier packets along the data lanes, and an execution beam to the Alpaca Exchange when a trade is approved.
+- **Department Calibration**: `core/department_health.py` computes each desk's Health % and Update Needed % from scan hit rate / zero-anomaly streak, catalyst verification and error rate, average R:R vs target, Skeptic skip/guardrail ratios, and broker connectivity.
+- **ORBITAL CORE**: toggle in the header to the original 60 FPS orbital animation with emerald/coral plasma lobes, 3 tilted glowing elliptical orbits, 5 orbiting nodes (`SCANNER`, `CATALYST`, `TACTICIAN`, `RISK GUARD`, `ALPACA EXEC`), and animated energy beams firing into the central glowing **Skeptic** nucleus as each pipeline stage finishes.
+- **HTML5 Canvas Rendering (`app.js` + `city.js`)**:
   - **Equity Area Chart**: Smooth emerald curve with linear gradient fill and live tip indicator.
   - **Market Tape**: Real-time 5-minute candlesticks + synchronized volume histogram alongside the live `RVOL > 2.5x` scanner table.
-  - **Orbital Agent Core**: 60 FPS Canvas animation drawing emerald/coral plasma lobes, 3 tilted glowing elliptical orbits, 5 orbiting nodes (`SCANNER`, `CATALYST`, `TACTICIAN`, `RISK GUARD`, `ALPACA EXEC`), and animated energy beams firing into the central glowing **Skeptic** nucleus as each pipeline stage finishes.
 
 ---
 
