@@ -281,6 +281,15 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             return JSONResponse(content=snapshot)
         return JSONResponse(content=dict(event_bus.playbook or {}))
 
+    @app.get("/api/playbook/mutations")
+    async def playbook_mutations() -> JSONResponse:
+        """Read-only: every tested rule variation with its kept / killed verdict."""
+        tracker = orchestrator.playbook if orchestrator is not None else None
+        data = (tracker.mutations() if tracker else None) or {"status": "not_run", "candidates": [], "tested": 0}
+        hist = (tracker.history() if tracker else None) or {}
+        data["study"] = {k: hist.get(k) for k in ("status", "symbols", "symbols_total", "from", "to", "signals")}
+        return JSONResponse(content=data)
+
     @app.post("/api/playbook/history/run")
     async def playbook_history_run() -> JSONResponse:
         """Owner action: re-run the history study now (research only; changes no rule)."""

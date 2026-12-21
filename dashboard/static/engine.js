@@ -1,0 +1,240 @@
+/* ALPHA ENGINE view: shows the strategy mutator's results. Read-only: it reads
+   window.deskState and GETs /api/playbook/mutations. It sends nothing and decides nothing. */
+(function () {
+  "use strict";
+  const anchor = document.getElementById("arena") || document.querySelector(".ticker-tape");
+  if (!anchor) return;
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : (d || 0); };
+  const sgn = (v, p) => `${num(v) >= 0 ? "+" : "−"}${Math.abs(num(v)).toFixed(p == null ? 2 : p)}`;
+  const cls = (v) => (num(v) > 0 ? "up" : num(v) < 0 ? "dn" : "mut");
+  const usd = (v) => `${num(v) < 0 ? "−" : ""}$${Math.abs(num(v)).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  const S = () => window.deskState || {};
+  const html = (node, h) => { if (node && node.__h !== h) { node.__h = h; node.innerHTML = h; } };
+
+  const root = document.createElement("main");
+  root.id = "engine";
+  root.setAttribute("aria-label", "Alpha engine: strategy mutator");
+  root.innerHTML = `
+    <header class="en-top">
+      <div class="en-logo" aria-hidden="true">✳</div>
+      <div class="en-title"><h1>THE BOARD // ALPHA ENGINE</h1><p id="en-sub"></p></div>
+      <div class="en-stats" id="en-stats"></div>
+    </header>
+    <div class="en-slots" id="en-slots"></div>
+    <div class="en-col">
+      <section class="en-panel"><div class="en-head"><b>Live tape &amp; positions</b><span id="en-acct"></span></div><div class="en-body" id="en-tape"></div><div class="en-foot" id="en-tapefoot"></div></section>
+      <section class="en-panel"><div class="en-head"><b>Mutation log</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="all" class="on">All</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div></section>
+    </div>
+    <section class="en-panel en-net"><canvas id="en-canvas" aria-hidden="true"></canvas>
+      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><b>Strategy mutation network</b><span id="en-nethead"></span></div>
+      <div id="en-cards"></div>
+      <div class="en-legend"><span><i style="background:#ffd60a"></i>locked</span><span><i style="background:#3ddc84"></i>kept</span><span><i style="background:#5a5636"></i>killed</span><span>each dot is one tested rule variation</span></div>
+    </section>
+    <footer class="en-bar" id="en-bar"></footer>`;
+  anchor.insertAdjacentElement("afterend", root);
+  const $ = (id) => document.getElementById(id);
+
+  // ---- view switch
+  const actions = document.querySelector(".header-actions");
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "action-btn"; btn.id = "engine-toggle";
+  function setEngine(on) {
+    document.body.classList.toggle("engine-on", on);
+    if (on) document.body.classList.add("arena-on");
+    btn.textContent = on ? "Guild" : "Engine";
+    btn.title = on ? "Back to the guild hall" : "Open the alpha engine (strategy mutator)";
+    try { localStorage.setItem("deskEngine", on ? "1" : "0"); } catch (e) { /* private mode */ }
+    window.dispatchEvent(new Event("resize"));
+    if (on) { size(); render(); }
+  }
+  btn.addEventListener("click", () => setEngine(!document.body.classList.contains("engine-on")));
+  if (actions) actions.insertBefore(btn, actions.firstChild);
+
+  // ---- data
+  let data = null, filter = "all", selected = null;
+  const cands = () => (data && data.candidates) || [];
+  const locked = () => cands().filter((c) => c.status === "locked").sort((a, b) => a.slot - b.slot);
+  const sealedOk = (c) => c.sealed.trades >= 20 && c.sealed.expectancy_r > 0;
+  async function load() {
+    try {
+      const r = await fetch("/api/playbook/mutations", { cache: "no-store" });
+      if (r.ok) { data = await r.json(); layoutNodes(); render(); }
+    } catch (e) { /* keep last good */ }
+  }
+
+  // ---- panels
+  function spark(bars, up) {
+    const v = (bars || []).map((b) => num(b.close)).filter((x) => x > 0).slice(-48);
+    if (v.length < 3) return "";
+    const lo = Math.min(...v), hi = Math.max(...v), span = (hi - lo) || 1;
+    const pts = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(1)},${(18 - (x - lo) / span * 16).toFixed(1)}`).join(" ");
+    return `<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? "#3ddc84" : "#ff5468"}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function renderTape() {
+    const st = S(), ms = st.market_screen || {}, acct = st.account || {}, pos = acct.open_positions || [];
+    const held = Object.fromEntries(pos.map((p) => [String(p.symbol).toUpperCase(), p]));
+    const ticks = (ms.tickers || []).slice();
+    ticks.sort((a, b) => (held[b.symbol] ? 1 : 0) - (held[a.symbol] ? 1 : 0));
+    for (const p of pos) if (!ticks.find((t) => t.symbol === p.symbol)) ticks.unshift({ symbol: p.symbol, price: p.current_price, change_pct: 0 });
+    const rows = ticks.slice(0, 14).map((t) => {
+      const p = held[t.symbol], up = num(t.change_pct) >= 0;
+      const sub = p ? `${esc(String(p.side || "long")).toUpperCase()} ${num(p.qty)} @ $${num(p.avg_entry_price || p.entry_price).toFixed(2)}` : `vol ${num(t.rvol).toFixed(1)}x normal`;
+      return `<div class="en-tick${p ? " held" : ""}"><div><b>${esc(t.symbol)}</b><small>${sub}</small></div>${spark((ms.bars || {})[t.symbol], up) || "<span></span>"}<div class="px">$${num(t.price).toFixed(2)}<small class="${cls(t.change_pct)}">${sgn(t.change_pct)}%${p ? ` · <span class="${cls(p.unrealized_pl)}">${sgn(p.unrealized_pl, 0)}$</span>` : ""}</small></div></div>`;
+    }).join("");
+    html($("en-tape"), rows || `<p class="mut" style="padding:0.7em">Waiting for prices.</p>`);
+    html($("en-acct"), `${st.mode === "DEMO" ? "demo data" : "paper account"} · ${esc(String(ms.market_session || acct.market_session || "").toLowerCase() || "session unknown")}`);
+    html($("en-tapefoot"), `<span>${pos.length} open · paper fills</span><span>today <b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></span>`);
+  }
+  function renderLog() {
+    const order = { locked: 0, kept: 1, killed: 2 };
+    let list = cands().slice().sort((a, b) => (order[a.status] - order[b.status]) || (a.id - b.id));
+    if (filter === "kept") list = list.filter((c) => c.status !== "killed");
+    if (filter === "killed") list = list.filter((c) => c.status === "killed");
+    const rows = list.map((c) => `<button type="button" class="en-row ${c.status}${selected === c.id ? " sel" : ""}" data-id="${c.id}">
+      <span class="id">#${String(c.id).padStart(3, "0")}</span><span class="nm">${esc(c.name)} · ${esc(c.label)}</span><span class="tag">${c.status.toUpperCase()}</span>
+      <span class="why">${esc(c.reason)} · train ${sgn(c.train.expectancy_r)}R (${c.train.trades}) · check ${sgn(c.check.expectancy_r)}R (${c.check.trades})</span></button>`).join("");
+    let empty = "The mutator has not run yet. It starts by itself on the paper desk after the history study.";
+    if (data && data.study && data.study.status === "running") empty = `History study running: ${(data.study.symbols || []).length} of ${num(data.study.symbols_total)} stocks replayed. The mutator runs right after.`;
+    html($("en-log"), rows || `<p class="mut" style="padding:0.7em">${empty}</p>`);
+    const top = Object.entries((data && data.kill_reasons) || {}).sort((a, b) => b[1] - a[1])[0];
+    html($("en-logfoot"), `<span>${list.length} shown</span><span>${top ? `top kill reason: <b>${esc(top[0].split(" (")[0])}</b> ×${top[1]}` : ""}</span>`);
+  }
+  function card(c, pos, i) {
+    if (!c) return `<div class="en-card ${pos} empty"><h3><i>${String(i).padStart(2, "0")}</i><span>Slot open</span></h3><p>Nothing has earned this slot. A variation must make money in training and again in the check period.</p></div>`;
+    const cell = (k, b) => `<div><dt>${k}</dt><dd class="${cls(b.expectancy_r)}">${sgn(b.expectancy_r)}R<small>${b.trades.toLocaleString("en-US")} trades</small><small>${Math.round(b.win_rate)}% won</small></dd></div>`;
+    const ok = sealedOk(c), few = c.sealed.trades < 20, isL = c.status === "locked";
+    const verdict = !isL
+      ? `<div class="verdict ${c.status === "killed" ? "dn" : "up"}">${c.status.toUpperCase()}: ${esc(c.reason)}</div>`
+      : `<div class="verdict ${ok ? "up" : few ? "warn" : "dn"}">${ok ? "✓ Held up on the sealed months" : few ? "? Too few sealed trades to judge" : "✗ Lost on the sealed months: likely luck"}</div>`;
+    return `<div class="en-card ${pos}"><h3><i>${isL ? String(i).padStart(2, "0") : "#"}</i><span>${esc(c.name)} #${String(c.id).padStart(3, "0")}</span></h3><p>${esc(c.label)}</p>
+      <dl>${cell("TRAIN", c.train)}${cell("CHECK", c.check)}${cell("SEALED", c.sealed)}</dl>
+      ${verdict}</div>`;
+  }
+  function renderCards() {
+    const L = locked(), st = S(), sel = cands().find((c) => c.id === selected);
+    const show = [L[0], L[1], L[2]];
+    if (sel && !show.includes(sel)) show[2] = sel;
+    const gate = `<div class="en-card c4 gate"><h3><i>!</i><span>Hard-coded risk gate</span></h3><p>Max 1% of the account at risk per trade. Kill switch ${st.kill_switch ? "TRIPPED" : "armed"}. Paper money only. The engine cannot change any of this.</p><div class="verdict mut">Survivors are suggestions. Only you can turn one into a live rule.</div></div>`;
+    html($("en-cards"), card(show[0], "c1", 1) + card(show[1], "c2", 2) + (sel && show[2] === sel && !L.includes(sel) ? card(sel, "c3", sel.id).replace("en-card c3", "en-card c3 inspect") : card(show[2], "c3", 3)) + gate);
+  }
+  function renderTop() {
+    const d = data || {}, st = S(), acct = st.account || {}, L = locked(), study = d.study || {};
+    const pass = L.filter(sealedOk).length;
+    html($("en-sub"), `<i>●</i> ${st.mode === "DEMO" ? "DEMO" : "PAPER"} · strategy mutator · ${(study.symbols || []).length || "–"} stocks · ${esc(study.from || "–")} → ${esc(study.to || "–")}`);
+    html($("en-stats"), `
+      <div class="en-stat"><small>TESTED</small><b>${num(d.tested)}<span> / 500</span></b></div>
+      <div class="en-stat"><small>SURVIVORS</small><b>${L.length}<span> / 7</span></b></div>
+      <div class="en-stat"><small>HELD UP ON SEALED DATA</small><b class="${L.length ? (pass ? "up" : "dn") : ""}">${pass}<span> / ${L.length}</span></b></div>
+      <div class="en-stat"><small>PAPER P&amp;L TODAY</small><b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></div>`);
+    const slots = [];
+    for (let i = 0; i < 7; i++) {
+      const c = L[i];
+      slots.push(c
+        ? `<button type="button" class="en-slot locked${sealedOk(c) ? "" : " fail"}" data-id="${c.id}" title="${esc(c.label)}"><small><span>${String(i + 1).padStart(2, "0")}</span><span>${sealedOk(c) ? "LOCKED ✓" : c.sealed.trades < 20 ? "LOCKED · SEALED ?" : "LOCKED · SEALED ✗"}</span></small><b>${esc(c.name)} #${c.id}</b></button>`
+        : `<div class="en-slot open"><small><span>${String(i + 1).padStart(2, "0")}</span><span>OPEN</span></small><b>no survivor</b></div>`);
+    }
+    html($("en-slots"), slots.join(""));
+    html($("en-nethead"), `${num(d.tested)} candidates · ${num(d.signals).toLocaleString("en-US")} replayed trades`);
+    const t = Math.max(1, num(d.tested)), p = d.periods || {};
+    html($("en-bar"), `<span>Locked <b>${L.length}/7</b></span><span>Kept <b>${num(d.kept)}</b></span><span>Killed <b>${num(d.killed)}</b></span>
+      <span class="en-prog"><i style="width:${L.length / t * 100}%;background:#ffd60a"></i><i style="width:${(num(d.kept) - L.length) / t * 100}%;background:#3ddc84"></i><i style="width:${num(d.killed) / t * 100}%;background:#4a2228"></i></span>
+      <span class="note">${p.train ? `Train ${esc(p.train[0])} → ${esc(p.train[1])} · check → ${esc(p.check[1])} · sealed → ${esc(p.sealed[1])}. ` : ""}Past results do not guarantee future ones.</span>`);
+  }
+  function render() {
+    if (!document.body.classList.contains("engine-on")) return;
+    renderTop(); renderTape(); renderLog(); renderCards();
+  }
+
+  root.addEventListener("click", (e) => {
+    const tab = e.target.closest("#en-tabs button");
+    if (tab) { filter = tab.dataset.f; root.querySelectorAll("#en-tabs button").forEach((b) => b.classList.toggle("on", b === tab)); renderLog(); return; }
+    const row = e.target.closest("[data-id]");
+    if (row) { const id = Number(row.dataset.id); selected = selected === id ? null : id; renderLog(); renderCards(); }
+  });
+
+  // ---- network: one dot per candidate on a slowly turning sphere (cosmetic)
+  const canvas = $("en-canvas"), ctx = canvas.getContext("2d");
+  let W = 0, H = 0, nodes = [], edges = [], angle = 0.6;
+  function size() {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = r.width; H = r.height;
+    canvas.width = Math.max(1, Math.round(W * dpr)); canvas.height = Math.max(1, Math.round(H * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+  function layoutNodes() {
+    const list = cands().slice().sort((a, b) => (a.strategy_id < b.strategy_id ? -1 : a.strategy_id > b.strategy_id ? 1 : a.id - b.id));
+    const n = list.length, golden = Math.PI * (3 - Math.sqrt(5));
+    nodes = list.map((c, i) => {
+      const y = 1 - (i + 0.5) / n * 2, r = Math.sqrt(1 - y * y), th = i * golden;
+      return { c, x: Math.cos(th) * r, y, z: Math.sin(th) * r };
+    });
+    edges = [];
+    for (let i = 0; i < n; i++) {
+      let best = -1, bd = 9;
+      for (let j = Math.max(0, i - 40); j < Math.min(n, i + 40); j++) {
+        if (j === i) continue;
+        const d = (nodes[i].x - nodes[j].x) ** 2 + (nodes[i].y - nodes[j].y) ** 2 + (nodes[i].z - nodes[j].z) ** 2;
+        if (d < bd) { bd = d; best = j; }
+      }
+      if (best >= 0) edges.push([i, best]);
+    }
+    const hubs = nodes.map((nd, i) => (nd.c.status !== "killed" ? i : -1)).filter((i) => i >= 0);
+    for (let a = 0; a < hubs.length; a++) for (let b = a + 1; b < hubs.length && b < a + 4; b++) edges.push([hubs[a], hubs[b], 1]);
+  }
+  function draw() {
+    if (!W || !H) return;
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H * 0.53, R = Math.min(W * 0.27, H * 0.4), ca = Math.cos(angle), sa = Math.sin(angle), tilt = 0.32, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.25);
+    glow.addColorStop(0, "rgba(255,214,10,0.16)"); glow.addColorStop(0.6, "rgba(255,214,10,0.04)"); glow.addColorStop(1, "rgba(255,214,10,0)");
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(255,214,10,0.16)"; ctx.lineWidth = 1;
+    for (const k of [1, 1.13]) { ctx.beginPath(); ctx.ellipse(cx, cy, R * k, R * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.beginPath(); ctx.ellipse(cx, cy, R * 1.13, R * 0.3, -0.2, 0, Math.PI * 2); ctx.stroke();
+    const P = nodes.map((n) => {
+      const x = n.x * ca + n.z * sa, z0 = -n.x * sa + n.z * ca, y = n.y * ct - z0 * st, z = n.y * st + z0 * ct;
+      return { sx: cx + x * R, sy: cy - y * R, z, c: n.c };
+    });
+    for (const [a, b, hub] of edges) {
+      const p = P[a], q = P[b], depth = (p.z + q.z + 2) / 4;
+      ctx.strokeStyle = hub ? `rgba(255,214,10,${0.12 + depth * 0.4})` : `rgba(255,214,10,${0.03 + depth * 0.1})`;
+      ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
+    }
+    const big = [];
+    for (const p of P) {
+      const depth = (p.z + 1) / 2, s = p.c.status;
+      if (s === "locked" || p.c.id === selected) { big.push(p); continue; }
+      ctx.fillStyle = s === "kept" ? `rgba(61,220,132,${0.35 + depth * 0.65})` : `rgba(120,114,70,${0.18 + depth * 0.42})`;
+      const r = (s === "kept" ? 2.6 : 1.5) * (0.6 + depth * 0.6) * Math.max(1, W / 1300);
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const p of big.sort((a, b) => a.z - b.z)) {
+      const r = Math.max(11, W / 95) * (0.8 + (p.z + 1) * 0.15), isL = p.c.status === "locked";
+      ctx.fillStyle = "#0a0a08"; ctx.strokeStyle = isL ? "#ffd60a" : "#ffffff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = isL ? "#ffd60a" : "#ffffff"; ctx.font = `900 ${Math.round(r * 0.85)}px ui-monospace, Menlo, monospace`;
+      ctx.fillText(isL ? String(p.c.slot).padStart(2, "0") : "#", p.sx, p.sy + 1);
+    }
+    ctx.lineWidth = 1;
+    if (!nodes.length) {
+      ctx.fillStyle = "#8f8a68"; ctx.font = "500 14px ui-monospace, Menlo, monospace";
+      ctx.fillText("No candidates yet", cx, cy);
+    }
+  }
+  function frame() {
+    if (!document.hidden && document.body.classList.contains("engine-on") && !document.body.classList.contains("reduced-motion")) { angle += 0.0018; draw(); }
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener("resize", () => { if (document.body.classList.contains("engine-on")) size(); });
+
+  let stored = null;
+  try { stored = localStorage.getItem("deskEngine"); } catch (e) { /* ignore */ }
+  setEngine(stored !== "0");
+  load();
+  setInterval(load, 30000);
+  setInterval(render, 2000);
+  requestAnimationFrame(frame);
+})();

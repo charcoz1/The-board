@@ -127,8 +127,8 @@ def test_minutes_since_open_uses_new_york_clock():
 def test_arena_view_is_wired_and_read_only():
     static = ROOT / "dashboard" / "static"
     html = (static / "index.html").read_text()
-    assert "/static/arena.css?v=28" in html
-    assert html.index("/static/holo.js?v=28") < html.index("/static/arena.js?v=28")
+    assert "/static/arena.css?v=29" in html
+    assert html.index("/static/holo.js?v=29") < html.index("/static/arena.js?v=29")
     js = (static / "arena.js").read_text()
     # presentation only: one read-only GET, no control endpoints, no writes
     assert js.count("fetch(") == 1 and 'fetch("/api/playbook"' in js

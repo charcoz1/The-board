@@ -30,6 +30,7 @@ from core.desk_cognition import DeskCognition
 from core.event_bus import EventBus
 from core.learning_engine import LearningEngine
 from core.history_study import run_study
+from core.mutator import run as run_mutator
 from core.playbook import PlaybookTracker, build_context, match_playbook, minutes_since_open, session_open_utc
 from core.risk_manager import RiskManager
 from models.schemas import (
@@ -663,7 +664,7 @@ class TradingOrchestrator:
         if self.settings.demo_mode or getattr(self, "_history_running", False):
             return
         existing = self.playbook.history() or {}
-        if not force and existing.get("status") == "done":
+        if not force and existing.get("status") == "done" and self.playbook.mutations():
             try:
                 age = datetime.now(timezone.utc) - datetime.fromisoformat(existing["updated_at"])
                 if age.days < 7:
@@ -680,6 +681,7 @@ class TradingOrchestrator:
                 symbols,
                 lambda sym: self.volume_scanner.fetch_history_bars(sym, years=years),
                 on_progress=self.playbook.save_history,
+                on_signals=lambda sigs: self.playbook.save_mutations(run_mutator(sigs)),
             )
             payload["years"] = years
             self.playbook.save_history(payload)

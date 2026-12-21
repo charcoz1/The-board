@@ -520,6 +520,9 @@ class PlaybookTracker:
                 """
             )
             conn.execute(
+                "CREATE TABLE IF NOT EXISTS mutation_study (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL, updated_at TEXT NOT NULL)"
+            )
+            conn.execute(
                 "CREATE TABLE IF NOT EXISTS history_study (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL, updated_at TEXT NOT NULL)"
             )
 
@@ -660,6 +663,22 @@ class PlaybookTracker:
                 "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
                 (json.dumps(payload), _utc_now().isoformat()),
             )
+
+    def save_mutations(self, payload: dict[str, Any]) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO mutation_study(id, payload, updated_at) VALUES(1, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
+                (json.dumps(payload), _utc_now().isoformat()),
+            )
+
+    def mutations(self) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT payload FROM mutation_study WHERE id = 1").fetchone()
+        try:
+            return json.loads(row["payload"]) if row else None
+        except ValueError:
+            return None
 
     def history(self) -> dict[str, Any] | None:
         with self._connect() as conn:

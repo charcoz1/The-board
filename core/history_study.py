@@ -31,6 +31,11 @@ COST_PCT = 0.0003             # round-trip cost charged per trade (3 basis point
 RESIGNAL_BARS = 6             # 30 minutes between signals of the same strategy on a symbol
 MIN_PRIOR_DAYS = 15
 CHECK_DAYS = 365
+# Exit grid the strategy mutator explores: every signal is resolved once per (target, stop) pair.
+GRID_TARGETS = (1.0, 1.5, 2.0, 3.0)      # reward, in multiples of the amount risked
+GRID_STOPS = (1.0, 1.5, 2.5)             # stop distance, in multiples of the 5-minute average range
+GRID = tuple((t, m) for t in GRID_TARGETS for m in GRID_STOPS)
+BASE_STOP_MULT = 1.5
 UNTESTABLE = {"CATALYST_GAP_GO": "Needs news history, which price bars do not contain."}
 UNTESTABLE_TRAPS = {"wide_spread", "news_driven", "dilution", "stale_news"}
 
@@ -63,6 +68,39 @@ def _sessions(bars: Iterable[dict[str, Any]]) -> list[tuple[str, list[dict[str, 
 
 def _time_bucket(mso: float) -> str:
     return "first_hour" if mso <= 60 else ("midday" if mso <= 270 else "last_2_hours")
+
+
+def _exit_grid(rows: list[dict[str, Any]], k: int, price: float, sign: float, base_risk: float) -> list[float]:
+    """Result in R for every (target, stop) pair, walking forward once. Stop is checked first."""
+    unit = base_risk / BASE_STOP_MULT
+    risks = [unit * m for _, m in GRID]
+    stops = [price - sign * r for r in risks]
+    targets = [price + sign * r * t for (t, _), r in zip(GRID, risks)]
+    out: list[float | None] = [None] * len(GRID)
+    pending = len(GRID)
+    last_px = rows[-1]["close"]
+    for j in range(k + 1, len(rows)):
+        nxt = rows[j]
+        if nxt["mso"] > FLAT_MSO:
+            last_px = nxt["open"]
+            break
+        lo, hi = nxt["low"], nxt["high"]
+        for i in range(len(GRID)):
+            if out[i] is not None:
+                continue
+            if (lo <= stops[i]) if sign > 0 else (hi >= stops[i]):
+                out[i] = -1.0
+                pending -= 1
+            elif (hi >= targets[i]) if sign > 0 else (lo <= targets[i]):
+                out[i] = GRID[i][0]
+                pending -= 1
+        if not pending:
+            break
+    cost = price * COST_PCT
+    return [
+        round((res if res is not None else (last_px - price) * sign / risks[i]) - cost / risks[i], 3)
+        for i, res in enumerate(out)
+    ]
 
 
 def study_symbol(symbol: str, bars: Iterable[dict[str, Any]], *, pause: Callable[[], None] | None = None) -> list[dict[str, Any]]:
@@ -132,7 +170,8 @@ def study_symbol(symbol: str, bars: Iterable[dict[str, Any]], *, pause: Callable
                     signals.append(
                         {"day": day, "symbol": symbol, "strategy_id": sid, "direction": m.direction,
                          "traps": [t for t in m.traps if t not in UNTESTABLE_TRAPS],
-                         "bucket": _time_bucket(bar["mso"]), "exit": reason,
+                         "bucket": _time_bucket(bar["mso"]), "exit": reason, "rvol": round(ctx["rvol"], 2),
+                         "grid": _exit_grid(rows, k, price, sign, risk),
                          "result_r": round(result - price * COST_PCT / risk, 4)}
                     )
             if pause:
@@ -230,6 +269,7 @@ def run_study(
     fetch: Callable[[str], list[dict[str, Any]]],
     *,
     on_progress: Callable[[dict[str, Any]], None] | None = None,
+    on_signals: Callable[[list[dict[str, Any]]], None] | None = None,
     throttle: bool = True,
 ) -> dict[str, Any]:
     """Replay every symbol and return the stored payload. `fetch(symbol)` returns 5-minute bars."""
@@ -269,4 +309,7 @@ def run_study(
             first_day, last_day = min(first_day, sessions_seen[0][0]), max(last_day, sessions_seen[-1][0])
         if on_progress:
             on_progress(payload("running"))
-    return payload("done" if done else "no_data")
+    final = payload("done" if done else "no_data")
+    if on_signals and done:
+        on_signals(signals)
+    return final

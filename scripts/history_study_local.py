@@ -30,11 +30,21 @@ def fetch(symbol: str) -> list[dict]:
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    out = run_study(args or ["NVDA", "TSLA", "AMD"], fetch, throttle=False)
+    from core.mutator import evaluate
+    box = {}
+    out = run_study(args or ["NVDA", "TSLA", "AMD"], fetch, throttle=False, on_signals=lambda s: box.update(m=evaluate(s, sample_scale=0.15 if "--save-demo" in sys.argv else 1.0)))
+    m = box.get("m") or {}
+    print("MUTATOR:", {k: m.get(k) for k in ("status", "tested", "locked", "kept", "killed", "sealed_pass", "periods")})
+    print("  reasons:", m.get("kill_reasons"))
+    for r in [c for c in m.get("candidates", []) if c["status"] == "locked"]:
+        print(f"  LOCKED #{r['id']:03d} {r['name']} | {r['label']} | train {r['train']['trades']} {r['train']['expectancy_r']:+.3f} check {r['check']['trades']} {r['check']['expectancy_r']:+.3f} sealed {r['sealed']['trades']} {r['sealed']['expectancy_r']:+.3f}")
     if "--save-demo" in sys.argv:
         from core.playbook import PlaybookTracker
         out["years"] = 0.2
-        PlaybookTracker(Path(__file__).resolve().parents[1] / "data" / "playbook_demo.db", demo=True).save_history(out)
+        tracker = PlaybookTracker(Path(__file__).resolve().parents[1] / "data" / "playbook_demo.db", demo=True)
+        tracker.save_history(out)
+        if m:
+            tracker.save_mutations(m)
     print(out["status"], out["symbols"], out["from"], "->", out["to"], "|", out["signals"], "signals in", out["seconds"], "s")
     for sid, st in out["strategies"].items():
         if not st.get("testable"):
