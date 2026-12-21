@@ -365,7 +365,7 @@
     const modeEl = document.getElementById("score-mode");
     if (modeEl) {
       const mtc = acct.minutes_to_close;
-      modeEl.textContent = (latest.mode || "PAPER") + (acct.market_open ? (mtc != null && mtc <= 20 ? ` · BELL ${Math.max(0, Math.round(mtc))}m` : " · OPEN") : " · CLOSED");
+      modeEl.textContent = (latest.mode === "LIVE" ? "LIVE" : "PAPER") + (acct.market_open ? (mtc != null && mtc <= 20 ? ` · BELL ${Math.max(0, Math.round(mtc))}m` : " · OPEN") : " · CLOSED");
     }
 
     const edgeHtml = EDGE_ROWS.map((row) => {
