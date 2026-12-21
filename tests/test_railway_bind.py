@@ -36,4 +36,4 @@ def test_calibrated_skeptic_defaults_remain_intact(monkeypatch):
     assert settings.min_risk_reward == 1.6
     assert settings.max_risk_per_trade_pct == 1.0
     assert settings.max_daily_loss_pct == 3.0
-    assert settings.max_open_positions == 5
+    assert settings.max_open_positions == 10

@@ -20,7 +20,7 @@ def test_pixel_art_css_reduced_motion_and_meeting_markup():
     html = client.get("/").text
     css = client.get("/static/styles.css").text
     js = client.get("/static/floor.js").text
-    assert "?v=25" in html
+    assert "?v=26" in html
     assert "REDUCED MOTION" in html
     assert "CALL MEETING" in html
     assert "image-rendering: pixelated" in css

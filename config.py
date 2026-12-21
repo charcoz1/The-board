@@ -61,9 +61,13 @@ class Settings(BaseSettings):
     # Strict Risk Management & Skeptic Guardrails
     max_risk_per_trade_pct: float = Field(default=1.0, gt=0.0, le=1.0)
     max_daily_loss_pct: float = Field(default=3.0, gt=0.0, le=20.0)
-    max_open_positions: int = Field(default=5, ge=1, le=25)
+    max_open_positions: int = Field(default=10, ge=1, le=25)
     max_single_position_pct: float = Field(default=20.0, gt=1.0, le=100.0)
-    ticker_cooldown_minutes: int = Field(default=45, ge=0, le=1440)
+    ticker_cooldown_minutes: int = Field(default=15, ge=0, le=1440)
+    max_evaluations_per_scan: int = Field(
+        default=4, ge=1, le=10,
+        description="How many fresh movers get the full news -> plan -> risk -> decision pipeline each scan",
+    )
     min_skeptic_confidence: int = Field(default=65, ge=50, le=100)
     min_risk_reward: float = Field(default=1.6, ge=1.0, le=10.0)
 

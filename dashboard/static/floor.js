@@ -19,12 +19,12 @@
     chief: { name: "Elijah", role: "CHIEF", neon: "DECISION", num: "06", color: "#ff8c24", plate: "DECISION" },
   };
   const COCKPIT_ART = {
-    size: "/static/art/cockpit-01-scout.jpg?v=25",
-    news: "/static/art/cockpit-02-news.jpg?v=25",
-    social: "/static/art/cockpit-03-sentiment.jpg?v=25",
-    chart: "/static/art/cockpit-04-charts.jpg?v=25",
-    vet: "/static/art/cockpit-05-risk.jpg?v=25",
-    chief: "/static/art/cockpit-06-decision.jpg?v=25",
+    size: "/static/art/cockpit-01-scout.jpg?v=26",
+    news: "/static/art/cockpit-02-news.jpg?v=26",
+    social: "/static/art/cockpit-03-sentiment.jpg?v=26",
+    chart: "/static/art/cockpit-04-charts.jpg?v=26",
+    vet: "/static/art/cockpit-05-risk.jpg?v=26",
+    chief: "/static/art/cockpit-06-decision.jpg?v=26",
   };
   const ROOM_BLOBS = [
     { id: "size", file: "room-scout.png", left: 29.141, top: 45.556, width: 5.469, height: 7.778, dur: "2.2s", delay: "0s" },
@@ -700,7 +700,7 @@
   function blobMarkup(spec, deskId) {
     if (!spec) return "";
     const cls = "pixel-blob" + (spec.head ? " robot-head" : "");
-    return `<img class="${cls}" data-blob="${deskId}" src="/static/art/blobs/${spec.file}?v=25" alt="" style="left:${spec.left}%;top:${spec.top}%;width:${spec.width}%;height:${spec.height}%;animation-duration:${spec.dur};animation-delay:${spec.delay}">`;
+    return `<img class="${cls}" data-blob="${deskId}" src="/static/art/blobs/${spec.file}?v=26" alt="" style="left:${spec.left}%;top:${spec.top}%;width:${spec.width}%;height:${spec.height}%;animation-duration:${spec.dur};animation-delay:${spec.delay}">`;
   }
 
   function mountRoomBlobs() {
@@ -933,7 +933,7 @@
     setHtml(document.getElementById("risk-guard-body"), `
       <p class="immutable">RISK LIMITS · IMMUTABLE · HUMAN-ONLY</p>
       <p>MAX RISK / TRADE: 1% of equity</p>
-      <p>MAX DAILY LOSS: 3% · MAX OPEN: 5</p>
+      <p>MAX DAILY LOSS: 3% · MAX OPEN: 10</p>
       <p>MAX POSITION: 20% notional</p>
       <p>Kill Switch ${kill}</p>
       <p>1% risk $${num(size.risk_dollars).toFixed(2)} · shares ${escapeHtml(size.shares || size.size || 0)}</p>

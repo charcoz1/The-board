@@ -281,8 +281,8 @@ class TradingOrchestrator:
             await self._sleep_interruptible(self.settings.scan_interval_seconds)
             return
 
-        # Evaluate top 2 highest-scoring tradeable anomalies per cycle
-        for anomaly in tradeable[:2]:
+        # Evaluate the highest-scoring tradeable anomalies this cycle (owner setting)
+        for anomaly in tradeable[: self.settings.max_evaluations_per_scan]:
             if self._stop_event.is_set():
                 break
             candles = await asyncio.to_thread(self.volume_scanner.fetch_intraday_candles, anomaly.symbol)
@@ -308,7 +308,7 @@ class TradingOrchestrator:
 
         # Extra shadow samples: movers that did not get an evaluation slot still get their
         # playbook match recorded (no news, no LLM, no orders).
-        for anomaly in [a for a in anomalies if a not in tradeable[:2]][:4]:
+        for anomaly in [a for a in anomalies if a not in tradeable[: self.settings.max_evaluations_per_scan]][:4]:
             if self._stop_event.is_set():
                 break
             bars = await asyncio.to_thread(self.volume_scanner.fetch_intraday_candles, anomaly.symbol)

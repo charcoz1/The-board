@@ -6,7 +6,7 @@ from typing import Any
 
 HARD_MAX_RISK_PER_TRADE_PCT = 1.0
 HARD_MAX_DAILY_LOSS_PCT = 3.0
-HARD_MAX_OPEN_POSITIONS = 5
+HARD_MAX_OPEN_POSITIONS = 10  # raised from 5 by the owner on 2026-12-20 (more trades allowed)
 MIN_SAMPLE_SIZE = 50
 SHADOW_MIN_DAYS = 14
 SHADOW_MIN_TRADES = 50
