@@ -20,13 +20,13 @@ def test_pixel_art_css_reduced_motion_and_meeting_markup():
     html = client.get("/").text
     css = client.get("/static/styles.css").text
     js = client.get("/static/floor.js").text
-    assert "?v=12" in html
+    assert "?v=27" in html
     assert "REDUCED MOTION" in html
     assert "CALL MEETING" in html
     assert "image-rendering: pixelated" in css
     assert "image-rendering: crisp-edges" in css
     assert "imageSmoothingEnabled = false" in js
-    assert "bootSprites" in js
+    assert "command-room-bg.jpg" in html
     assert "fillRect" in js
     assert "arc(" not in js
     assert "ellipse(" not in js
@@ -36,7 +36,8 @@ def test_pixel_art_css_reduced_motion_and_meeting_markup():
     assert "requestAnimationFrame" in js
     assert "MEETING" in js
     assert "LOCKED IN" in js
-    assert "pending_approval" in js or "never auto-applied" in js
+    app_js = client.get("/static/app.js").text
+    assert "pending_approval" in js or "never auto-applied" in js or "never auto-apply" in app_js
 
 
 def test_meeting_notes_are_read_only_and_never_auto_apply():

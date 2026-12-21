@@ -449,7 +449,7 @@ def test_learning_lab_has_prompts_models_and_reflections_tabs():
     html = client.get("/").text
     assert "Prompts &amp; Models" in html
     assert "Reflections" in html
-    assert "?v=12" in html
+    assert "?v=27" in html
     js = client.get("/static/floor.js").text
     assert "similar_trades_banner" in js
     assert "what_i_see" in js

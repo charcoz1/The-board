@@ -478,6 +478,7 @@ class LearningEngine:
         open_symbols: Iterable[str],
         price_by_symbol: dict[str, float] | None = None,
         default_exit_price: float | None = None,
+        fallback_reason: str = "manual",
     ) -> list[dict[str, Any]]:
         live = {str(s).upper() for s in open_symbols}
         prices = {str(k).upper(): float(v) for k, v in (price_by_symbol or {}).items()}
@@ -496,7 +497,7 @@ class LearningEngine:
                     trade_id=trade.get("trade_id"),
                     symbol=symbol,
                     exit_price=exit_price,
-                    exit_reason="manual",
+                    exit_reason=infer_exit_reason(trade, exit_price, fallback=fallback_reason),
                 )
             )
         return closed
@@ -1198,3 +1199,34 @@ class LearningEngine:
                 "drift": self.evaluate_drift(),
             },
         }
+
+
+def infer_exit_reason(trade: dict[str, Any], exit_price: float, fallback: str = "manual") -> str:
+    """Classify why a bracket position left the book from where it exited.
+
+    A position that vanished within the last quarter of the stop distance was stopped out;
+    one that reached the last quarter of the target distance hit its target. Anything in
+    between was closed by something else (EOD flatten -> "time", owner -> "manual").
+    Without this every exit journals as "manual" and the stats engine cannot tell stop-outs
+    from winners hitting target.
+    """
+    try:
+        entry = float(trade.get("entry_price") or 0.0)
+        stop = float(trade.get("stop_price") or 0.0)
+        target = float(trade.get("target_price") or 0.0)
+        exit_px = float(exit_price)
+    except (TypeError, ValueError):
+        return fallback
+    if entry <= 0 or stop <= 0 or target <= 0 or exit_px <= 0:
+        return fallback
+    sign = -1.0 if str(trade.get("side") or "BUY").upper() in {"SELL", "SHORT"} else 1.0
+    risk = (entry - stop) * sign
+    reward = (target - entry) * sign
+    if risk <= 0 or reward <= 0:
+        return fallback
+    move = (exit_px - entry) * sign
+    if move <= -0.75 * risk:
+        return "stop"
+    if move >= 0.75 * reward:
+        return "target"
+    return fallback

@@ -174,6 +174,7 @@ class AccountSnapshot(BaseModel):
     open_positions: list[PositionSnapshot] = Field(default_factory=list)
     market_open: bool = False
     market_session: str = "CLOSED"
+    minutes_to_close: float | None = None
     updated_at: datetime = Field(default_factory=utc_now)
 
 
@@ -184,6 +185,7 @@ class CandleBar(BaseModel):
     low: float
     close: float
     volume: int
+    ts: int = 0
 
 
 class EquityPoint(BaseModel):

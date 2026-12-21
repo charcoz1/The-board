@@ -78,6 +78,7 @@ class AlpacaPaperBroker:
 
         session = "REGULAR" if clock.is_open else "CLOSED"
         return AccountSnapshot(
+            minutes_to_close=minutes_until(getattr(clock, "next_close", None)) if clock.is_open else None,
             equity=round(equity, 2),
             cash=round(float(acct.cash), 2),
             buying_power=round(float(acct.buying_power), 2),
@@ -181,6 +182,33 @@ class AlpacaPaperBroker:
         )
 
 
+    def flatten_all(self) -> dict[str, int]:
+        """End-of-day flatten: cancel every working order, then market-close every position.
+
+        Day trades never ride overnight; an overnight gap can blow straight through a stop
+        and turn a planned 1R loss into several R.
+        """
+        if not self._client:
+            return {"positions": 0, "errors": 0}
+        try:
+            responses = self._client.close_all_positions(cancel_orders=True) or []
+        except Exception as exc:
+            logger.error("EOD flatten failed: %s", exc)
+            return {"positions": 0, "errors": 1}
+        errors = sum(1 for r in responses if int(getattr(r, "status", 200) or 200) >= 400)
+        logger.warning("EOD FLATTEN | closed %d position(s) | errors=%d", len(responses), errors)
+        return {"positions": len(responses), "errors": errors}
+
+
+def minutes_until(when: object) -> float | None:
+    """Minutes from now until a datetime (Alpaca clock timestamps are tz-aware)."""
+    if not isinstance(when, datetime):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return round((when - datetime.now(timezone.utc)).total_seconds() / 60.0, 2)
+
+
 class AlpacaMarketDataClient:
     """Lightweight Alpaca market-data helper for dashboard screens (bars + snapshots)."""
 
@@ -212,29 +240,38 @@ class AlpacaMarketDataClient:
         feed = DataFeed.SIP if self.settings.alpaca_data_feed == "sip" else DataFeed.IEX
         now = datetime.now(timezone.utc)
         # Weekends / holidays: look back far enough to still capture the last session.
-        start = now - timedelta(days=7)
+        lookback_days = 28 if int(minutes) >= 60 else 10
+        start = now - timedelta(days=lookback_days)
+        alpaca_tf = TimeFrame.Hour if int(minutes) >= 60 else TimeFrame(int(minutes), TimeFrameUnit.Minute)
         try:
             bars = self._client.get_stock_bars(
                 StockBarsRequest(
                     symbol_or_symbols=symbol,
-                    timeframe=TimeFrame(minutes, TimeFrameUnit.Minute),
+                    timeframe=alpaca_tf,
                     start=start,
                     end=now,
                     feed=feed,
                 )
             )
-            items = list(bars.data.get(symbol, []) or [])[-limit:]
-            return [
-                CandleBar(
-                    time=b.timestamp.strftime("%H:%M"),
-                    open=round(float(b.open), 2),
-                    high=round(float(b.high), 2),
-                    low=round(float(b.low), 2),
-                    close=round(float(b.close), 2),
-                    volume=int(b.volume),
+            items = list(bars.data.get(symbol, []) or [])[-max(limit * 3, limit) :]
+            out = []
+            for b in items:
+                ts = b.timestamp
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                ts_i = int(ts.timestamp())
+                out.append(
+                    CandleBar(
+                        time=ts.astimezone(timezone.utc).strftime("%H:%M"),
+                        open=round(float(b.open), 2),
+                        high=round(float(b.high), 2),
+                        low=round(float(b.low), 2),
+                        close=round(float(b.close), 2),
+                        volume=int(b.volume),
+                        ts=ts_i,
+                    )
                 )
-                for b in items
-            ]
+            return out
         except Exception as exc:
             logger.debug("Alpaca bars fetch failed for %s: %s", symbol, exc)
             return []

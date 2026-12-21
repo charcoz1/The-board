@@ -151,7 +151,8 @@ class VolumeScannerAgent:
                 atr_14 = max(0.05, price * 0.02)
 
             rvol = current_vol / avg_vol
-            if rvol < self.settings.min_relative_volume:
+            rvol_floor = min(1.0, self.settings.min_relative_volume) if self.settings.free_trading else self.settings.min_relative_volume
+            if rvol < rvol_floor:
                 continue
 
             # Spread & order flow imbalance from latest quote
@@ -220,6 +221,24 @@ class VolumeScannerAgent:
                 f"({raw['vwap_deviation_pct']:+.2f}% vs VWAP, bid/ask ratio {raw['bid_ask_size_ratio']:.2f})."
             ),
         )
+
+    def fetch_latest_prices(self, symbols: list[str]) -> dict[str, float]:
+        """Latest trade price per symbol (used to mark shadow playbook signals). Never raises."""
+        symbols = sorted({s.upper() for s in symbols if s})
+        if not self._data_client or not symbols:
+            return {}
+        from alpaca.data.enums import DataFeed
+        from alpaca.data.requests import StockLatestTradeRequest
+
+        feed = DataFeed.SIP if self.settings.alpaca_data_feed == "sip" else DataFeed.IEX
+        try:
+            trades = self._data_client.get_stock_latest_trade(
+                StockLatestTradeRequest(symbol_or_symbols=symbols, feed=feed)
+            )
+            return {sym: float(t.price) for sym, t in trades.items() if t and float(t.price) > 0}
+        except Exception as exc:
+            logger.debug("Could not fetch latest prices for playbook marks: %s", exc)
+            return {}
 
     def fetch_intraday_candles(self, symbol: str, limit: int = 45) -> list[CandleBar]:
         """Fetch recent 5-minute intraday candles for the dashboard Market Tape."""

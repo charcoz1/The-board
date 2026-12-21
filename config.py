@@ -66,11 +66,32 @@ class Settings(BaseSettings):
     # Strict Risk Management & Skeptic Guardrails
     max_risk_per_trade_pct: float = Field(default=1.0, gt=0.0, le=1.0)
     max_daily_loss_pct: float = Field(default=3.0, gt=0.0, le=20.0)
-    max_open_positions: int = Field(default=5, ge=1, le=25)
+    max_open_positions: int = Field(default=10, ge=1, le=25)
     max_single_position_pct: float = Field(default=20.0, gt=1.0, le=100.0)
-    ticker_cooldown_minutes: int = Field(default=45, ge=0, le=1440)
+    ticker_cooldown_minutes: int = Field(default=15, ge=0, le=1440)
+    max_evaluations_per_scan: int = Field(
+        default=4, ge=1, le=10,
+        description="How many fresh movers get the full news -> plan -> risk -> decision pipeline each scan",
+    )
     min_skeptic_confidence: int = Field(default=65, ge=50, le=100)
     min_risk_reward: float = Field(default=1.6, ge=1.0, le=10.0)
+
+    # Day-trading session discipline (owner-only; bots cannot change these)
+    eod_flatten_minutes_before_close: int = Field(
+        default=10, ge=1, le=60,
+        description="Cancel open orders and flatten every position this many minutes before the bell",
+    )
+    no_new_entries_minutes_before_close: int = Field(
+        default=20, ge=1, le=120,
+        description="Block new entries inside this many minutes of the closing bell",
+    )
+    playbook_live_context: bool = Field(
+        default=False,
+        description=(
+            "OWNER-ONLY (PLAYBOOK_LIVE_CONTEXT). When true, the shadow-tracked social-strategy "
+            "playbook is shown to Tim and Elijah as advisory context. Bots cannot change this."
+        ),
+    )
 
     # Dashboard & Logging
     dashboard_host: str = Field(default="0.0.0.0")
@@ -92,6 +113,21 @@ class Settings(BaseSettings):
     drift_expectancy_drop_r: float = Field(default=0.4, ge=0.05, le=5.0)
     drift_drawdown_multiple: float = Field(default=1.5, ge=1.0, le=10.0)
     live_drift_min_trades: int = Field(default=10, ge=1, le=500)
+
+    paper_free_trading: bool = Field(
+        default=True,
+        description=(
+            "OWNER TEST SWITCH (PAPER_FREE_TRADING). While the account is PAPER (or demo), the desk "
+            "trades whenever Elijah calls BUY/SELL: no position cap, cooldown, daily-loss breaker, "
+            "confidence / RVOL / reward-to-risk floors, or closing-bell entry cutoff. "
+            "Ignored automatically the moment ALPACA_PAPER is false."
+        ),
+    )
+
+    @property
+    def free_trading(self) -> bool:
+        """True only when the owner test switch is on AND no real money is involved."""
+        return bool(self.paper_free_trading) and (bool(self.alpaca_paper) or bool(self.demo_mode))
 
     @field_validator("alpaca_paper")
     @classmethod
