@@ -2574,3 +2574,304 @@ body.reduced-motion .crew-bubble, body.reduced-motion .comms-row, body.reduced-m
   .holo-panel { display: none; }
   .crew-bubble { max-width: 24%; }
 }
+
+/* ================================================================
+   v22 · COCKPIT HOLO WALLS + art-measured panel geometry
+   Every cockpit backdrop is 1280x720 stretched 100%x100%, so all
+   numbers below are % of the painted art (measured per image).
+   ================================================================ */
+.holo-wall {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: #dbe8ff;
+  font: 500 clamp(10px, 0.7vw, 18px)/1.35 "JetBrains Mono", ui-monospace, monospace;
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--bot) 6%, transparent) 0 1px, transparent 1px 3px),
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--bot) 14%, transparent), transparent 60%),
+    linear-gradient(180deg, rgba(6, 14, 30, 0.82), rgba(3, 8, 18, 0.9));
+  border: 1px solid color-mix(in srgb, var(--bot) 55%, transparent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 36px color-mix(in srgb, var(--bot) 22%, transparent), inset 0 0 40px rgba(0, 0, 0, 0.5);
+}
+.holo-wall::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 30%;
+  top: -30%;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bot) 9%, transparent), transparent);
+  animation: holo-sweep 5.5s linear infinite;
+  pointer-events: none;
+}
+@keyframes holo-sweep { to { top: 100%; } }
+.holo-wall-head {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.55em 0.9em;
+  border-bottom: 1px solid color-mix(in srgb, var(--bot) 35%, transparent);
+  flex: 0 0 auto;
+}
+.holo-wall-head i { width: 0.6em; height: 0.6em; background: var(--bot); box-shadow: 0 0 10px var(--bot); animation: holo-blink 1.4s steps(2) infinite; }
+.holo-wall-head strong { font: 400 clamp(8px, 0.55vw, 14px)/1 "Press Start 2P", monospace; color: #f1f8ff; text-shadow: 0 0 10px var(--bot); }
+.holo-wall-head em { font-style: normal; color: var(--muted); font-size: 0.9em; }
+.holo-owner { margin-left: auto; font-family: "Silkscreen", monospace; color: var(--bot); }
+.holo-wall-body { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 0.6em 0.9em; }
+.holo-relay {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.8em;
+  padding: 0.45em 0.9em;
+  border-top: 1px solid rgba(142, 160, 196, 0.18);
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 0.86em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.relay-row { display: inline-flex; gap: 0.5em; min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; color: #b9c7e3; }
+.relay-row b { color: var(--bot); font-family: "Silkscreen", monospace; flex: 0 0 auto; }
+.relay-empty { color: #5f7396; }
+.holo-empty { color: var(--muted); }
+.holo-wall .pos { color: var(--green); }
+.holo-wall .neg { color: var(--red); }
+
+/* placements (art-measured) */
+.holo-size { left: 16.4%; top: 3.6%; width: 67.2%; height: 31.4%; }
+.holo-news { left: 16.4%; top: 3.6%; width: 67.2%; height: 35.4%; }
+.holo-social { left: 18.8%; top: 3.6%; width: 62.4%; height: 33%; }
+.holo-chart { left: 16.4%; top: 3.6%; width: 67.2%; height: 41%; justify-content: flex-end; }
+.holo-chart .holo-wall-body { display: none; }
+.holo-vet { left: 3%; top: 2.4%; width: 94%; height: 23.6%; }
+
+/* Scout: opportunity board */
+.opp-board { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0.35em 1.4em; }
+.opp-board li {
+  display: grid;
+  grid-template-columns: 1.4em 4.2em 5.6em 1fr 4.6em 3.4em 6.5em;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.3em 0.5em;
+  background: rgba(255, 255, 255, 0.025);
+  border-left: 2px solid rgba(255, 212, 59, 0.35);
+}
+.opp-board li.is-active { border-left-color: var(--scout); background: rgba(255, 212, 59, 0.1); box-shadow: inset 0 0 14px rgba(255, 212, 59, 0.12); }
+.opp-board li.is-stale { opacity: 0.5; }
+.opp-rank { color: #5f7396; }
+.opp-sym { color: #fff3c4; font-family: "Silkscreen", monospace; }
+.opp-px, .opp-chg, .opp-rvol { font-variant-numeric: tabular-nums; text-align: right; }
+.opp-rvol { color: var(--cyan); }
+.opp-src { color: #5f7396; font-size: 0.8em; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opp-bar { position: relative; height: 0.6em; background: rgba(255, 255, 255, 0.04); }
+.opp-bar em { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(142, 160, 196, 0.4); }
+.opp-bar i { position: absolute; top: 0; bottom: 0; }
+.opp-bar i.up { background: var(--green); box-shadow: 0 0 8px rgba(24, 242, 122, 0.6); }
+.opp-bar i.down { background: var(--red); box-shadow: 0 0 8px rgba(255, 59, 92, 0.6); }
+
+/* News: catalyst wire */
+.news-holo { display: grid; grid-template-columns: 1fr 1.15fr; gap: 1em; height: 100%; min-height: 0; }
+.cat-card { padding: 0.7em 0.8em; border: 1px solid rgba(255, 77, 90, 0.45); background: rgba(255, 77, 90, 0.06); overflow: hidden; }
+.cat-card.idle { border-style: dashed; color: var(--muted); }
+.cat-card.danger { border-color: var(--red); box-shadow: inset 0 0 22px rgba(255, 59, 92, 0.25); }
+.cat-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; margin-bottom: 0.6em; }
+.cat-top b { font: 400 clamp(10px, 0.75vw, 18px)/1 "Press Start 2P", monospace; color: #fff; }
+.cat-tag { font-size: 0.78em; padding: 0.15em 0.45em; border: 1px solid rgba(142, 160, 196, 0.5); color: #c9d6ee; letter-spacing: 0.04em; }
+.cat-tag.ok { color: var(--green); border-color: var(--green); }
+.cat-tag.warn { color: var(--amber); border-color: var(--amber); }
+.cat-tag.bad { color: var(--red); border-color: var(--red); }
+.cat-fresh { margin-left: auto; color: var(--muted); font-size: 0.85em; }
+.sent-scale { position: relative; display: flex; justify-content: space-between; font-size: 0.72em; color: var(--muted); padding-top: 0.9em; margin-bottom: 0.6em;
+  background: linear-gradient(90deg, var(--red), #39445e 50%, var(--green)) top / 100% 0.45em no-repeat; }
+.sent-scale i { position: absolute; top: -0.25em; width: 3px; height: 0.95em; background: #fff; box-shadow: 0 0 8px #fff; transform: translateX(-50%); }
+.cat-card p { color: #dbe4f7; }
+.wire-list { list-style: none; display: flex; flex-direction: column; gap: 0.45em; overflow: hidden; }
+.wire-list li { display: grid; grid-template-columns: 4em 1fr; grid-template-rows: auto auto; column-gap: 0.6em; padding-left: 0.5em; border-left: 2px solid rgba(255, 77, 90, 0.5); }
+.wire-list li b { grid-row: span 2; color: var(--news); font-family: "Silkscreen", monospace; }
+.wire-list li span { color: #e6edfb; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.wire-list li em { font-style: normal; font-size: 0.8em; color: #5f7396; }
+
+/* Sentiment: crowd pulse */
+.pulse-holo { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 1.4em; height: 100%; min-height: 0; }
+.mood-dial { display: flex; flex-direction: column; gap: 0.3em; }
+.mood-dial strong { font: 400 clamp(22px, 2.3vw, 54px)/1 "Press Start 2P", monospace; color: #f2d9ff; text-shadow: 0 0 18px var(--sentiment); }
+.mood-dial span { font-family: "Silkscreen", monospace; color: var(--sentiment); letter-spacing: 0.08em; }
+.mood-scale { position: relative; height: 0.55em; margin: 0.4em 0; background: linear-gradient(90deg, var(--red), #4a3c64 50%, var(--green)); }
+.mood-scale i { position: absolute; top: -0.3em; width: 3px; height: 1.15em; background: #fff; box-shadow: 0 0 8px #fff; transform: translateX(-50%); }
+.mood-dial p { color: #c9d3ea; font-size: 0.92em; }
+.mention-list { list-style: none; display: flex; flex-direction: column; gap: 0.35em; justify-content: center; }
+.mention-list li { display: grid; grid-template-columns: 4.6em 1fr 3em 3.6em; gap: 0.6em; align-items: center; }
+.mention-list b { color: #e9d4ff; font-family: "Silkscreen", monospace; }
+.m-bar { height: 0.6em; background: rgba(255, 255, 255, 0.05); }
+.m-bar i { display: block; height: 100%; background: var(--sentiment); box-shadow: 0 0 8px rgba(192, 75, 255, 0.6); }
+.mention-list li.hot .m-bar i { background: var(--amber); box-shadow: 0 0 10px rgba(255, 159, 28, 0.8); }
+.m-num, .m-spike { text-align: right; font-variant-numeric: tabular-nums; }
+.m-spike { color: var(--muted); }
+.mention-list li.hot .m-spike { color: var(--amber); }
+
+/* Charts: big live chart projected on the holo wall, read-outs on the painted monitors */
+.cockpit-chart .chart-main {
+  left: 16.9% !important;
+  top: 4.4% !important;
+  width: 66.2% !important;
+  height: 34.4% !important;
+  z-index: 7;
+  background: rgba(4, 9, 18, 0.88) !important;
+  border: 0 !important;
+  clip-path: none !important;
+}
+.cockpit-chart .chart-main h3 { font-size: clamp(8px, 0.5vw, 12px) !important; }
+.cockpit-chart .chart-main .zoom-chart { height: calc(100% - 56px) !important; }
+.cockpit-chart .chart-left { left: 20.5% !important; top: 49.3% !important; width: 16.4% !important; height: 20.1% !important; clip-path: none !important; }
+.cockpit-chart .chart-side { left: 62.5% !important; top: 48.9% !important; width: 14.6% !important; height: 20.6% !important; clip-path: none !important; }
+.cockpit-chart .chart-left .zoom-scroll,
+.cockpit-chart .chart-side .zoom-scroll { font-size: clamp(9px, 0.56vw, 14px) !important; line-height: 1.35; }
+.panel-ticker { color: var(--cyan); font-family: "Silkscreen", monospace; margin-bottom: 0.25em; }
+
+/* Risk: budget band in the empty top of the vault room */
+.budget-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.8em; }
+.budget-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  padding: 0.55em 0.7em;
+  background: rgba(34, 229, 123, 0.05);
+  border: 1px solid rgba(34, 229, 123, 0.3);
+  min-width: 0;
+}
+.budget-tile > span { font-size: 0.78em; color: var(--muted); letter-spacing: 0.08em; }
+.budget-tile strong { font: 400 clamp(11px, 0.95vw, 22px)/1.2 "Press Start 2P", monospace; color: #d9ffe9; white-space: nowrap; }
+.budget-tile strong small { font-size: 0.6em; color: var(--muted); }
+.budget-tile em { font-style: normal; font-size: 0.8em; color: #6f86a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.budget-tile.hot { border-color: var(--red); background: rgba(255, 59, 92, 0.1); }
+.budget-tile.hot strong { color: #ffb3c0; }
+.b-meter { height: 0.5em; background: rgba(255, 255, 255, 0.06); }
+.b-meter i { display: block; height: 100%; background: var(--green); box-shadow: 0 0 8px rgba(24, 242, 122, 0.6); }
+.budget-tile.hot .b-meter i { background: var(--red); }
+.pips { display: flex; gap: 0.3em; }
+.pips i { flex: 1; height: 0.5em; background: rgba(255, 255, 255, 0.08); }
+.pips i.on { background: var(--cyan); box-shadow: 0 0 8px rgba(34, 211, 238, 0.7); }
+.budget-foot { margin-top: 0.6em; color: #7f93b5; font-size: 0.85em; }
+.risk-guard, .risk-exposure, .risk-vet { font-size: clamp(9px, 0.55vw, 13px) !important; }
+.risk-guard { left: 16% !important; top: 59.7% !important; width: 20.1% !important; height: 18.7% !important; }
+.risk-exposure { left: 38.3% !important; top: 59.7% !important; width: 22.5% !important; height: 9.6% !important; }
+.risk-vet { left: 63.4% !important; top: 59.4% !important; width: 20% !important; height: 19% !important; }
+.sim-row.win strong { color: var(--green); }
+.sim-row.loss strong { color: var(--red); }
+/* Kill switch sits ON the painted red button */
+.cockpit-vet .cockpit-kill {
+  position: absolute;
+  left: 60.6% !important;
+  top: 80.6% !important;
+  width: 11.8% !important;
+  height: 15.4% !important;
+  right: auto !important;
+  bottom: auto !important;
+  padding: 0 0 0.3em !important;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: transparent !important;
+  border: 2px solid transparent !important;
+  box-shadow: none !important;
+  color: #ffd0d8;
+  font: 400 clamp(6px, 0.42vw, 10px)/1 "Press Start 2P", monospace !important;
+  text-shadow: 0 0 6px #000, 0 0 2px #000;
+  z-index: 7;
+  cursor: pointer;
+  animation: none !important;
+}
+.cockpit-vet .cockpit-kill:hover,
+.cockpit-vet .cockpit-kill:focus-visible { border-color: var(--red) !important; box-shadow: 0 0 18px rgba(255, 59, 92, 0.6) !important; }
+
+/* Decision: overlays aligned to painted tiles, strip and wall screens */
+.cockpit-chief .decision-console { display: none !important; }
+.dec-overlay { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.dec-tile {
+  position: absolute;
+  top: 56.7%;
+  height: 12.8%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 0.35em;
+  background: rgba(2, 5, 12, 0.55);
+  font: 400 clamp(7px, 0.5vw, 12px)/1 "Press Start 2P", monospace;
+  color: rgba(220, 230, 250, 0.45);
+  transition: background 0.2s;
+}
+.dec-tile.t-act { left: 33%; width: 9.6%; }
+.dec-tile.t-wait { left: 44.8%; width: 10.3%; }
+.dec-tile.t-skip { left: 57.3%; width: 9.7%; }
+.dec-tile.on { background: transparent; color: #fff; }
+.dec-tile.t-act.on { box-shadow: 0 0 0 2px var(--green), 0 0 34px rgba(24, 242, 122, 0.75); text-shadow: 0 0 8px var(--green); }
+.dec-tile.t-act.on.sell { box-shadow: 0 0 0 2px var(--red), 0 0 34px rgba(255, 59, 92, 0.75); text-shadow: 0 0 8px var(--red); }
+.dec-tile.t-wait.on { box-shadow: 0 0 0 2px var(--amber), 0 0 34px rgba(255, 159, 28, 0.7); text-shadow: 0 0 8px var(--amber); }
+.dec-tile.t-skip.on { box-shadow: 0 0 0 2px var(--red), 0 0 34px rgba(255, 59, 92, 0.7); text-shadow: 0 0 8px var(--red); }
+.dec-strip {
+  position: absolute;
+  left: 31.1%;
+  top: 72.6%;
+  width: 37.8%;
+  height: 4.2%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0f1c;
+  color: var(--amber);
+  font: 400 clamp(7px, 0.55vw, 13px)/1 "Press Start 2P", monospace;
+  text-shadow: 0 0 8px rgba(255, 159, 28, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dec-strip.buy { color: var(--green); text-shadow: 0 0 8px rgba(24, 242, 122, 0.8); }
+.dec-strip.sell, .dec-strip.skip { color: #ff8396; text-shadow: 0 0 8px rgba(255, 59, 92, 0.6); }
+.dec-screen {
+  position: absolute;
+  padding: 0.6em 0.7em;
+  background: rgba(4, 8, 16, 0.92);
+  color: #dbe5f8;
+  font: 500 clamp(9px, 0.55vw, 13px)/1.35 "JetBrains Mono", monospace;
+  overflow: hidden;
+  border: 1px solid rgba(255, 140, 36, 0.35);
+}
+.dec-screen h4 { font: 400 clamp(6px, 0.42vw, 10px)/1.3 "Press Start 2P", monospace; color: var(--decision); margin-bottom: 0.5em; }
+.dec-call { left: 17.6%; top: 29.2%; width: 17.2%; height: 25.7%; }
+.dec-memory { left: 63.4%; top: 32.2%; width: 14.7%; height: 23%; }
+.conf-meter { position: relative; height: 0.6em; background: rgba(255, 255, 255, 0.07); }
+.conf-meter i { display: block; height: 100%; background: var(--amber); }
+.conf-meter i.ok { background: var(--green); box-shadow: 0 0 8px rgba(24, 242, 122, 0.6); }
+.conf-meter em { position: absolute; top: -0.25em; bottom: -0.25em; width: 2px; background: #fff; }
+.conf-line { margin: 0.35em 0; color: var(--muted); }
+.conf-line strong { color: #fff; }
+.dec-call ul { margin-top: 0.3em; padding-left: 1em; color: #ff9aab; }
+.dec-memory ol { list-style: none; display: flex; flex-direction: column; gap: 0.25em; }
+.dec-memory li { display: grid; grid-template-columns: 3.6em 1fr auto; gap: 0.4em; }
+.dec-memory li span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dec-memory li.win strong { color: var(--green); }
+.dec-memory li.loss strong { color: var(--red); }
+/* five input boxes painted at the top: readable live votes */
+.cockpit-chief .signal-box { top: 6.7% !important; height: 9.2% !important; display: flex !important; flex-direction: column; justify-content: center; align-items: center; gap: 0.2em; padding: 0 0.3em; text-align: center; }
+.cockpit-chief .box-01 { left: 24.2% !important; width: 8% !important; }
+.cockpit-chief .box-02 { left: 35% !important; width: 8% !important; }
+.cockpit-chief .box-03 { left: 45.9% !important; width: 8.2% !important; }
+.cockpit-chief .box-04 { left: 57.1% !important; width: 7.9% !important; }
+.cockpit-chief .box-05 { left: 67.9% !important; width: 8% !important; }
+.cockpit-chief .signal-box strong { font: 400 clamp(6px, 0.4vw, 10px)/1.2 "Press Start 2P", monospace !important; }
+.cockpit-chief .signal-box span { font: 600 clamp(9px, 0.58vw, 14px)/1.25 "JetBrains Mono", monospace !important; color: #f1f6ff !important; max-height: 2.6em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cockpit-chief .box-01 strong { color: var(--scout) !important; }
+.cockpit-chief .box-02 strong { color: var(--news) !important; }
+.cockpit-chief .box-03 strong { color: var(--sentiment) !important; }
+.cockpit-chief .box-04 strong { color: var(--charts) !important; }
+.cockpit-chief .box-05 strong { color: var(--risk) !important; }
+
+body.reduced-motion .holo-wall::after { animation: none; display: none; }
+@media (prefers-reduced-motion: reduce) { .holo-wall::after { display: none; } }
+/* v22 fixes: chart wall sits BEHIND the live chart; clipped monitor text fades instead of cutting mid-line */
+.holo-chart { z-index: 3; }
+.cockpit-live .glass-panel .zoom-scroll { mask-image: linear-gradient(180deg, #000 82%, transparent); -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent); }
+.opp-board { gap: 0.28em 1.4em; }
+.opp-board li { padding: 0.22em 0.5em; }

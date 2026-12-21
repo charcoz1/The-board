@@ -226,7 +226,7 @@
       const barSpan = Math.max(0.01, yMax - yMin);
       [levels.entry, levels.stop, levels.target].forEach((lvl) => {
         const v = num(lvl);
-        if (!v || v < yMin - barSpan * 2 || v > yMax + barSpan * 2) return;
+        if (!v || v < yMin - barSpan * 0.6 || v > yMax + barSpan * 0.6) return;
         yMin = Math.min(yMin, v);
         yMax = Math.max(yMax, v);
       });
@@ -345,10 +345,15 @@
     tagLevel(levels.entry, "#22d3ee", "ENTRY");
     tagLevel(levels.stop, "#ff6b81", "STOP");
     if (opts.axis) {
-      ctx.fillStyle = "#8ea0c4";
       ctx.font = "10px monospace";
-      ctx.fillText(yMax.toFixed(2), Math.max(4, w - 54), padTop);
-      ctx.fillText(yMin.toFixed(2), Math.max(4, w - 54), h - 6);
+      const axisX = Math.max(4, w - 54);
+      [[yMax, padTop], [yMin, h - 6]].forEach(([v, yy]) => {
+        const label = v.toFixed(2);
+        ctx.fillStyle = "rgba(5, 10, 20, 0.85)";
+        ctx.fillRect(axisX - 3, yy - 10, ctx.measureText(label).width + 6, 13);
+        ctx.fillStyle = "#8ea0c4";
+        ctx.fillText(label, axisX, yy);
+      });
       if (!wall) {
         ctx.fillStyle = "#ff9f1c";
         ctx.fillText(String(opts.timeframe || activeTf), padLeft, 16);
@@ -440,6 +445,11 @@
     c.fillRect(cx + Math.cos(nrad) * 50, cy + Math.sin(nrad) * 50, 5, 5);
   }
 
+  function similarTradeList() {
+    const raw = (live().vet || {}).similar_trades || cognition().similar_trades || [];
+    if (Array.isArray(raw)) return raw;
+    return (raw && Array.isArray(raw.trades)) ? raw.trades : [];
+  }
   function sentimentScore() {
     const social = live().social || {};
     const posts = social.posts || [];
@@ -742,7 +752,7 @@
   function chartHtml() {
     return `<section class="glass-panel chart-left"><h3>04 · LEVELS</h3><div class="zoom-scroll" id="chart-left-body"></div></section>
       <section class="glass-panel chart-main safe-head">
-        <h3>LIVE FULL-WICK · <span id="chart-tf-label">${activeTf}</span></h3>
+        <h3><span id="chart-ticker-label" class="accent-cyan">${escapeHtml(chartTicker())}</span> · LIVE FULL-WICK · <span id="chart-tf-label">${activeTf}</span></h3>
         <div class="tf-row" id="chart-tf-row">${TIMEFRAMES.map((tf) => `<button type="button" class="action-btn${tf === activeTf ? " active" : ""}" data-tf="${tf}">${tf}</button>`).join("")}</div>
         <canvas class="zoom-chart" id="chart-main" width="960" height="420"></canvas>
         <div id="chart-ohlc" class="ohlc-readout" hidden></div>
@@ -884,19 +894,24 @@
       target: sizeMatches ? sizeDesk.target : localLv.resistance,
     };
     drawCandles(document.getElementById("chart-main"), tickerBars, {
-      levels, axis: true, limit: 36, timeframe: activeTf, hover: hoverState.chart,
+      levels, axis: true, limit: 72, timeframe: activeTf, hover: hoverState.chart,
     });
     bindChartHover(document.getElementById("chart-main"), document.getElementById("chart-ohlc"));
+    const tickerLabel = document.getElementById("chart-ticker-label");
+    if (tickerLabel && tickerLabel.textContent !== ticker) tickerLabel.textContent = ticker;
     syncTfButtons();
     const see = (live().chart || {}).what_i_see || cognition().what_i_see || "Waiting for AJ chart read";
+    const readTicker = String(feat.ticker || cognition().ticker || "").toUpperCase();
     const verdict = ((cognition().outputs || {}).aj || {}).verdict || (live().chart || {}).agent_status || "LIVE";
     setHtml(document.getElementById("chart-left-body"), `
+      <p class="panel-ticker">${escapeHtml(ticker)} · ${escapeHtml(activeTf)} · BIG SCREEN</p>
       <p>SUPPORT ${num(levels.support).toFixed(2)}</p>
       <p>RESISTANCE ${num(levels.resistance).toFixed(2)}</p>
       <p>VWAP ${num(levels.vwap).toFixed(2)}</p>
       <p>LAST ${num(lastPx).toFixed(2)}</p>
     `);
     setHtml(document.getElementById("chart-side-body"), `
+      <p class="panel-ticker">AJ's last read${readTicker ? " · " + escapeHtml(readTicker) : ""}</p>
       <p class="what-i-see"><strong>what_i_see:</strong> ${escapeHtml(see)}</p>
       <p>RSI ${num(feat.rsi_14).toFixed(1)}</p>
       <p>MACD ${num(feat.macd || feat.macd_hist).toFixed(3)}</p>
@@ -917,8 +932,9 @@
     const kill = latest.kill_switch ? "ON" : "OFF";
     setHtml(document.getElementById("risk-guard-body"), `
       <p class="immutable">RISK LIMITS · IMMUTABLE · HUMAN-ONLY</p>
-      <p>MAX POSITION SIZE: 1%</p>
-      <p>MAX DAILY LOSS: 3%</p>
+      <p>MAX RISK / TRADE: 1% of equity</p>
+      <p>MAX DAILY LOSS: 3% · MAX OPEN: 5</p>
+      <p>MAX POSITION: 20% notional</p>
       <p>Kill Switch ${kill}</p>
       <p>1% risk $${num(size.risk_dollars).toFixed(2)} · shares ${escapeHtml(size.shares || size.size || 0)}</p>
       <p>${escapeHtml(size.size_label || "")}</p>
@@ -931,8 +947,12 @@
       <p>Day P&amp;L $${num(acct.day_pnl).toFixed(2)}</p>
       ${pos}
     `);
-    const similar = (vet.similar_trades || cognition().similar_trades || []).slice(0, 5);
-    let sim = similar.map((t, i) => `<div>${i + 1}. ${escapeHtml(t.ticker || t.symbol || t.trade_id || "trade")} ${escapeHtml(t.result || t.outcome || "")}</div>`).join("");
+    const similar = similarTradeList().slice(0, 5);
+    let sim = similar.map((t, i) => {
+      const r = Number(t.result_r);
+      const res = Number.isFinite(r) ? (r >= 0 ? "W " : "L ") + (r >= 0 ? "+" : "") + r.toFixed(2) + "R" : escapeHtml(t.result || t.outcome || "");
+      return `<div class="sim-row ${Number.isFinite(r) ? (r >= 0 ? "win" : "loss") : ""}">${i + 1}. ${escapeHtml(t.market || t.ticker || t.symbol || "trade")} · ${escapeHtml(String(t.setup_name || "").replace(/_/g, " ").toLowerCase())} · <strong>${res}</strong></div>`;
+    }).join("");
     if (!sim) sim = `<p>${escapeHtml((live().chief || {}).similar_trades_banner || cognition().similar_trades_banner || "0 similar past trades")}</p>`;
     setHtml(document.getElementById("risk-vet-body"), `
       <p>Tim vet score <strong>${vet.pass_count || 0}/${vet.total || 6} PASS</strong></p>
@@ -952,6 +972,18 @@
       chart: clipText((data.chart || {}).what_i_see || "levels", 16),
       vet: (data.vet || {}).verdict || "vet",
     };
+    // Prefer the setup Elijah is actually judging (active pipeline) over ambient desk feeds.
+    const pipe = latest.active_pipeline || {};
+    if (pipe.symbol) {
+      const a = pipe.anomaly || {};
+      const c = pipe.catalyst || {};
+      const pl = pipe.plan || {};
+      const rc = pipe.risk_check || null;
+      if (a.symbol) votes.size = a.symbol + " " + num(a.relative_volume).toFixed(1) + "x RVOL";
+      if (c.symbol) votes.news = String(c.catalyst_category || "none").toUpperCase() + " " + (num(c.sentiment_score) >= 0 ? "+" : "") + num(c.sentiment_score).toFixed(2);
+      if (pl.symbol) votes.chart = pl.direction + " " + num(pl.risk_reward_ratio).toFixed(1) + "R";
+      if (rc) votes.vet = rc.approved ? "APPROVE" : "BLOCK · " + clipText((rc.reasons || [])[0] || "", 18);
+    }
     document.querySelectorAll("#signal-boxes .signal-box").forEach((box) => {
       const key = box.getAttribute("data-signal");
       const vote = box.querySelector('[data-role="vote"]');
@@ -985,6 +1017,7 @@
     const desk = live()[id] || {};
     const stage = zoomBody.querySelector(".cockpit-stage");
     if (stage) stage.classList.toggle("agent-error", desk.agent_status === "ERROR");
+    if (typeof window.holoOnUpdate === "function") window.holoOnUpdate(id);
   }
 
   function bindZoomControls() {
@@ -1020,6 +1053,7 @@
       fillLive(id);
       zoomBuiltFor = id;
       bindZoomControls();
+      if (typeof window.holoOnBuild === "function") window.holoOnBuild(id, zoomBody.querySelector(".cockpit-stage"));
     }
     withPreservedScroll(() => updateZoomLive(id));
     highlightDock(id);
@@ -1212,6 +1246,9 @@
   window.floorOnPipeline = function () { triggerPackets(); };
   window.floorInspect = inspect;
   window.floorDeskMetric = deskMetric;
+  window.floorSimilarTrades = similarTradeList;
+  window.floorSentiment = sentimentScore;
+  window.floorDecisionCommand = decisionCommand;
   window.floorExciteBlob = exciteBlob;
   window.floorOpenZoom = openZoom;
   window.floorTradeFx = function () { triggerPackets(); };

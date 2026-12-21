@@ -198,3 +198,18 @@ def test_crew_layer_is_wired_and_cosmetic_only():
     # Cosmetic layer must never call order / kill-switch / rule-changing endpoints.
     for forbidden in ("/api/kill-switch", "/approve", "/promote", "/risk-limits", "method: \"POST\"", "method:'POST'"):
         assert forbidden not in crew
+
+
+def test_holo_walls_are_wired_and_read_only():
+    root = Path(__file__).resolve().parents[1] / "dashboard" / "static"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    holo = (root / "holo.js").read_text(encoding="utf-8")
+    floor = (root / "floor.js").read_text(encoding="utf-8")
+    assert html.index("crew.js?v=21") < html.index("holo.js?v=21")
+    assert "window.holoOnBuild" in floor and "window.holoOnUpdate" in floor
+    for title in ("OPPORTUNITY BOARD", "CATALYST WIRE", "CROWD PULSE", "RISK BUDGET", "ELIJAH'S CALL", "MEMORY"):
+        assert title in holo
+    for forbidden in ("fetch(", "/api/kill-switch", "/approve", "/promote", "/risk-limits"):
+        assert forbidden not in holo
+    # similar_trades arrives as {"trades": [...]}; the Risk cockpit must not assume a list.
+    assert "function similarTradeList()" in floor

@@ -450,6 +450,9 @@
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawChain(0.12);
 
+  window.crewCommsFor = function (id, limit) {
+    return comms.filter((c) => c.from === id || c.to === id).slice(0, limit || 3);
+  };
   window.crewSay = say;
   window.crewComms = pushComms;
 })();
