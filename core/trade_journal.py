@@ -23,7 +23,7 @@ APPROVED_SETUPS = (
     "RANGE_BREAKOUT",
 )
 EXIT_REASONS = ("stop", "target", "trailing", "manual", "time")
-MODES = ("paper", "live", "paper_test")  # paper_test = taken with the owner test switch (limits off)
+MODES = ("paper", "live", "paper_test", "paper_engine")  # paper_test = taken with the owner test switch (limits off)
 SIDES = ("BUY", "SELL")
 TRENDS = ("up", "down", "chop")
 SESSIONS = ("Asia", "London", "NY")

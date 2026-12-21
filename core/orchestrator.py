@@ -30,7 +30,8 @@ from core.desk_cognition import DeskCognition
 from core.event_bus import EventBus
 from core.learning_engine import LearningEngine
 from core.history_study import run_study
-from core.mutator import run as run_mutator
+from core.mutator import live_survivor, run as run_mutator
+from core.playbook import PLAYBOOK as _PLAYBOOK, signal_risk
 from core.playbook import PlaybookTracker, build_context, match_playbook, minutes_since_open, session_open_utc
 from core.risk_manager import RiskManager
 from models.schemas import (
@@ -38,6 +39,8 @@ from models.schemas import (
     DecisionRecord,
     EquityPoint,
     OrderExecutionResult,
+    SkepticVerdict,
+    TradePlan,
     VolumeAnomaly,
 )
 from notifications.telegram import TelegramNotifier
@@ -70,6 +73,9 @@ class TradingOrchestrator:
             Path(self.learning.db_path).with_name("playbook_demo.db" if settings.demo_mode else "playbook.db"),
             demo=settings.demo_mode,
         )
+        self._engine_cache: dict | None = None
+        self._engine_cache_at = 0.0
+        self._engine_last: dict = {}
         self.bus.playbook = self.playbook.snapshot(live_context=settings.playbook_live_context)
 
         # Strictly 4 specialized AI agents
@@ -636,6 +642,8 @@ class TradingOrchestrator:
             )
             matches = match_playbook(ctx)
             opened = self.playbook.record(matches, symbol=anomaly.symbol, price=anomaly.price, atr=anomaly.atr_14, bars=ctx["bars"], now=now)
+            if not is_demo and self.settings.engine_trading:
+                await self._engine_trade(anomaly, ctx, matches, mso)
             if publish:
                 await self.bus.update_pipeline(playbook=[m.to_dict() for m in matches])
             if opened or publish:
@@ -644,6 +652,74 @@ class TradingOrchestrator:
         except Exception as exc:
             logger.warning("Playbook observe skipped for %s: %s", getattr(anomaly, "symbol", "?"), exc)
             return []
+
+    async def _engine_trade(self, anomaly, ctx: dict, matches: list, mso: float) -> None:
+        """Place a PAPER bracket order when a live setup fits one of the engine's locked survivors.
+
+        Owner-enabled, paper account only. Still passes the deterministic risk gate
+        (kill switch, 1% risk cap, no duplicate position, buying power).
+        """
+        try:
+            mutations = self._engine_cache
+            if mutations is None or time.time() - self._engine_cache_at > 300:
+                mutations = self._engine_cache = self.playbook.mutations() or {}
+                self._engine_cache_at = time.time()
+            for match in matches:
+                cand = live_survivor(mutations, match, minutes_since_open=mso, rvol=float(ctx.get("rvol") or 0.0))
+                if not cand:
+                    continue
+                key = (cand["id"], anomaly.symbol)
+                if time.time() - self._engine_last.get(key, 0.0) < 1800:
+                    continue
+                price = float(anomaly.price)
+                sign = 1.0 if match.direction == "LONG" else -1.0
+                risk = signal_risk(ctx.get("bars") or [], price, float(anomaly.atr_14 or 0.0)) / 1.5 * float(cand["stop_mult"])
+                stop, target = round(price - sign * risk, 2), round(price + sign * risk * float(cand["target_r"]), 2)
+                if stop <= 0 or abs(price - stop) < 0.01 or abs(target - price) < 0.01:
+                    continue
+                account = await asyncio.to_thread(self.broker.get_account_snapshot)
+                shares, dollar_risk, risk_pct, notional = self.risk_manager.calculate_position_size(account.equity, price, stop)
+                strategy = next(s for s in _PLAYBOOK if s.id == cand["strategy_id"])
+                label = f"Alpha engine survivor #{cand['id']} ({cand['name']}: {cand['label']})"
+                plan = TradePlan(
+                    symbol=anomaly.symbol, direction=match.direction, entry_price=price, stop_loss=stop, take_profit=target,
+                    risk_per_share=abs(price - stop), reward_per_share=abs(target - price),
+                    risk_reward_ratio=round(abs(target - price) / abs(price - stop), 2),
+                    position_size=shares, dollar_risk=dollar_risk, risk_pct_of_equity=min(1.0, risk_pct), notional_value=notional,
+                    setup_type=strategy.approved_setup, tactician_notes=label[:500],
+                )
+                check = self.risk_manager.evaluate_trade(plan, account)
+                self._engine_last[key] = time.time()
+                side = "buy" if sign > 0 else "sell"
+                row = dict(candidate_id=cand["id"], name=cand["name"], symbol=anomaly.symbol, side=side, qty=shares, entry=price, stop=stop, target=target)
+                if not check.approved or shares <= 0:
+                    self.playbook.record_engine_order(**row, status="blocked", note="; ".join(check.reasons) or "size is zero")
+                    continue
+                verdict = SkepticVerdict(
+                    symbol=anomaly.symbol, command="BUY" if sign > 0 else "SELL", confidence=50,
+                    reasoning=f"Rule-based paper order, not a bot decision. {label}"[:1200],
+                )
+                execution = await asyncio.to_thread(self.broker.submit_bracket_order, plan, verdict)
+                self.playbook.record_engine_order(**row, status="placed" if execution.executed else "rejected", note=execution.error or execution.order_id or "")
+                if not execution.executed:
+                    continue
+                logger.info("ENGINE paper order: %s %s x%d (survivor #%s)", side, anomaly.symbol, shares, cand["id"])
+                self.risk_manager.record_trade_timestamp(anomaly.symbol)
+                self.learning.record_executed_trade(
+                    symbol=anomaly.symbol, market=anomaly.symbol, side=side,
+                    entry_price=float(execution.entry_price or price), qty=int(execution.qty or shares),
+                    setup_name=strategy.approved_setup, catalyst_verified=False,
+                    rvol=anomaly.relative_volume, volume_vs_avg=anomaly.relative_volume,
+                    risk_reward=plan.risk_reward_ratio, skeptic_confidence=50, chief_confidence=50,
+                    news_sentiment_score=0.0, social_score=0.0, vet_score=50.0,
+                    stop_loss=stop, take_profit=target, atr_14=anomaly.atr_14, change_pct=anomaly.change_pct,
+                    order_flow=anomaly.order_flow_bias, vwap_deviation_pct=anomaly.vwap_deviation_pct,
+                    timeframe="5m", mode="paper_engine", fees=0.0, slippage=0.0,
+                    prompt_versions=self.cognition.prompt_versions(),
+                )
+                return  # one engine order per symbol per pass
+        except Exception as exc:
+            logger.warning("Engine paper trade skipped for %s: %s", getattr(anomaly, "symbol", "?"), exc)
 
     async def _mark_playbook(self, prices: dict[str, float] | None = None, *, flatten: bool = False) -> None:
         """Mark open shadow signals to stop / target / time."""

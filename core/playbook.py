@@ -520,6 +520,11 @@ class PlaybookTracker:
                 """
             )
             conn.execute(
+                "CREATE TABLE IF NOT EXISTS engine_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, candidate_id INTEGER NOT NULL, "
+                "name TEXT NOT NULL, symbol TEXT NOT NULL, side TEXT NOT NULL, qty INTEGER NOT NULL, entry REAL NOT NULL, stop REAL NOT NULL, "
+                "target REAL NOT NULL, status TEXT NOT NULL, note TEXT)"
+            )
+            conn.execute(
                 "CREATE TABLE IF NOT EXISTS mutation_study (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL, updated_at TEXT NOT NULL)"
             )
             conn.execute(
@@ -671,6 +676,20 @@ class PlaybookTracker:
                 "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
                 (json.dumps(payload), _utc_now().isoformat()),
             )
+
+    def record_engine_order(self, **row: Any) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO engine_orders(ts, candidate_id, name, symbol, side, qty, entry, stop, target, status, note) "
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (_utc_now().isoformat(), int(row["candidate_id"]), str(row["name"]), str(row["symbol"]).upper(), str(row["side"]),
+                 int(row["qty"]), float(row["entry"]), float(row["stop"]), float(row["target"]), str(row["status"]), str(row.get("note") or "")[:300]),
+            )
+
+    def engine_orders(self, limit: int = 40) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM engine_orders ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+        return [dict(r) for r in rows]
 
     def mutations(self) -> dict[str, Any] | None:
         with self._connect() as conn:

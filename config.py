@@ -111,6 +111,10 @@ class Settings(BaseSettings):
 
     history_study_years: int = Field(default=3, ge=1, le=6, description="Years of 5-minute bars the history study replays")
     history_study_symbols: int = Field(default=12, ge=1, le=40, description="How many watchlist symbols the history study covers")
+    engine_paper_trading: bool = Field(
+        default=True,
+        description="Owner switch: the alpha engine's locked survivors place PAPER orders. Never active with real money.",
+    )
     paper_free_trading: bool = Field(
         default=True,
         description=(
@@ -120,6 +124,11 @@ class Settings(BaseSettings):
             "Ignored automatically the moment ALPACA_PAPER is false."
         ),
     )
+
+    @property
+    def engine_trading(self) -> bool:
+        """Engine orders exist only on the Alpaca paper account (never demo, never real money)."""
+        return bool(self.engine_paper_trading and self.alpaca_paper and not self.demo_mode)
 
     @property
     def free_trading(self) -> bool:

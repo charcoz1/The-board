@@ -147,5 +147,27 @@ def evaluate(signals: list[dict[str, Any]], *, n: int = 500, pause: Callable[[],
     }
 
 
+def live_survivor(mutations: dict[str, Any] | None, match: Any, *, minutes_since_open: float, rvol: float) -> dict[str, Any] | None:
+    """The best-ranked locked survivor whose filters fit a live playbook match, if any."""
+    from core.history_study import _time_bucket
+
+    bucket = _time_bucket(minutes_since_open)
+    locked = sorted(
+        (c for c in (mutations or {}).get("candidates", []) if c.get("status") == "locked"),
+        key=lambda c: c.get("slot", 99),
+    )
+    for c in locked:
+        if c["strategy_id"] != match.strategy_id:
+            continue
+        if c["direction"] != "both" and c["direction"] != match.direction:
+            continue
+        if c["window"] != "any" and c["window"] != bucket:
+            continue
+        if rvol < float(c["min_rvol"]) or (c["clean_only"] and match.traps):
+            continue
+        return c
+    return None
+
+
 def run(signals: list[dict[str, Any]], *, throttle: bool = True) -> dict[str, Any]:
     return evaluate(signals, pause=(lambda: time.sleep(0.003)) if throttle else None)

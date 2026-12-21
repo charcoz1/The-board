@@ -287,6 +287,8 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         tracker = orchestrator.playbook if orchestrator is not None else None
         data = (tracker.mutations() if tracker else None) or {"status": "not_run", "candidates": [], "tested": 0}
         hist = (tracker.history() if tracker else None) or {}
+        data["engine_trading"] = bool(settings.engine_trading)
+        data["orders"] = tracker.engine_orders() if tracker else []
         data["study"] = {k: hist.get(k) for k in ("status", "symbols", "symbols_total", "from", "to", "signals")}
         return JSONResponse(content=data)
 

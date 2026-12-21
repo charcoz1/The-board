@@ -68,6 +68,9 @@ body.engine-on, #engine { --en-mono: ui-monospace, "SF Mono", "JetBrains Mono", 
 .en-row .why { grid-column: 2 / 3; font-size: 0.8em; color: #6f6a4c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .en-row .tag { font-size: 0.74em; font-weight: 900; letter-spacing: 0.12em; align-self: center; }
 .en-row.killed .tag { color: var(--dn); } .en-row.kept .tag { color: var(--up); } .en-row.locked .tag { color: var(--y); }
+.en-row.tx { cursor: default; background: rgba(255, 214, 10, 0.05); }
+.en-row.tx .nm { color: #fff; font-weight: 700; }
+.en-row.tx.placed .tag { color: var(--y); } .en-row.tx.blocked .tag, .en-row.tx.rejected .tag { color: var(--dn); }
 .en-row.killed .nm { color: #9c977a; }
 
 .en-net { position: relative; }

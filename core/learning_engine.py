@@ -337,7 +337,7 @@ class LearningEngine:
         payload = {
             "trade_id": kwargs.get("trade_id") or uuid.uuid4().hex,
             "timestamp_utc": timestamp,
-            "mode": mode if mode in {"paper", "live", "paper_test"} else "paper",
+            "mode": mode if mode in {"paper", "live", "paper_test", "paper_engine"} else "paper",
             "market": str(kwargs.get("market") or kwargs.get("symbol") or "").upper(),
             "timeframe": kwargs.get("timeframe") or "5m",
             "setup_name": setup,

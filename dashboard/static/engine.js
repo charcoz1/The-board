@@ -96,9 +96,12 @@
       <span class="why">${esc(c.reason)} · train ${sgn(c.train.expectancy_r)}R (${c.train.trades}) · check ${sgn(c.check.expectancy_r)}R (${c.check.trades})</span></button>`).join("");
     let empty = "The mutator has not run yet. It starts by itself on the paper desk after the history study.";
     if (data && data.study && data.study.status === "running") empty = `History study running: ${(data.study.symbols || []).length} of ${num(data.study.symbols_total)} stocks replayed. The mutator runs right after.`;
-    html($("en-log"), rows || `<p class="mut" style="padding:0.7em">${empty}</p>`);
+    const orders = filter === "killed" ? [] : ((data && data.orders) || []).slice(0, 12).map((o) => `<div class="en-row tx ${esc(o.status)}">
+      <span class="id">${esc(String(o.ts).slice(11, 16))}</span><span class="nm">TX · ${esc(o.side.toUpperCase())} ${esc(o.symbol)} ×${num(o.qty)} @ $${num(o.entry).toFixed(2)}</span><span class="tag">${esc(o.status.toUpperCase())}</span>
+      <span class="why">survivor #${num(o.candidate_id)} ${esc(o.name)} · stop $${num(o.stop).toFixed(2)} · target $${num(o.target).toFixed(2)}${o.status !== "placed" && o.note ? ` · ${esc(o.note)}` : ""}</span></div>`).join("");
+    html($("en-log"), (orders + rows) || `<p class="mut" style="padding:0.7em">${empty}</p>`);
     const top = Object.entries((data && data.kill_reasons) || {}).sort((a, b) => b[1] - a[1])[0];
-    html($("en-logfoot"), `<span>${list.length} shown</span><span>${top ? `top kill reason: <b>${esc(top[0].split(" (")[0])}</b> ×${top[1]}` : ""}</span>`);
+    html($("en-logfoot"), `<span>${list.length} shown · paper orders <b class="${data && data.engine_trading ? "up" : "mut"}">${data && data.engine_trading ? "ON" : "OFF"}</b></span><span>${top ? `top kill reason: <b>${esc(top[0].split(" (")[0])}</b> ×${top[1]}` : ""}</span>`);
   }
   function card(c, pos, i) {
     if (!c) return `<div class="en-card ${pos} empty"><h3><i>${String(i).padStart(2, "0")}</i><span>Slot open</span></h3><p>Nothing has earned this slot. A variation must make money in training and again in the check period.</p></div>`;
@@ -115,13 +118,13 @@
     const L = locked(), st = S(), sel = cands().find((c) => c.id === selected);
     const show = [L[0], L[1], L[2]];
     if (sel && !show.includes(sel)) show[2] = sel;
-    const gate = `<div class="en-card c4 gate"><h3><i>!</i><span>Hard-coded risk gate</span></h3><p>Max 1% of the account at risk per trade. Kill switch ${st.kill_switch ? "TRIPPED" : "armed"}. Paper money only. The engine cannot change any of this.</p><div class="verdict mut">Survivors are suggestions. Only you can turn one into a live rule.</div></div>`;
+    const gate = `<div class="en-card c4 gate"><h3><i>!</i><span>Hard-coded risk gate</span></h3><p>Max 1% of the account at risk per trade. Kill switch ${st.kill_switch ? "TRIPPED" : "armed"}. Paper money only. The engine cannot change any of this.</p><div class="verdict mut">${data && data.engine_trading ? "Survivors place paper orders only. Real money needs your say-so." : "Survivors are not placing orders here."}</div></div>`;
     html($("en-cards"), card(show[0], "c1", 1) + card(show[1], "c2", 2) + (sel && show[2] === sel && !L.includes(sel) ? card(sel, "c3", sel.id).replace("en-card c3", "en-card c3 inspect") : card(show[2], "c3", 3)) + gate);
   }
   function renderTop() {
     const d = data || {}, st = S(), acct = st.account || {}, L = locked(), study = d.study || {};
     const pass = L.filter(sealedOk).length;
-    html($("en-sub"), `<i>●</i> ${st.mode === "DEMO" ? "DEMO" : "PAPER"} · strategy mutator · ${(study.symbols || []).length || "–"} stocks · ${esc(study.from || "–")} → ${esc(study.to || "–")}`);
+    html($("en-sub"), `<i>●</i> ${st.mode === "DEMO" ? "DEMO" : "PAPER"} · strategy mutator · ${data && data.engine_trading ? "survivors trading on paper" : "survivors not trading"} · ${(study.symbols || []).length || "–"} stocks · ${esc(study.from || "–")} → ${esc(study.to || "–")}`);
     html($("en-stats"), `
       <div class="en-stat"><small>TESTED</small><b>${num(d.tested)}<span> / 500</span></b></div>
       <div class="en-stat"><small>SURVIVORS</small><b>${L.length}<span> / 7</span></b></div>
