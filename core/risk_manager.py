@@ -88,20 +88,25 @@ class RiskManager:
         if self.kill_switch_active:
             reasons.append("Emergency kill switch is ACTIVE")
 
-        # 2. Daily loss circuit breaker (day_pnl_pct is negative when losing)
+        free = self.settings.free_trading  # owner paper-test switch; never true with real money
         daily_loss_pct = abs(min(0.0, account.day_pnl_pct))
-        if daily_loss_pct >= self.settings.max_daily_loss_pct:
-            reasons.append(
-                f"Daily loss circuit breaker triggered ({daily_loss_pct:.2f}% >= "
-                f"{self.settings.max_daily_loss_pct:.2f}% limit)"
-            )
-
-        # 3. Max open positions
         open_count = len(account.open_positions)
-        if open_count >= self.settings.max_open_positions:
-            reasons.append(
-                f"Max open positions reached ({open_count}/{self.settings.max_open_positions})"
-            )
+
+        if not free:
+            # 2. Daily loss circuit breaker (day_pnl_pct is negative when losing)
+            daily_loss_pct = abs(min(0.0, account.day_pnl_pct))
+            if daily_loss_pct >= self.settings.max_daily_loss_pct:
+                reasons.append(
+                    f"Daily loss circuit breaker triggered ({daily_loss_pct:.2f}% >= "
+                    f"{self.settings.max_daily_loss_pct:.2f}% limit)"
+                )
+
+            # 3. Max open positions
+            open_count = len(account.open_positions)
+            if open_count >= self.settings.max_open_positions:
+                reasons.append(
+                    f"Max open positions reached ({open_count}/{self.settings.max_open_positions})"
+                )
 
         # 4. Duplicate open position on same ticker
         open_symbols = {p.symbol.upper() for p in account.open_positions}
@@ -109,7 +114,7 @@ class RiskManager:
             reasons.append(f"Already holding an open position in {plan.symbol}")
 
         # 5. Ticker cooldown
-        if self.is_in_cooldown(plan.symbol, now=current_time):
+        if not free and self.is_in_cooldown(plan.symbol, now=current_time):
             reasons.append(
                 f"{plan.symbol} is in {self.settings.ticker_cooldown_minutes}m cooldown window"
             )
@@ -132,7 +137,7 @@ class RiskManager:
                 )
 
         # 7. Minimum Risk/Reward ratio
-        if plan.risk_reward_ratio < self.settings.min_risk_reward:
+        if not free and plan.risk_reward_ratio < self.settings.min_risk_reward:
             reasons.append(
                 f"Risk/Reward {plan.risk_reward_ratio:.2f} below minimum {self.settings.min_risk_reward:.2f}"
             )
@@ -140,7 +145,7 @@ class RiskManager:
         # 8. Day-trading session discipline: no fresh entries into the closing bell
         mtc = account.minutes_to_close
         cutoff = self.settings.no_new_entries_minutes_before_close
-        if mtc is not None and mtc <= cutoff:
+        if not free and mtc is not None and mtc <= cutoff:
             reasons.append(
                 f"Closing bell in {mtc:.0f}m — no new entries inside the final {cutoff}m"
             )

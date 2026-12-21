@@ -312,12 +312,13 @@ class SkepticAgent:
         """Hard programmatic guardrails — cannot be overridden by any LLM response."""
         override_reasons: list[str] = []
 
+        free = self.settings.free_trading  # owner paper-test switch; never true with real money
         if raw_command in ("BUY", "SELL"):
-            if confidence < self.settings.min_skeptic_confidence:
+            if not free and confidence < self.settings.min_skeptic_confidence:
                 override_reasons.append(
                     f"Confidence {confidence}% < minimum {self.settings.min_skeptic_confidence}%"
                 )
-            if plan.risk_reward_ratio < self.settings.min_risk_reward:
+            if not free and plan.risk_reward_ratio < self.settings.min_risk_reward:
                 override_reasons.append(
                     f"R:R {plan.risk_reward_ratio:.2f} < minimum {self.settings.min_risk_reward:.2f}"
                 )
@@ -327,7 +328,7 @@ class SkepticAgent:
                 )
             if plan.position_size <= 0:
                 override_reasons.append("Position size is 0 shares")
-            if raw_command == "BUY" and catalyst.dilution_or_offering_risk:
+            if not free and raw_command == "BUY" and catalyst.dilution_or_offering_risk:
                 override_reasons.append("Hard block: dilution/offering risk on BUY")
             if raw_command == "BUY" and plan.direction != "LONG":
                 override_reasons.append("Direction mismatch: BUY command vs SHORT plan")

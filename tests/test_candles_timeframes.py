@@ -113,7 +113,7 @@ def test_floor_markup_wires_all_timeframes_and_animation_hooks():
     js = client.get("/static/floor.js").text
     css = client.get("/static/styles.css").text
     assert 'data-room-tf="1h"' in html
-    assert "?v=26" in html
+    assert "?v=27" in html
     assert "/api/candles" in js
     assert "floorActiveTimeframe" in js
     assert "setActiveTimeframe" in js

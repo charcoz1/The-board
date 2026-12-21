@@ -86,6 +86,9 @@ class TradingOrchestrator:
             min_risk_reward=settings.min_risk_reward,
         )
         self._sync_learning_runtime()
+        self.bus.runtime["free_trading"] = self.settings.free_trading
+        if self.settings.free_trading:
+            logger.warning("PAPER TEST MODE: trade limits are OFF (owner switch PAPER_FREE_TRADING). Paper money only.")
         self._last_weekly_check = datetime.now(timezone.utc)
 
     def stop(self) -> None:
@@ -240,7 +243,7 @@ class TradingOrchestrator:
             await self._eod_flatten(account)
             await self._sleep_interruptible(min(60, self.settings.scan_interval_seconds))
             return
-        if mtc is not None and mtc <= self.settings.no_new_entries_minutes_before_close:
+        if not self.settings.free_trading and mtc is not None and mtc <= self.settings.no_new_entries_minutes_before_close:
             await self.bus.update_agent(
                 "volume_scanner",
                 "IDLE",
@@ -269,7 +272,8 @@ class TradingOrchestrator:
         held = {p.symbol.upper() for p in account.open_positions}
         tradeable = [
             a for a in anomalies
-            if a.symbol.upper() not in held and not self.risk_manager.is_in_cooldown(a.symbol)
+            if a.symbol.upper() not in held
+            and (self.settings.free_trading or not self.risk_manager.is_in_cooldown(a.symbol))
         ]
         if not tradeable:
             self.bus.record_scan_cycle(hit=False)
@@ -395,7 +399,7 @@ class TradingOrchestrator:
 
         # Deterministic Pre-Trade Risk Gate
         risk_check = self.risk_manager.evaluate_trade(plan, account)
-        if self.learning.drift_paused:
+        if self.learning.drift_paused and not self.settings.free_trading:
             risk_check.approved = False
             risk_check.reasons = list(risk_check.reasons) + [
                 "DRIFT PAUSED: live performance drifted below paper/backtest baseline"

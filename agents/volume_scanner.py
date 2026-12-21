@@ -151,7 +151,8 @@ class VolumeScannerAgent:
                 atr_14 = max(0.05, price * 0.02)
 
             rvol = current_vol / avg_vol
-            if rvol < self.settings.min_relative_volume:
+            rvol_floor = min(1.0, self.settings.min_relative_volume) if self.settings.free_trading else self.settings.min_relative_volume
+            if rvol < rvol_floor:
                 continue
 
             # Spread & order flow imbalance from latest quote
