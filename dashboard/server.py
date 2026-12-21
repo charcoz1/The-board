@@ -281,6 +281,16 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             return JSONResponse(content=snapshot)
         return JSONResponse(content=dict(event_bus.playbook or {}))
 
+    @app.get("/api/quant")
+    async def quant_report() -> JSONResponse:
+        """Read-only research report: trend, risk parity, formula signals, sizing, volatility, positioning."""
+        from core.quant import survivor_sizing
+
+        data = dict(orchestrator.quant_report) if orchestrator is not None else {"status": "not_run", "symbols": []}
+        if orchestrator is not None:
+            data["sizing"] = survivor_sizing(orchestrator.playbook.mutations())
+        return JSONResponse(content=data)
+
     @app.get("/api/playbook/mutations")
     async def playbook_mutations() -> JSONResponse:
         """Read-only: every tested rule variation with its kept / killed verdict."""

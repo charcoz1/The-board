@@ -108,3 +108,26 @@ body.engine-on, #engine { --en-mono: ui-monospace, "SF Mono", "JetBrains Mono", 
   .en-col { grid-template-rows: 22em 26em; } .en-net { height: 34em; }
   .en-card { position: static; width: auto; margin: 0.4em; } .en-net canvas { position: static; height: 20em; } .en-legend { position: static; transform: none; flex-wrap: wrap; padding: 0.4em; }
 }
+
+/* ---- research desk tab ---- */
+.en-net.research canvas, .en-net.research #en-cards, .en-net.research .en-legend { display: none; }
+.en-research { position: absolute; inset: 2.4em 0 0 0; display: grid; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); gap: 1em; padding: 0.8em 1em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a3410 transparent; }
+.en-research[hidden] { display: none; }
+.en-research h3 { font: 900 0.78em/1.2 var(--en-mono); letter-spacing: 0.14em; color: var(--y); margin: 0 0 0.5em; }
+.en-rs-side h3 { margin-top: 0.9em; }
+.en-table { width: 100%; border-collapse: collapse; font-size: 0.95em; }
+.en-table th, .en-table td { text-align: right; padding: 0.32em 0.5em; border-bottom: 1px solid #1c1a0c; white-space: nowrap; }
+.en-table thead th { font-size: 0.72em; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; font-weight: 500; border-bottom-color: var(--line); }
+.en-table th:first-child, .en-table td:first-child { text-align: left; }
+.en-table tbody th { color: #fff; font-weight: 900; }
+.en-table.sm { font-size: 0.86em; }
+.en-w { display: inline-block; width: 4.2em; height: 0.5em; background: #1a180b; border-radius: 0.25em; margin-right: 0.5em; vertical-align: middle; overflow: hidden; }
+.en-w i { display: block; height: 100%; background: var(--y); }
+.en-w.a i { background: #8f8a68; }
+.en-rs-note { font-size: 0.78em; color: var(--dim); margin-top: 0.6em; line-height: 1.45; }
+.en-kv { border: 1px solid var(--line); border-radius: 0.35em; padding: 0.45em 0.65em; margin-bottom: 0.5em; }
+.en-kv dt { font-size: 0.7em; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+.en-kv dd { font-size: 0.95em; }
+.en-kv dd small { display: block; font-size: 0.8em; color: var(--dim); }
+.en-kv b { color: #fff; } .en-kv b.up { color: var(--up); } .en-kv b.dn { color: var(--dn); }
+@media (max-width: 1100px) { .en-research { position: static; grid-template-columns: minmax(0, 1fr); } .en-table { display: block; overflow-x: auto; } }

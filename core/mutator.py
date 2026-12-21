@@ -31,6 +31,7 @@ MAX_LOCKED, MAX_LOCKED_PER_STRATEGY = 7, 2
 DIRECTIONS = (("both", "longs and shorts"), ("LONG", "longs only"), ("SHORT", "shorts only"))
 WINDOWS = (("any", "all day"), ("first_hour", "first hour"), ("midday", "midday"), ("last_2_hours", "last two hours"))
 RVOLS = ((0.0, "any volume"), (1.5, "volume 1.5x+"), (2.5, "volume 2.5x+"))
+TRENDS = (("any", "any trend"), ("with", "with the 1-3-12 month trend"), ("against", "against the trend"))
 CLEAN = ((False, "traps allowed"), (True, "clean setups only"))
 SHORT_NAMES = {"ORB_IN_PLAY": "ORB", "VWAP_RECLAIM": "VWAP reclaim", "SWEEP_REVERSAL": "Sweep reversal", "EMA9_PULLBACK": "9-EMA pullback"}
 
@@ -39,23 +40,23 @@ def build_candidates(n: int = 500, seed: int = 7) -> list[dict[str, Any]]:
     """A fixed, reproducible sample of the full variation grid (the plain originals always included)."""
     strategies = [s.id for s in PLAYBOOK if s.id not in UNTESTABLE]
     full = [
-        {"strategy_id": sid, "direction": d, "window": w, "min_rvol": rv, "clean_only": c, "grid": g}
-        for sid in strategies for d, _ in DIRECTIONS for w, _ in WINDOWS for rv, _ in RVOLS for c, _ in CLEAN
+        {"strategy_id": sid, "direction": d, "window": w, "min_rvol": rv, "clean_only": c, "trend": tr, "grid": g}
+        for sid in strategies for d, _ in DIRECTIONS for w, _ in WINDOWS for rv, _ in RVOLS for c, _ in CLEAN for tr, _ in TRENDS
         for g in range(len(GRID))
     ]
     base_grid = GRID.index((2.0, 1.5))
     originals = [c for c in full if c["direction"] == "both" and c["window"] == "any" and c["min_rvol"] == 0.0
-                 and not c["clean_only"] and c["grid"] == base_grid]
+                 and not c["clean_only"] and c["trend"] == "any" and c["grid"] == base_grid]
     rest = [c for c in full if c not in originals]
     random.Random(seed).shuffle(rest)
     picked = originals + rest[: max(0, n - len(originals))]
     for i, cand in enumerate(picked, start=1):
         target, stop = GRID[cand["grid"]]
-        labels = dict(DIRECTIONS)[cand["direction"]], dict(WINDOWS)[cand["window"]], dict(RVOLS)[cand["min_rvol"]], dict(CLEAN)[cand["clean_only"]]
+        labels = dict(DIRECTIONS)[cand["direction"]], dict(WINDOWS)[cand["window"]], dict(RVOLS)[cand["min_rvol"]], dict(CLEAN)[cand["clean_only"]], dict(TRENDS)[cand["trend"]]
         cand.update(
             id=i, target_r=target, stop_mult=stop, original=cand in originals,
             name=SHORT_NAMES.get(cand["strategy_id"], cand["strategy_id"]),
-            label=" · ".join([labels[0], labels[1], labels[2], labels[3], f"target {target:g}R", f"stop {stop:g}x"]),
+            label=" · ".join([labels[0], labels[1], labels[2], labels[3], labels[4], f"target {target:g}R", f"stop {stop:g}x"]),
         )
     return picked
 
@@ -100,17 +101,17 @@ def evaluate(signals: list[dict[str, Any]], *, n: int = 500, pause: Callable[[],
 
     results: list[dict[str, Any]] = []
     for cand in build_candidates(n):
-        g, d, w, rv, clean = cand["grid"], cand["direction"], cand["window"], cand["min_rvol"], cand["clean_only"]
+        g, d, w, rv, clean, tr = cand["grid"], cand["direction"], cand["window"], cand["min_rvol"], cand["clean_only"], cand["trend"]
         train, check, sealed = [], [], []
         for s in by_strategy.get(cand["strategy_id"], ()):
             if (d != "both" and s["direction"] != d) or (w != "any" and s["bucket"] != w):
                 continue
-            if s["rvol"] < rv or (clean and s["traps"]):
+            if s["rvol"] < rv or (clean and s["traps"]) or (tr != "any" and s.get("trend", "flat") != tr):
                 continue
             (train if s["day"] < train_end else check if s["day"] < check_end else sealed).append(s["grid"][g])
         t, c, z = _score(train), _score(check), _score(sealed)
         status, reason = _verdict(t, c, sample_scale)
-        results.append({**{k: cand[k] for k in ("id", "strategy_id", "name", "label", "direction", "window", "min_rvol", "clean_only", "target_r", "stop_mult", "original")},
+        results.append({**{k: cand[k] for k in ("id", "strategy_id", "name", "label", "direction", "window", "min_rvol", "clean_only", "trend", "target_r", "stop_mult", "original")},
                         "train": t, "check": c, "sealed": z, "status": status, "reason": reason})
         if pause:
             pause()
@@ -147,7 +148,7 @@ def evaluate(signals: list[dict[str, Any]], *, n: int = 500, pause: Callable[[],
     }
 
 
-def live_survivor(mutations: dict[str, Any] | None, match: Any, *, minutes_since_open: float, rvol: float) -> dict[str, Any] | None:
+def live_survivor(mutations: dict[str, Any] | None, match: Any, *, minutes_since_open: float, rvol: float, trend: int = 0) -> dict[str, Any] | None:
     """The best-ranked locked survivor whose filters fit a live playbook match, if any."""
     from core.history_study import _time_bucket
 
@@ -165,6 +166,11 @@ def live_survivor(mutations: dict[str, Any] | None, match: Any, *, minutes_since
             continue
         if rvol < float(c["min_rvol"]) or (c["clean_only"] and match.traps):
             continue
+        want = c.get("trend", "any")
+        if want != "any":
+            sign = 1 if match.direction == "LONG" else -1
+            if not trend or (want == "with") != (trend == sign):
+                continue
         return c
     return None
 

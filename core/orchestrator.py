@@ -31,6 +31,7 @@ from core.event_bus import EventBus
 from core.learning_engine import LearningEngine
 from core.history_study import run_study
 from core.mutator import live_survivor, run as run_mutator
+from core import quant
 from core.playbook import PLAYBOOK as _PLAYBOOK, signal_risk
 from core.playbook import PlaybookTracker, build_context, match_playbook, minutes_since_open, session_open_utc
 from core.risk_manager import RiskManager
@@ -73,6 +74,7 @@ class TradingOrchestrator:
             Path(self.learning.db_path).with_name("playbook_demo.db" if settings.demo_mode else "playbook.db"),
             demo=settings.demo_mode,
         )
+        self.quant_report: dict = {"status": "not_run", "symbols": []}
         self._engine_cache: dict | None = None
         self._engine_cache_at = 0.0
         self._engine_last: dict = {}
@@ -127,6 +129,7 @@ class TradingOrchestrator:
             await self.bus.push_account(self.demo_feed.get_account_snapshot())
             await self.bus.push_learning_summary(self.learning.summary())
 
+        self._quant_task = asyncio.create_task(self._quant_loop())
         if not self.settings.demo_mode:
             self._history_task = asyncio.create_task(self.run_history_study())
 
@@ -653,6 +656,24 @@ class TradingOrchestrator:
             logger.warning("Playbook observe skipped for %s: %s", getattr(anomaly, "symbol", "?"), exc)
             return []
 
+    async def _quant_loop(self) -> None:
+        """Refresh the research report (trend, risk parity, alphas, volatility, positioning) every 30 minutes."""
+        while not self._stop_event.is_set():
+            try:
+                symbols = list(self.settings.watchlist_symbols)[:20]
+                report = await asyncio.to_thread(quant.gather, symbols, self.playbook.mutations())
+                if report.get("status") == "done":
+                    self.quant_report = report
+            except Exception as exc:
+                logger.warning("Research refresh failed: %s", exc)
+            await self._sleep_interruptible(1800)
+
+    def _quant_trend(self, symbol: str) -> int:
+        for row in self.quant_report.get("symbols") or []:
+            if row["symbol"] == symbol:
+                return {"up": 1, "down": -1}.get(row["trend"]["label"], 0)
+        return 0
+
     async def _engine_trade(self, anomaly, ctx: dict, matches: list, mso: float) -> None:
         """Place a PAPER bracket order when a live setup fits one of the engine's locked survivors.
 
@@ -665,7 +686,8 @@ class TradingOrchestrator:
                 mutations = self._engine_cache = self.playbook.mutations() or {}
                 self._engine_cache_at = time.time()
             for match in matches:
-                cand = live_survivor(mutations, match, minutes_since_open=mso, rvol=float(ctx.get("rvol") or 0.0))
+                cand = live_survivor(mutations, match, minutes_since_open=mso, rvol=float(ctx.get("rvol") or 0.0),
+                                     trend=self._quant_trend(anomaly.symbol))
                 if not cand:
                     continue
                 key = (cand["id"], anomaly.symbol)
@@ -679,6 +701,11 @@ class TradingOrchestrator:
                     continue
                 account = await asyncio.to_thread(self.broker.get_account_snapshot)
                 shares, dollar_risk, risk_pct, notional = self.risk_manager.calculate_position_size(account.equity, price, stop)
+                # Thorp: scale down to quarter-Kelly from the sealed record; a probe size when no edge is proven.
+                sizing = next((s for s in quant.survivor_sizing(mutations) if s["id"] == cand["id"]), None)
+                risk_frac = min(1.0, (sizing["engine_risk_pct"] if sizing else quant.PROBE_RISK_PCT) / max(risk_pct, 1e-9)) if risk_pct > 0 else 0.0
+                shares = int(shares * risk_frac)
+                dollar_risk, risk_pct, notional = round(shares * abs(price - stop), 2), round(risk_pct * risk_frac, 4), round(shares * price, 2)
                 strategy = next(s for s in _PLAYBOOK if s.id == cand["strategy_id"])
                 label = f"Alpha engine survivor #{cand['id']} ({cand['name']}: {cand['label']})"
                 plan = TradePlan(

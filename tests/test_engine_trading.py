@@ -22,7 +22,8 @@ def _settings(**kw):
 
 CAND = {"id": 55, "slot": 1, "status": "locked", "strategy_id": "SWEEP_REVERSAL", "name": "Sweep reversal",
         "label": "shorts only", "direction": "SHORT", "window": "any", "min_rvol": 1.5, "clean_only": False,
-        "target_r": 3.0, "stop_mult": 2.5}
+        "target_r": 3.0, "stop_mult": 2.5, "trend": "any",
+        "sealed": {"win_rate": 55.0, "profit_factor": 1.5, "trades": 80}}
 MUT = {"candidates": [CAND, dict(CAND, id=9, status="killed", direction="LONG")]}
 
 
@@ -46,10 +47,10 @@ def test_only_locked_survivors_whose_filters_fit_can_trade():
     assert live_survivor(None, _match(), minutes_since_open=200, rvol=2.0) is None
 
 
-def _desk(tmp_path, *, kill=False):
+def _desk(tmp_path, *, kill=False, mut=None):
     settings = _settings(alpaca_paper=True)
     tracker = PlaybookTracker(tmp_path / "pb.db")
-    tracker.save_mutations(MUT)
+    tracker.save_mutations(mut or MUT)
     risk = RiskManager(settings)
     if kill:
         risk.activate_kill_switch("test")
@@ -67,7 +68,7 @@ def _desk(tmp_path, *, kill=False):
         settings=settings, playbook=tracker, risk_manager=risk, _engine_cache=None, _engine_cache_at=0.0, _engine_last={},
         broker=SimpleNamespace(get_account_snapshot=lambda: account, submit_bracket_order=submit),
         learning=SimpleNamespace(record_executed_trade=lambda **kw: journal.append(kw)),
-        cognition=SimpleNamespace(prompt_versions=lambda: {}),
+        cognition=SimpleNamespace(prompt_versions=lambda: {}), _quant_trend=lambda sym: 0,
     )
     anomaly = SimpleNamespace(symbol="NVDA", price=100.0, atr_14=4.0, relative_volume=2.0, change_pct=1.0,
                               order_flow_bias="neutral", vwap_deviation_pct=0.5)
@@ -88,6 +89,14 @@ def test_survivor_places_a_sized_paper_bracket_order(tmp_path):
     # same survivor + symbol is not re-sent inside 30 minutes
     asyncio.run(TradingOrchestrator._engine_trade(desk, anomaly, ctx, [_match()], 205))
     assert len(sent) == 1
+
+
+def test_survivor_without_a_proven_edge_trades_probe_size_only(tmp_path):
+    weak = {"candidates": [dict(CAND, sealed={"win_rate": 38.0, "profit_factor": 0.7, "trades": 80})]}
+    desk, anomaly, ctx, sent, journal, tracker = _desk(tmp_path, mut=weak)
+    asyncio.run(TradingOrchestrator._engine_trade(desk, anomaly, ctx, [_match()], 200))
+    plan = sent[0][0]
+    assert 0 < plan.dollar_risk <= 100.0 and plan.risk_pct_of_equity <= 0.1001      # 0.10% of $100k
 
 
 def test_kill_switch_blocks_engine_orders(tmp_path):

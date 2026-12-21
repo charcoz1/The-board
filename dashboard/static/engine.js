@@ -27,7 +27,8 @@
       <section class="en-panel"><div class="en-head"><b>Mutation log</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="all" class="on">All</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div></section>
     </div>
     <section class="en-panel en-net"><canvas id="en-canvas" aria-hidden="true"></canvas>
-      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><b>Strategy mutation network</b><span id="en-nethead"></span></div>
+      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button></div><span id="en-nethead"></span></div>
+      <div class="en-research" id="en-research" hidden></div>
       <div id="en-cards"></div>
       <div class="en-legend"><span><i style="background:#ffd60a"></i>locked</span><span><i style="background:#3ddc84"></i>kept</span><span><i style="background:#5a5636"></i>killed</span><span>each dot is one tested rule variation</span></div>
     </section>
@@ -52,7 +53,45 @@
   if (actions) actions.insertBefore(btn, actions.firstChild);
 
   // ---- data
-  let data = null, filter = "all", selected = null;
+  let data = null, filter = "all", selected = null, quant = null, view = "net";
+  try { view = localStorage.getItem("deskEngineView") === "research" ? "research" : "net"; } catch (e) { /* ignore */ }
+  async function loadQuant() {
+    try {
+      const r = await fetch("/api/quant", { cache: "no-store" });
+      if (r.ok) { quant = await r.json(); renderResearch(); }
+    } catch (e) { /* keep last good */ }
+  }
+  function renderResearch() {
+    const node = $("en-research"), q = quant || {};
+    root.querySelectorAll("#en-views button").forEach((b) => b.classList.toggle("on", b.dataset.v === view));
+    node.hidden = view !== "research";
+    root.querySelector(".en-net").classList.toggle("research", view === "research");
+    if (view !== "research") return;
+    if (!(q.symbols || []).length) { html(node, `<p class="mut" style="padding:1em">Research report is loading (daily prices, VIX and futures positioning). It refreshes every 30 minutes.</p>`); return; }
+    const pctCell = (v) => (v == null ? `<td class="mut">–</td>` : `<td class="${cls(v)}">${sgn(v, 1)}%</td>`);
+    const arrow = { up: "▲ UP", down: "▼ DOWN", mixed: "◆ MIXED" };
+    const rows = q.symbols.map((s) => `<tr><th>${esc(s.symbol)}</th><td>$${num(s.price).toFixed(2)}</td>${pctCell(s.trend.returns["1m"])}${pctCell(s.trend.returns["3m"])}${pctCell(s.trend.returns["12m"])}
+      <td class="${s.trend.label === "up" ? "up" : s.trend.label === "down" ? "dn" : "mut"}"><b>${arrow[s.trend.label]}</b></td><td>${num(s.vol_pct).toFixed(0)}%</td>
+      <td><span class="en-w"><i style="width:${Math.min(100, num(s.weight_pct) * 5)}%"></i></span>${num(s.weight_pct).toFixed(1)}%</td>
+      <td>${s.alpha ? `<span class="en-w a"><i style="width:${num(s.alpha.composite) * 100}%"></i></span>${num(s.alpha.composite).toFixed(2)}` : "–"}</td></tr>`).join("");
+    const v = q.volatility || {}, b = q.breadth || {};
+    const pos = Object.entries(q.positioning || {}).filter((e) => e[1]).map(([name, p]) => `<div class="en-kv"><dt>${esc(name)} · week of ${esc(p.date)}</dt>
+      <dd>Asset managers <b class="${cls(p.asset_managers_net_pct)}">${sgn(p.asset_managers_net_pct, 1)}%</b> of open interest <small>higher than ${p.asset_managers_percentile}% of the last ${p.weeks} weeks</small></dd>
+      <dd>Hedge funds <b class="${cls(p.leveraged_funds_net_pct)}">${sgn(p.leveraged_funds_net_pct, 1)}%</b> <small>higher than ${p.leveraged_funds_percentile}% of the last ${p.weeks} weeks</small></dd></div>`).join("");
+    const sizing = (q.sizing || []).map((s) => `<tr><th>#${s.id} ${esc(s.name)}</th><td>${num(s.win_rate).toFixed(0)}%</td><td>${num(s.payoff).toFixed(2)}</td><td>${num(s.full_pct).toFixed(1)}%</td><td class="${s.probe ? "dn" : "up"}"><b>${num(s.engine_risk_pct).toFixed(2)}%</b>${s.probe ? " probe" : ""}</td></tr>`).join("");
+    html(node, `
+      <div class="en-rs-main"><h3>TREND, RISK AND SIGNALS · LOOKBACKS = 1, 3, 12 MONTHS</h3>
+        <table class="en-table"><thead><tr><th>Stock</th><th>Price</th><th>1 mo</th><th>3 mo</th><th>12 mo</th><th>Trend</th><th>Volatility</th><th>Risk-parity weight</th><th>Formula score</th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="en-rs-note">Trend is the direction of the 1, 3 and 12 month returns together (time-series momentum). Risk-parity weight gives each stock equal risk: calmer stocks get more. Formula score ranks four published WorldQuant formulas across these stocks (1 is highest). These are measurements, not predictions.</p></div>
+      <div class="en-rs-side">
+        <div class="en-kv"><dt>Market trend breadth</dt><dd><b class="up">${num(b.up)}</b> up · <b class="dn">${num(b.down)}</b> down · ${num(b.total) - num(b.up) - num(b.down)} mixed, of ${num(b.total)}</dd></div>
+        ${v.available ? `<div class="en-kv"><dt>Volatility</dt><dd>VIX <b>${num(v.vix).toFixed(1)}</b> (${esc(v.level)})${v.vix3m ? ` · 3-month ${num(v.vix3m).toFixed(1)}` : ""}</dd>${v.term ? `<dd><small>Ratio ${num(v.ratio).toFixed(2)}: ${esc(v.term)}</small></dd>` : ""}</div>` : ""}
+        ${pos ? `<h3>FUTURES POSITIONING (CFTC, WEEKLY)</h3>${pos}` : ""}
+        <h3>POSITION SIZING (KELLY, QUARTER SIZE, MAX 1%)</h3>
+        ${sizing ? `<table class="en-table sm"><thead><tr><th>Survivor</th><th>Won</th><th>Win/loss</th><th>Full Kelly</th><th>Engine risks</th></tr></thead><tbody>${sizing}</tbody></table><p class="en-rs-note">Based on each survivor's sealed months only. No proven edge means Kelly says risk nothing, so the engine uses a 0.10% probe size just to keep collecting evidence.</p>` : `<p class="en-rs-note">No survivors to size yet.</p>`}
+        ${(q.not_covered || []).map((t) => `<p class="en-rs-note">Not covered: ${esc(t)}</p>`).join("")}
+      </div>`);
+  }
   const cands = () => (data && data.candidates) || [];
   const locked = () => cands().filter((c) => c.status === "locked").sort((a, b) => a.slot - b.slot);
   const sealedOk = (c) => c.sealed.trades >= 20 && c.sealed.expectancy_r > 0;
@@ -146,10 +185,12 @@
   }
   function render() {
     if (!document.body.classList.contains("engine-on")) return;
-    renderTop(); renderTape(); renderLog(); renderCards();
+    renderTop(); renderTape(); renderLog(); renderCards(); renderResearch();
   }
 
   root.addEventListener("click", (e) => {
+    const vb = e.target.closest("#en-views button");
+    if (vb) { view = vb.dataset.v; try { localStorage.setItem("deskEngineView", view); } catch (err) { /* ignore */ } renderResearch(); if (view === "net") size(); return; }
     const tab = e.target.closest("#en-tabs button");
     if (tab) { filter = tab.dataset.f; root.querySelectorAll("#en-tabs button").forEach((b) => b.classList.toggle("on", b === tab)); renderLog(); return; }
     const row = e.target.closest("[data-id]");
@@ -236,8 +277,8 @@
   let stored = null;
   try { stored = localStorage.getItem("deskEngine"); } catch (e) { /* ignore */ }
   setEngine(stored !== "0");
-  load();
-  setInterval(load, 30000);
+  load(); loadQuant();
+  setInterval(load, 30000); setInterval(loadQuant, 120000);
   setInterval(render, 2000);
   requestAnimationFrame(frame);
 })();

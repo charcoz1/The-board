@@ -21,6 +21,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable
 
+from core.quant import trend_sign
 from core.playbook import NY_TZ, PLAYBOOK, TARGET_R, match_playbook, signal_risk
 
 SESSION_START_MIN = 9 * 60 + 30
@@ -110,7 +111,9 @@ def study_symbol(symbol: str, bars: Iterable[dict[str, Any]], *, pause: Callable
     cum_profiles: list[list[float]] = []   # prior days' cumulative volume by bar index
     day_ranges: list[float] = []           # prior days' true ranges (daily ATR)
     prev_close = 0.0
+    daily_closes: list[float] = []         # prior sessions only (no look-ahead)
     for day, rows in sessions:
+        day_trend = trend_sign(daily_closes)
         cum, running = [], 0.0
         for r in rows:
             running += r["volume"]
@@ -171,6 +174,7 @@ def study_symbol(symbol: str, bars: Iterable[dict[str, Any]], *, pause: Callable
                         {"day": day, "symbol": symbol, "strategy_id": sid, "direction": m.direction,
                          "traps": [t for t in m.traps if t not in UNTESTABLE_TRAPS],
                          "bucket": _time_bucket(bar["mso"]), "exit": reason, "rvol": round(ctx["rvol"], 2),
+                         "trend": "flat" if not day_trend else ("with" if day_trend == sign else "against"),
                          "grid": _exit_grid(rows, k, price, sign, risk),
                          "result_r": round(result - price * COST_PCT / risk, 4)}
                     )
@@ -182,6 +186,7 @@ def study_symbol(symbol: str, bars: Iterable[dict[str, Any]], *, pause: Callable
             tr = max(tr, abs(day_high - prev_close), abs(day_low - prev_close))
         day_ranges.append(tr)
         prev_close = rows[-1]["close"]
+        daily_closes.append(prev_close)
     return signals
 
 
