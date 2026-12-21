@@ -457,6 +457,11 @@ class TradingOrchestrator:
                     order_id=f"DEMO-{uuid.uuid4().hex[:8].upper()}",
                     status="filled_simulated",
                 )
+            elif anomaly.symbol.upper() in await asyncio.to_thread(self.broker.pending_order_symbols):
+                execution = OrderExecutionResult(
+                    executed=False, symbol=anomaly.symbol, status="skipped_order_pending",
+                    error="An order for this stock is already working (possibly the engine's); not adding another.",
+                )
             else:
                 execution = await asyncio.to_thread(self.broker.submit_bracket_order, plan, verdict)
                 if execution.executed:
@@ -722,6 +727,9 @@ class TradingOrchestrator:
                 if not check.approved or shares <= 0:
                     self.playbook.record_engine_order(**row, status="blocked", note="; ".join(check.reasons) or "size is zero")
                     continue
+                if anomaly.symbol.upper() in await asyncio.to_thread(self.broker.pending_order_symbols):
+                    self.playbook.record_engine_order(**row, status="blocked", note="an order for this stock is already working")
+                    continue
                 verdict = SkepticVerdict(
                     symbol=anomaly.symbol, command="BUY" if sign > 0 else "SELL", confidence=50,
                     reasoning=f"Rule-based paper order, not a bot decision. {label}"[:1200],
@@ -844,9 +852,13 @@ class TradingOrchestrator:
         prices = {p.symbol.upper(): float(p.current_price) for p in live_account.open_positions}
         prices.update(self._last_position_prices)
         fill_reasons: dict[str, str] = {}
+        waiting: set[str] = set()
         if not is_demo:
             # Real exit fills from the broker beat the last price we happened to see.
             held = {p.symbol.upper() for p in live_account.open_positions}
+            # A trade whose entry order is still working has not closed: it has not opened yet.
+            waiting = await asyncio.to_thread(self.broker.pending_order_symbols)
+            held |= waiting
             gone = [
                 t for t in self.learning.open_trades
                 if str(t.get("market") or t.get("symbol") or "").upper() not in held
@@ -859,7 +871,7 @@ class TradingOrchestrator:
                         fill_reasons[sym] = fill["reason"]
         flattened_today = self._eod_flatten_date == datetime.now(timezone.utc).date().isoformat()
         closed = self.learning.reconcile_closed_positions(
-            open_symbols=[p.symbol for p in live_account.open_positions],
+            open_symbols=[p.symbol for p in live_account.open_positions] + sorted(waiting),
             price_by_symbol=prices,
             fallback_reason="time" if flattened_today else "manual",
             reason_by_symbol=fill_reasons,

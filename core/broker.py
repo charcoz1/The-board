@@ -183,6 +183,20 @@ class AlpacaPaperBroker:
         )
 
 
+    def pending_order_symbols(self) -> set[str]:
+        """Symbols with a working (not yet filled or closed) order. Empty on any failure."""
+        if not self._client:
+            return set()
+        try:
+            from alpaca.trading.enums import QueryOrderStatus
+            from alpaca.trading.requests import GetOrdersRequest
+
+            orders = self._client.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, limit=500))
+            return {str(getattr(o, "symbol", "")).upper() for o in orders or [] if getattr(o, "symbol", None)}
+        except Exception as exc:
+            logger.warning("Could not read working orders from the broker: %s", exc)
+            return set()
+
     def exit_fills(self, trades: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         """Real exit fill (price + reason) for journaled trades whose position is gone. Never raises."""
         if not self._client or not trades:
@@ -215,6 +229,11 @@ class AlpacaPaperBroker:
                 fill = pick_exit_fill(orders, str(trade.get("side") or "BUY"), opened_at)
                 if fill:
                     out[symbol] = fill
+                elif not entry_filled(orders, str(trade.get("side") or "BUY"), opened_at):
+                    # The entry limit order expired or was cancelled without filling: no real trade happened.
+                    entry = float(trade.get("entry_price") or 0.0)
+                    if entry > 0:
+                        out[symbol] = {"price": entry, "reason": "unfilled", "filled_at": None}
         except Exception as exc:
             logger.warning("Could not read exit fills from the broker (using last seen price): %s", exc)
         return out
@@ -265,6 +284,17 @@ def pick_exit_fill(orders: Any, entry_side: str, opened_at: datetime | None) -> 
             reason = "target" if kind == "limit" else ("stop" if kind.startswith("stop") else None)
             best = (filled_at, {"price": float(price), "reason": reason, "filled_at": filled_at.isoformat()})
     return best[1] if best else None
+
+
+def entry_filled(orders: Any, entry_side: str, opened_at: datetime | None) -> bool:
+    """True when some order on the entry side filled after the trade was journaled."""
+    want = "buy" if str(entry_side).upper() in ("BUY", "LONG") else "sell"
+    for order in _flatten_orders(orders):
+        side = str(getattr(getattr(order, "side", None), "value", getattr(order, "side", ""))).lower()
+        filled_at = getattr(order, "filled_at", None)
+        if side == want and filled_at and (not opened_at or filled_at > opened_at - timedelta(minutes=5)):
+            return True
+    return False
 
 
 def minutes_until(when: object) -> float | None:

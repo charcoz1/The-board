@@ -107,3 +107,43 @@ def test_test_mode_trades_are_labelled_separately():
     assert "paper_test" in MODES
     src = open("core/orchestrator.py").read()
     assert 'mode="paper_test" if self.settings.free_trading' in src
+
+
+def _broker(orders_closed, orders_open=()):
+    from core.broker import AlpacaPaperBroker
+
+    broker = AlpacaPaperBroker.__new__(AlpacaPaperBroker)
+
+    def get_orders(req):
+        return list(orders_open) if "open" in str(req.status).lower() else list(orders_closed)
+
+    broker._client = SimpleNamespace(get_orders=get_orders)
+    return broker
+
+
+TRADE = {"market": "NVDA", "side": "BUY", "entry_price": 100.0, "timestamp_utc": "2026-12-21T15:00:00+00:00"}
+
+
+def test_an_entry_order_that_never_filled_is_labelled_unfilled_not_a_trade():
+    from core.trade_journal import EXIT_REASONS
+
+    never = _order("buy", "limit", None, None, legs=[_order("sell", "limit", None, None), _order("sell", "stop", None, None)])
+    out = _broker([never]).exit_fills([TRADE])
+    assert out["NVDA"] == {"price": 100.0, "reason": "unfilled", "filled_at": None} and "unfilled" in EXIT_REASONS
+    # filled entry, exit not found yet: say nothing, the price fallback applies as before
+    filled = _order("buy", "limit", "100.00", 1, legs=[_order("sell", "limit", None, None), _order("sell", "stop", None, None)])
+    assert _broker([filled]).exit_fills([TRADE]) == {}
+
+
+def test_working_orders_are_listed_and_failures_are_safe():
+    working = SimpleNamespace(symbol="nvda")
+    assert _broker([], [working]).pending_order_symbols() == {"NVDA"}
+    broken = _broker([])
+    broken._client = SimpleNamespace(get_orders=lambda req: (_ for _ in ()).throw(RuntimeError("down")))
+    assert broken.pending_order_symbols() == set() and broken.exit_fills([TRADE]) == {}
+
+
+def test_reconcile_and_bots_respect_working_orders():
+    src = open("core/orchestrator.py").read()
+    assert "held |= waiting" in src and "+ sorted(waiting)" in src
+    assert 'status="skipped_order_pending"' in src

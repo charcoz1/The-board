@@ -70,6 +70,9 @@ def _anomaly(symbol: str, score: int = 80) -> VolumeAnomaly:
 
 
 class FakeBroker:
+    def pending_order_symbols(self):
+        return set()
+
     def __init__(self, account: AccountSnapshot) -> None:
         self.account = account
         self.flatten_calls = 0

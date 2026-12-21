@@ -22,7 +22,7 @@ APPROVED_SETUPS = (
     "PULLBACK_CONTINUATION",
     "RANGE_BREAKOUT",
 )
-EXIT_REASONS = ("stop", "target", "trailing", "manual", "time")
+EXIT_REASONS = ("stop", "target", "trailing", "manual", "time", "unfilled")  # unfilled = entry order never filled
 MODES = ("paper", "live", "paper_test", "paper_engine")  # paper_test = taken with the owner test switch (limits off)
 SIDES = ("BUY", "SELL")
 TRENDS = ("up", "down", "chop")

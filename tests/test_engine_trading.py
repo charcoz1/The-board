@@ -47,7 +47,7 @@ def test_only_locked_survivors_whose_filters_fit_can_trade():
     assert live_survivor(None, _match(), minutes_since_open=200, rvol=2.0) is None
 
 
-def _desk(tmp_path, *, kill=False, mut=None):
+def _desk(tmp_path, *, kill=False, mut=None, pending=()):
     settings = _settings(alpaca_paper=True)
     tracker = PlaybookTracker(tmp_path / "pb.db")
     tracker.save_mutations(mut or MUT)
@@ -66,7 +66,7 @@ def _desk(tmp_path, *, kill=False, mut=None):
 
     desk = SimpleNamespace(
         settings=settings, playbook=tracker, risk_manager=risk, _engine_cache=None, _engine_cache_at=0.0, _engine_last={},
-        broker=SimpleNamespace(get_account_snapshot=lambda: account, submit_bracket_order=submit),
+        broker=SimpleNamespace(get_account_snapshot=lambda: account, submit_bracket_order=submit, pending_order_symbols=lambda: set(pending)),
         learning=SimpleNamespace(record_executed_trade=lambda **kw: journal.append(kw)),
         cognition=SimpleNamespace(prompt_versions=lambda: {}), _quant_trend=lambda sym: 0,
     )
@@ -110,3 +110,9 @@ def test_kill_switch_blocks_engine_orders(tmp_path):
 def test_engine_orders_are_gated_in_the_orchestrator():
     src = open("core/orchestrator.py").read()
     assert "if not is_demo and self.settings.engine_trading:" in src
+
+
+def test_engine_does_not_stack_on_a_stock_with_a_working_order(tmp_path):
+    desk, anomaly, ctx, sent, journal, tracker = _desk(tmp_path, pending=("NVDA",))
+    asyncio.run(TradingOrchestrator._engine_trade(desk, anomaly, ctx, [_match()], 200))
+    assert sent == [] and "already working" in tracker.engine_orders()[0]["note"]
