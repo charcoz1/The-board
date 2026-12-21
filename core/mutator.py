@@ -36,20 +36,29 @@ CLEAN = ((False, "traps allowed"), (True, "clean setups only"))
 SHORT_NAMES = {"ORB_IN_PLAY": "ORB", "VWAP_RECLAIM": "VWAP reclaim", "SWEEP_REVERSAL": "Sweep reversal", "EMA9_PULLBACK": "9-EMA pullback"}
 
 
-def build_candidates(n: int = 500, seed: int = 7) -> list[dict[str, Any]]:
-    """A fixed, reproducible sample of the full variation grid (the plain originals always included)."""
+def build_candidates(n: int = 500, seed: int = 7, trend_n: int | None = None) -> list[dict[str, Any]]:
+    """A fixed, reproducible sample of the variation grid (the plain originals always included).
+
+    `n` variations without a trend filter, then `trend_n` (default n // 2) that add one.
+    The two groups are sampled separately so adding the trend filter never reshuffles the first.
+    """
+    trend_n = n // 2 if trend_n is None else trend_n
     strategies = [s.id for s in PLAYBOOK if s.id not in UNTESTABLE]
     full = [
         {"strategy_id": sid, "direction": d, "window": w, "min_rvol": rv, "clean_only": c, "trend": tr, "grid": g}
-        for sid in strategies for d, _ in DIRECTIONS for w, _ in WINDOWS for rv, _ in RVOLS for c, _ in CLEAN for tr, _ in TRENDS
+        for tr, _ in TRENDS
+        for sid in strategies for d, _ in DIRECTIONS for w, _ in WINDOWS for rv, _ in RVOLS for c, _ in CLEAN
         for g in range(len(GRID))
     ]
+    trended = [c for c in full if c["trend"] != "any"]
+    full = [c for c in full if c["trend"] == "any"]
     base_grid = GRID.index((2.0, 1.5))
     originals = [c for c in full if c["direction"] == "both" and c["window"] == "any" and c["min_rvol"] == 0.0
                  and not c["clean_only"] and c["trend"] == "any" and c["grid"] == base_grid]
     rest = [c for c in full if c not in originals]
     random.Random(seed).shuffle(rest)
-    picked = originals + rest[: max(0, n - len(originals))]
+    random.Random(seed + 1).shuffle(trended)
+    picked = originals + rest[: max(0, n - len(originals))] + trended[:trend_n]
     for i, cand in enumerate(picked, start=1):
         target, stop = GRID[cand["grid"]]
         labels = dict(DIRECTIONS)[cand["direction"]], dict(WINDOWS)[cand["window"]], dict(RVOLS)[cand["min_rvol"]], dict(CLEAN)[cand["clean_only"]], dict(TRENDS)[cand["trend"]]

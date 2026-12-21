@@ -165,7 +165,7 @@
     const pass = L.filter(sealedOk).length;
     html($("en-sub"), `<i>●</i> ${st.mode === "DEMO" ? "DEMO" : "PAPER"} · strategy mutator · ${data && data.engine_trading ? "survivors trading on paper" : "survivors not trading"} · ${(study.symbols || []).length || "–"} stocks · ${esc(study.from || "–")} → ${esc(study.to || "–")}`);
     html($("en-stats"), `
-      <div class="en-stat"><small>TESTED</small><b>${num(d.tested)}<span> / 500</span></b></div>
+      <div class="en-stat"><small>TESTED</small><b>${num(d.tested)}</b></div>
       <div class="en-stat"><small>SURVIVORS</small><b>${L.length}<span> / 7</span></b></div>
       <div class="en-stat"><small>HELD UP ON SEALED DATA</small><b class="${L.length ? (pass ? "up" : "dn") : ""}">${pass}<span> / ${L.length}</span></b></div>
       <div class="en-stat"><small>PAPER P&amp;L TODAY</small><b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></div>`);

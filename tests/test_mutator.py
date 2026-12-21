@@ -30,15 +30,15 @@ def _signals(edge_until=None, n_days=300, per_day=6):
 
 def test_candidates_are_reproducible_and_include_the_originals():
     a, b = build_candidates(500), build_candidates(500)
-    assert len(a) == 500 and [c["label"] for c in a] == [c["label"] for c in b]
+    assert len(a) == 750 and [c["label"] for c in a] == [c["label"] for c in b]
     assert sum(1 for c in a if c["original"]) == 4
-    assert len({(c["strategy_id"], c["label"]) for c in a}) == 500
+    assert len({(c["strategy_id"], c["label"]) for c in a}) == 750
 
 
 def test_real_edge_survives_and_losers_are_killed():
     out = evaluate(_signals())
-    assert out["status"] == "done" and out["tested"] == 500
-    assert out["locked"] + (out["kept"] - out["locked"]) + out["killed"] == 500
+    assert out["status"] == "done" and out["tested"] == 750
+    assert out["locked"] + (out["kept"] - out["locked"]) + out["killed"] == 750
     locked = [c for c in out["candidates"] if c["status"] == "locked"]
     assert 0 < len(locked) <= MAX_LOCKED
     assert all(c["strategy_id"] == "ORB_IN_PLAY" and c["direction"] in ("LONG", "both") for c in locked)
