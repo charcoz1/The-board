@@ -63,7 +63,7 @@
         ${BOTS.map((b, i) => `
           <button type="button" class="ar-pod idle" data-bot="${b.id}" style="--bot:${b.color};--d:${(-i * 0.43).toFixed(2)}s" aria-label="Open ${b.name}, ${b.role.toLowerCase()} bot">
             <span class="ar-say"><span class="off"><q></q></span></span>
-            <span class="ar-body"><img class="ar-sprite" src="${ART}${b.sprite}?v=23" alt="" /></span>
+            <span class="ar-body"><img class="ar-sprite" src="${ART}${b.sprite}?v=24" alt="" /></span>
             <span class="ar-plate"><strong>${b.name.toUpperCase()}</strong><em>${b.role}</em><i><span class="ar-led"></span><span data-r="status">—</span></i></span>
           </button>`).join("")}
       </div>
@@ -202,6 +202,20 @@
   }
 
   // ---------------------------------------------------------------- chart
+  // Same source order as the classic wall chart: the pipeline's own candles when it is
+  // working a stock, otherwise the watchlist feed (which also has bars after hours).
+  function screenPick() {
+    const st = S(), ms = st.market_screen || {}, pipe = st.active_pipeline || {};
+    const tape = String(st.tape_symbol || "").toUpperCase();
+    const own = (st.candles || []).filter((b) => num(b.high) > 0);
+    const working = pipe.stage && pipe.stage !== "IDLE" && pipe.symbol && own.length >= 2;
+    if (working && tape) return { sym: tape, bars: own };
+    const sym = String(ms.active_symbol || tape || pipe.symbol || "QQQ").toUpperCase();
+    let bars = (ms.bars || {})[sym];
+    if (!(bars && bars.length) && String(ms.active_symbol || "").toUpperCase() === sym) bars = ms.active_bars;
+    if (!(bars && bars.length) && tape === sym) bars = own;
+    return { sym, bars: (bars || []).filter((b) => num(b.high) > 0) };
+  }
   const chart = $("ar-chart");
   function drawChart() {
     const box = chart.parentElement.getBoundingClientRect();
@@ -214,7 +228,7 @@
     const w = box.width, h = box.height;
     c.clearRect(0, 0, w, h);
     const st = S(), pipe = st.active_pipeline || {};
-    const bars = (st.candles || []).slice(-64).filter((b) => num(b.high) > 0);
+    const pick = screenPick(), bars = pick.bars.slice(-64);
     const fs = Math.max(10, Math.min(15, h / 26));
     c.font = `500 ${fs}px "JetBrains Mono", monospace`;
     if (bars.length < 2) {
@@ -225,7 +239,7 @@
     const padL = 10, padR = fs * 5.4, padT = fs * 1.2, padB = fs * 1.9;
     let lo = Math.min(...bars.map((b) => num(b.low))), hi = Math.max(...bars.map((b) => num(b.high)));
     const span0 = Math.max(hi - lo, hi * 0.002);
-    const plan = pipe.plan && pipe.plan.symbol === st.tape_symbol ? pipe.plan : null;
+    const plan = pipe.plan && pipe.plan.symbol === pick.sym ? pipe.plan : null;
     const levels = plan ? [["TARGET", num(plan.take_profit), "#3dffa2"], ["ENTRY", num(plan.entry_price), "#2de2e6"], ["STOP", num(plan.stop_loss), "#ff4d6d"]].filter((l) => l[1] > 0) : [];
     levels.forEach((l) => { // let levels widen the view, but never squash the candles
       if (l[1] > hi) hi = Math.min(l[1], hi + span0 * 0.6);
@@ -351,10 +365,10 @@
 
   let stampKey = "";
   function renderScreen() {
-    const st = S(), pipe = st.active_pipeline || {}, sym = st.tape_symbol || pipe.symbol || "—";
+    const st = S(), pipe = st.active_pipeline || {}, pick = screenPick(), sym = pick.sym;
     const row = ((st.market_screen || {}).tickers || []).find((t) => t.symbol === sym) || {};
     const an = pipe.anomaly && pipe.anomaly.symbol === sym ? pipe.anomaly : {};
-    const bars = st.candles || [];
+    const bars = pick.bars;
     const px = num(an.price) || num(row.price) || (bars.length ? num(bars[bars.length - 1].close) : 0);
     const chg = an.change_pct != null ? num(an.change_pct) : num(row.change_pct);
     $("ar-sym").textContent = sym;
@@ -455,7 +469,7 @@
     if (b.id === "chief" && v) kv.push(["Call", v.command + " " + v.symbol], ["Confidence", num(v.confidence) + "%"], ["Flaws named", String((v.flaws_identified || []).length)]);
     node.style.setProperty("--bot", b.color);
     setHtml(node, `
-      <div class="ar-dos-top"><img src="${ART}${b.sprite}?v=23" alt="" /><div><h2 id="ar-dos-name">${esc(b.name.toUpperCase())}</h2><p>${esc(b.role)} · ${esc(clip(m.status || "", 20))}</p></div><button type="button" class="ar-x" id="ar-dos-x" aria-label="Close">×</button></div>
+      <div class="ar-dos-top"><img src="${ART}${b.sprite}?v=24" alt="" /><div><h2 id="ar-dos-name">${esc(b.name.toUpperCase())}</h2><p>${esc(b.role)} · ${esc(clip(m.status || "", 20))}</p></div><button type="button" class="ar-x" id="ar-dos-x" aria-label="Close">×</button></div>
       <div class="ar-dos-body">
         <div><h3>JOB</h3><p>${esc(b.job)}</p></div>
         <div><h3>RIGHT NOW</h3>${kv.length ? `<dl class="ar-kv">${kv.map(([k, val]) => `<dt>${esc(k)}</dt><dd>${esc(val)}</dd>`).join("")}</dl>` : `<p>${esc(m.metric || "Waiting for the next stock.")}</p>`}</div>
