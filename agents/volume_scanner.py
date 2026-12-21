@@ -222,6 +222,42 @@ class VolumeScannerAgent:
             ),
         )
 
+    def fetch_history_bars(self, symbol: str, years: int = 3) -> list[dict[str, Any]]:
+        """Split-adjusted 5-minute bars going back `years` (research only; one year per request)."""
+        if not self._data_client:
+            return []
+        from alpaca.data.enums import Adjustment, DataFeed
+        from alpaca.data.requests import StockBarsRequest
+        from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+
+        end = datetime.now(timezone.utc) - timedelta(minutes=20)
+        rows: list[dict[str, Any]] = []
+        for back in range(years, 0, -1):
+            chunk_start, chunk_end = end - timedelta(days=365 * back), end - timedelta(days=365 * (back - 1))
+            bars = None
+            # Full-market history first (delayed data is allowed on the free plan), then IEX.
+            for feed in (DataFeed.SIP, DataFeed.IEX):
+                try:
+                    bars = self._data_client.get_stock_bars(
+                        StockBarsRequest(
+                            symbol_or_symbols=symbol,
+                            timeframe=TimeFrame(5, TimeFrameUnit.Minute),
+                            start=chunk_start,
+                            end=chunk_end,
+                            adjustment=Adjustment.SPLIT,
+                            feed=feed,
+                        )
+                    )
+                    break
+                except Exception as exc:
+                    logger.debug("History bars %s via %s failed: %s", symbol, feed, exc)
+            for b in (bars.data.get(symbol, []) if bars else []):
+                rows.append(
+                    {"ts": b.timestamp.timestamp(), "open": float(b.open), "high": float(b.high),
+                     "low": float(b.low), "close": float(b.close), "volume": float(b.volume)}
+                )
+        return rows
+
     def fetch_latest_prices(self, symbols: list[str]) -> dict[str, float]:
         """Latest trade price per symbol (used to mark shadow playbook signals). Never raises."""
         symbols = sorted({s.upper() for s in symbols if s})

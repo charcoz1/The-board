@@ -56,7 +56,7 @@
   arena.setAttribute("aria-label", "Guild hall trading floor");
   arena.innerHTML = `
     <section class="ar-panel ar-lab" aria-label="Tome of Tactics: strategy practice record">
-      <div class="ar-head"><h2>TOME OF TACTICS</h2><small>practice record · no real orders</small></div>
+      <div class="ar-head"><h2>TOME OF TACTICS</h2><small>ranked by years of history · no real orders</small></div>
       <div class="ar-lab-body" id="ar-lab"><p class="ar-empty">Opening the tome…</p></div>
       <p class="ar-note" id="ar-note"></p>
     </section>
@@ -83,7 +83,7 @@
           ${BOTS.map((b, i) => `
             <button type="button" class="ar-pod idle" data-bot="${b.id}" style="--bot:${b.color};--d:${(-i * 0.43).toFixed(2)}s" aria-label="Open ${b.name}, ${b.role.toLowerCase()} bot">
               <span class="ar-say"><span class="off"><q></q></span></span>
-              <span class="ar-body"><span class="ar-fig"><img class="ar-sprite" src="${ART}${b.sprite}?v=27" alt="" />${hatSvg(b.id)}</span></span>
+              <span class="ar-body"><span class="ar-fig"><img class="ar-sprite" src="${ART}${b.sprite}?v=28" alt="" />${hatSvg(b.id)}</span></span>
               <span class="ar-rune"><i></i></span>
               <span class="ar-plate"><strong>${b.name.toUpperCase()}</strong><em>${b.title}</em><i><span class="ar-led"></span><span data-r="status">—</span></i></span>
             </button>`).join("")}
@@ -95,6 +95,7 @@
         <div class="ar-head"><h2>GUILD LEDGER</h2><small id="ar-mode"></small></div>
         <div class="ar-tiles" id="ar-tiles"></div>
         <div class="ar-meters" id="ar-meters"></div>
+        <div class="ar-hold" id="ar-hold"></div>
       </div>
       <div class="ar-panel ar-left" aria-label="Town crier: what the bots tell each other">
         <div class="ar-head"><h2>TOWN CRIER</h2><small>what the bots tell each other</small></div>
@@ -423,7 +424,7 @@
   function renderScore() {
     const st = S(), a = st.account || {}, stats = st.stats || {}, ls = st.learning_summary || {};
     const wins = num(stats.wins), losses = num(stats.losses), total = wins + losses;
-    $("ar-mode").textContent = (st.mode === "LIVE" ? "live money" : st.mode === "DEMO" ? "demo data" : "paper money") + " · " + (a.market_open ? "market open" : "market closed") + ((st.runtime || {}).free_trading ? " · TEST MODE, limits off" : "");
+    $("ar-mode").textContent = (st.mode === "LIVE" ? "live money" : st.mode === "DEMO" ? "demo data" : "paper money") + " · " + (a.market_open ? "market open" : "market closed") + ((st.runtime || {}).free_trading ? " · test mode" : "");
     setHtml($("ar-tiles"), `
       <div class="ar-tile"><span>TREASURY</span><b>${money(a.equity, true)}</b><small>${(a.open_positions || []).length} open</small></div>
       <div class="ar-tile"><span>TODAY</span><b class="${cls(a.day_pnl)}">${num(a.day_pnl) >= 0 ? "+" : ""}${money(a.day_pnl, Math.abs(num(a.day_pnl)) >= 1000)}</b><small class="${cls(a.day_pnl_pct)}">${signed(a.day_pnl_pct)}%</small></div>
@@ -434,6 +435,21 @@
       <div class="ar-meter"><span>Trades logged</span><span class="ar-bar"><i style="width:${Math.min(100, n / need * 100).toFixed(1)}%"></i></span><b>${n} / ${need}</b></div>`);
   }
 
+  function renderHoldings() {
+    const st = S(), a = st.account || {}, pos = a.open_positions || [];
+    const pts = (st.equity_history || []).map((p) => num(p.equity)).filter((v) => v > 0);
+    let spark = "";
+    if (pts.length >= 3) {
+      const lo = Math.min(...pts), hi = Math.max(...pts), span = (hi - lo) || 1;
+      const xy = pts.map((v, i) => `${(i / (pts.length - 1) * 100).toFixed(2)},${(28 - (v - lo) / span * 24).toFixed(2)}`);
+      const up = pts[pts.length - 1] >= pts[0], col = up ? "#1b7a43" : "#a8222f", last = xy[xy.length - 1].split(",");
+      spark = `<div class="ar-sparkrow"><span>Treasury, this session</span><b class="${up ? "ar-pos" : "ar-neg"}">${up ? "+" : "−"}${money(Math.abs(pts[pts.length - 1] - pts[0]), true).replace("−", "")}</b></div>
+        <svg class="ar-spark" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label="Account value over this session"><polygon points="0,30 ${xy.join(" ")} 100,30" fill="${col}" opacity="0.14"/><polyline points="${xy.join(" ")}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/><circle cx="${last[0]}" cy="${last[1]}" r="1.6" fill="${col}"/></svg>`;
+    }
+    const rows = pos.slice(0, 6).map((p) => `<li><b>${esc(p.symbol)}</b><span>${esc(String(p.side || "long"))} ${num(p.qty)}</span><span class="${cls(p.unrealized_pl)}">${num(p.unrealized_pl) >= 0 ? "+" : ""}${money(p.unrealized_pl)}</span></li>`).join("");
+    setHtml($("ar-hold"), spark + `<h3 class="ar-sub">HOLDINGS</h3>` + (rows ? `<ul class="ar-poslist">${rows}</ul>${pos.length > 6 ? `<p class="ar-more">and ${pos.length - 6} more</p>` : ""}` : `<p class="ar-empty" style="padding:0.2em 0.1em">Nothing held right now.</p>`));
+  }
+
   let playbook = null;
   function renderLab() {
     const body = $("ar-lab");
@@ -441,24 +457,40 @@
     const pipe = S().active_pipeline || {};
     const now = new Set((pipe.playbook || []).map((m) => m.strategy_id));
     const need = num(playbook.min_sample_size, 50);
-    const rows = playbook.strategies.map((s) => {
-      const st = s.stats || {}, grade = String(s.evidence || "?").charAt(0);
-      const rec = st.closed ? `<span class="ar-rec ${cls(st.expectancy_r)}">${signed(st.expectancy_r)}R</span>` : `<span class="ar-rec" style="color:var(--dim)">untested</span>`;
-      const part = (label, b) => b && b.closed ? `<span>${label} <b class="${cls(b.expectancy_r)}">${signed(b.expectancy_r)}R</b> (${b.wins}W ${b.losses}L)</span>` : "";
-      const split = part("Clean", st.clean) + part("With traps", st.trapped);
+    const hist = playbook.history || null, hs = (hist && hist.strategies) || {};
+    const histOf = (id) => (hs[id] && hs[id].testable && hs[id].all.trades ? hs[id] : null);
+    // Leaderboard order: best history result first, untested strategies last.
+    const ordered = playbook.strategies.slice().sort((a, b) => {
+      const ha = histOf(a.id), hb = histOf(b.id);
+      return (hb ? hb.all.expectancy_r : -99) - (ha ? ha.all.expectancy_r : -99);
+    });
+    const rows = ordered.map((s, i) => {
+      const st = s.stats || {}, grade = String(s.evidence || "?").charAt(0), h = histOf(s.id);
+      const head = h ? `<span class="ar-rec ${cls(h.all.expectancy_r)}">${signed(h.all.expectancy_r)}R</span>` : `<span class="ar-rec" style="color:var(--dim)">no history</span>`;
+      const histLine = h
+        ? `<div class="ar-hist"><b>History:</b> ${h.all.trades.toLocaleString("en-US")} past trades · ${h.all.win_rate}% won · check year <b class="${cls(h.check.expectancy_r)}">${signed(h.check.expectancy_r)}R</b> (${h.check.trades.toLocaleString("en-US")})${h.clean.trades ? ` · clean setups <b class="${cls(h.clean.expectancy_r)}">${signed(h.clean.expectancy_r)}R</b>` : ""}</div>`
+        : `<div class="ar-hist"><b>History:</b> ${hs[s.id] && hs[s.id].testable === false ? "cannot be replayed (needs news history)" : (hist ? "no trades found" : "study has not run yet")}</div>`;
       return `<div class="ar-strat${now.has(s.id) ? " match" : ""}">
-        <div class="ar-strat-top"><span class="ar-grade g-${esc(grade)}" title="Public evidence grade: ${esc(s.evidence)}">${esc(grade)}</span><strong>${esc(s.name)}</strong>${now.has(s.id) ? `<span class="now">ON THE MAP</span>` : ""}${rec}</div>
+        <div class="ar-strat-top"><span class="ar-rank">${i + 1}</span><span class="ar-grade g-${esc(grade)}" title="Public evidence grade: ${esc(s.evidence)}">${esc(grade)}</span><strong>${esc(s.name)}</strong>${now.has(s.id) ? `<span class="now">ON THE MAP</span>` : ""}${head}</div>
         <p class="ar-claim" title="${esc(s.source)}"><b>Claimed online:</b> ${esc(s.claimed)}</p>
-        <div class="ar-strat-row"><span class="ar-bar"><i style="width:${Math.min(100, num(st.closed) / need * 100).toFixed(1)}%"></i></span><span>${num(st.wins)}W ${num(st.losses)}L · ${num(st.closed)} / ${need} closed${st.open ? ` · ${st.open} open` : ""}</span></div>
-        ${split ? `<div class="ar-split">${split}</div>` : ""}
+        ${histLine}
+        <div class="ar-strat-row"><span class="ar-bar"><i style="width:${Math.min(100, num(st.closed) / need * 100).toFixed(1)}%"></i></span><span>Live practice: ${st.closed ? `<b class="${cls(st.expectancy_r)}">${signed(st.expectancy_r)}R</b> · ` : ""}${num(st.wins)}W ${num(st.losses)}L · ${num(st.closed)} / ${need}${st.open ? ` · ${st.open} open` : ""}</span></div>
       </div>`;
     }).join("");
-    const lessons = (playbook.lessons || []).slice(0, 4);
+    const patterns = ((hist && hist.lessons) || []).slice(0, 4);
+    const patternHtml = patterns.length
+      ? `<h3 class="ar-sub">PATTERNS FROM HISTORY</h3>` + patterns.map((l) => `<div class="ar-lesson hist">${esc(l.text)}<small>${num(l.trades).toLocaleString("en-US")} past trades</small></div>`).join("")
+      : "";
+    const lessons = (playbook.lessons || []).slice(0, 3);
     const lessonHtml = lessons.length
       ? lessons.map((l) => `<div class="ar-lesson">${esc(l.text)}<small>${l.eligible ? "Enough data to act on" : `Early read: ${l.closed} of ${need} signals`}${l.vs_clean_r != null ? ` · ${signed(l.vs_clean_r)}R vs clean setups` : ""}</small></div>`).join("")
-      : `<p class="ar-empty" style="padding:0.3em 0.2em">No lessons yet. A mistake pattern shows up here after 3 practice signals with it have closed.</p>`;
-    setHtml(body, rows + `<h3 class="ar-sub">LESSONS FROM MISTAKES</h3>` + lessonHtml);
-    setHtml($("ar-note"), `Grades rate the public evidence (B replicated, C self-reported, D unverified). The desk's own record counts only after <b>${need}</b> closed signals. Bots see this in their prompts: <b>${playbook.live_context ? "ON" : "OFF"}</b> (only you can switch it).`);
+      : `<p class="ar-empty" style="padding:0.3em 0.2em">No live lessons yet. A mistake pattern shows up here after 3 practice signals with it have closed.</p>`;
+    setHtml(body, rows + patternHtml + `<h3 class="ar-sub">LESSONS FROM LIVE MISTAKES</h3>` + lessonHtml);
+    let study = "History study has not run yet.";
+    if (hist && hist.status === "running") study = `History study running: ${(hist.symbols || []).length} of ${num(hist.symbols_total)} stocks done.`;
+    else if (hist && hist.status === "done") study = `History: ${num(hist.signals).toLocaleString("en-US")} replayed trades on ${(hist.symbols || []).length} stocks, ${esc(hist.from)} to ${esc(hist.to)}; the last 12 months are the held-back check year.`;
+    else if (hist && hist.status === "no_data") study = "History study found no price data.";
+    setHtml($("ar-note"), `${study} R is profit per trade in units of the amount risked, after costs. Past results do not guarantee future ones. Bots see this in their prompts: <b>${playbook.live_context ? "ON" : "OFF"}</b> (only you can switch it).`);
   }
   async function loadPlaybook() {
     try {
@@ -473,14 +505,39 @@
       const cmd = String((d.verdict || {}).command || "SKIP").toUpperCase();
       const col = cmd === "BUY" ? "#1b7a43" : cmd === "SELL" ? "#a8222f" : "#9a6410";
       const placed = d.execution && d.execution.executed;
-      return `<div class="ar-dec" style="--c:${col}"><span>${hhmm(d.timestamp)}</span><b>${esc(cmd)} ${esc(d.symbol)}</b><span>${num((d.verdict || {}).confidence)}% · ${num((d.plan || {}).risk_reward_ratio).toFixed(1)}R${placed ? " · order placed" : ""}</span></div>`;
+      return `<button type="button" class="ar-dec" data-decree="${esc(d.id)}" style="--c:${col}" title="See why the guild made this call"><span>${hhmm(d.timestamp)}</span><b>${esc(cmd)} ${esc(d.symbol)}</b><span>${num((d.verdict || {}).confidence)}% · ${num((d.plan || {}).risk_reward_ratio).toFixed(1)}R${placed ? " · order placed" : ""}</span></button>`;
     }).join("") : `<span class="ar-empty" style="padding:0">No decrees yet this session.</span>`);
   }
 
   // ---------------------------------------------------------------- dossier
-  let dossierId = null;
+  let dossierId = null, decreeId = null;
+  function renderDecree() {
+    const node = $("ar-dossier");
+    const d = (S().decisions || []).find((x) => x.id === decreeId);
+    if (!d) { decreeId = null; node.hidden = true; return; }
+    const an = d.anomaly || {}, cat = d.catalyst || {}, plan = d.plan || {}, v = d.verdict || {}, rc = d.risk_check || {}, ex = d.execution || {};
+    const cmd = String(v.command || "SKIP").toUpperCase();
+    const col = cmd === "BUY" ? "#1b7a43" : cmd === "SELL" ? "#a8222f" : "#9a6410";
+    const step = (id, text) => `<li style="--bot:${BY_ID[id].color}"><b>${esc(BY_ID[id].name)}</b> ${text}</li>`;
+    node.style.setProperty("--bot", col);
+    setHtml(node, `
+      <div class="ar-dos-top"><div><h2 id="ar-dos-name" style="color:${col}">${esc(cmd)} ${esc(d.symbol)}</h2><p>Decree of ${hhmm(d.timestamp)} · ${num(v.confidence)}% confident${ex.executed ? " · order placed" : " · no order"}</p></div><button type="button" class="ar-x" id="ar-dos-x" aria-label="Close">×</button></div>
+      <div class="ar-dos-body">
+        <div><h3>HOW THE GUILD GOT THERE</h3><ul class="ar-trace">
+          ${step("size", `saw ${num(an.relative_volume).toFixed(1)}x normal volume and a ${signed(an.change_pct)}% move at $${num(an.price).toFixed(2)}.`)}
+          ${step("news", `${cat.is_verified_catalyst ? "verified" : "could not verify"} the story (${esc(cat.catalyst_category || "none")}, tone ${signed(cat.sentiment_score)}): ${esc(clip(cat.catalyst_summary, 170))}`)}
+          ${step("chart", `drew a ${esc(String(plan.direction || "").toLowerCase())} plan: in at $${num(plan.entry_price).toFixed(2)}, stop $${num(plan.stop_loss).toFixed(2)}, target $${num(plan.take_profit).toFixed(2)} (${num(plan.risk_reward_ratio).toFixed(1)} reward to risk, ${num(plan.position_size)} shares).`)}
+          ${step("vet", rc.approved ? `cleared it: ${num(plan.risk_pct_of_equity).toFixed(2)}% of the treasury at risk.` : `blocked it: ${esc(clip((rc.reasons || []).join("; "), 200))}`)}
+          ${step("chief", `ruled ${esc(cmd)}${v.guardrail_override ? " (a hard rule overrode his own call)" : ""}.`)}
+        </ul></div>
+        <div><h3>ELIJAH'S REASONING</h3><p>${esc(clip(v.reasoning, 600))}</p></div>
+        ${(v.flaws_identified || []).length ? `<div><h3>FLAWS HE NAMED</h3><ul>${v.flaws_identified.slice(0, 6).map((f) => `<li>${esc(clip(f, 180))}</li>`).join("")}</ul></div>` : ""}
+      </div>`);
+    node.hidden = false;
+  }
   function renderDossier() {
     const node = $("ar-dossier");
+    if (decreeId) { renderDecree(); return; }
     if (!dossierId) { node.hidden = true; return; }
     const b = BY_ID[dossierId], st = S(), pipe = st.active_pipeline || {};
     const m = typeof window.floorDeskMetric === "function" ? window.floorDeskMetric(b.id) : {};
@@ -495,7 +552,7 @@
     if (b.id === "chief" && v) kv.push(["Call", v.command + " " + v.symbol], ["Confidence", num(v.confidence) + "%"], ["Flaws named", String((v.flaws_identified || []).length)]);
     node.style.setProperty("--bot", b.color);
     setHtml(node, `
-      <div class="ar-dos-top"><img src="${ART}${b.sprite}?v=27" alt="" /><div><h2 id="ar-dos-name">${esc(b.name.toUpperCase())}</h2><p>${esc(b.title)}</p></div><button type="button" class="ar-x" id="ar-dos-x" aria-label="Close">×</button></div>
+      <div class="ar-dos-top"><img src="${ART}${b.sprite}?v=28" alt="" /><div><h2 id="ar-dos-name">${esc(b.name.toUpperCase())}</h2><p>${esc(b.title)}</p></div><button type="button" class="ar-x" id="ar-dos-x" aria-label="Close">×</button></div>
       <div class="ar-dos-body">
         <div><h3>JOB</h3><p>${esc(b.job)}</p></div>
         <div><h3>RIGHT NOW</h3>${kv.length ? `<dl class="ar-kv">${kv.map(([k, val]) => `<dt>${esc(k)}</dt><dd>${esc(val)}</dd>`).join("")}</dl>` : `<p>${esc(m.metric || "Waiting for the next stock.")}</p>`}</div>
@@ -507,17 +564,19 @@
   }
   arena.addEventListener("click", (e) => {
     const pod = e.target.closest(".ar-pod");
-    if (pod) { dossierId = dossierId === pod.dataset.bot ? null : pod.dataset.bot; renderDossier(); return; }
-    if (e.target.closest("#ar-dos-x")) { dossierId = null; renderDossier(); return; }
+    if (pod) { decreeId = null; dossierId = dossierId === pod.dataset.bot ? null : pod.dataset.bot; renderDossier(); return; }
+    const dec = e.target.closest(".ar-dec");
+    if (dec) { dossierId = null; decreeId = decreeId === dec.dataset.decree ? null : dec.dataset.decree; renderDossier(); return; }
+    if (e.target.closest("#ar-dos-x")) { dossierId = null; decreeId = null; renderDossier(); return; }
     if (e.target.closest("#ar-dos-open") && typeof window.floorOpenZoom === "function") { window.floorOpenZoom(dossierId); }
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dossierId) { dossierId = null; renderDossier(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (dossierId || decreeId)) { dossierId = null; decreeId = null; renderDossier(); } });
 
   // ---------------------------------------------------------------- loop
   function tick() {
     if (!document.body.classList.contains("arena-on")) return;
-    renderPods(); renderFeed(); renderScreen(); renderScore(); renderTape(); renderLab(); drawChart();
-    if (dossierId) renderDossier();
+    renderPods(); renderFeed(); renderScreen(); renderScore(); renderHoldings(); renderTape(); renderLab(); drawChart();
+    if (dossierId || decreeId) renderDossier();
   }
   window.addEventListener("resize", () => { sizeSky(); drawSky(reduced() ? 0 : performance.now()); drawChart(); });
   sizeSky();

@@ -337,7 +337,7 @@ class LearningEngine:
         payload = {
             "trade_id": kwargs.get("trade_id") or uuid.uuid4().hex,
             "timestamp_utc": timestamp,
-            "mode": mode if mode in {"paper", "live"} else "paper",
+            "mode": mode if mode in {"paper", "live", "paper_test"} else "paper",
             "market": str(kwargs.get("market") or kwargs.get("symbol") or "").upper(),
             "timeframe": kwargs.get("timeframe") or "5m",
             "setup_name": setup,
@@ -479,8 +479,10 @@ class LearningEngine:
         price_by_symbol: dict[str, float] | None = None,
         default_exit_price: float | None = None,
         fallback_reason: str = "manual",
+        reason_by_symbol: dict[str, str] | None = None,
     ) -> list[dict[str, Any]]:
         live = {str(s).upper() for s in open_symbols}
+        known_reasons = {str(k).upper(): str(v) for k, v in (reason_by_symbol or {}).items()}
         prices = {str(k).upper(): float(v) for k, v in (price_by_symbol or {}).items()}
         closed: list[dict[str, Any]] = []
         for trade in list(self.open_trades):
@@ -497,7 +499,7 @@ class LearningEngine:
                     trade_id=trade.get("trade_id"),
                     symbol=symbol,
                     exit_price=exit_price,
-                    exit_reason=infer_exit_reason(trade, exit_price, fallback=fallback_reason),
+                    exit_reason=known_reasons.get(symbol) or infer_exit_reason(trade, exit_price, fallback=fallback_reason),
                 )
             )
         return closed

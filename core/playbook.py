@@ -35,9 +35,8 @@ from core.features import classify_trend, rsi_14
 from core.guardrails import MIN_SAMPLE_SIZE
 
 NY_TZ = ZoneInfo("America/New_York")
-STOP_ATR_MULTIPLE = 0.9
 TARGET_R = 2.0
-MAX_SIGNAL_AGE_MINUTES = 90
+MAX_SIGNAL_AGE_MINUTES = 390  # a signal lives until the session ends (flat before the bell)
 RESIGNAL_COOLDOWN_MINUTES = 30
 
 
@@ -254,6 +253,23 @@ def _vwap_crosses(bars: list[dict[str, float]], lookback: int = 12) -> int:
     vw = _running_vwap(bars)
     sides = [1 if b["close"] >= v else -1 for b, v in zip(bars, vw)][-lookback:]
     return sum(1 for a, b in zip(sides, sides[1:]) if a != b)
+
+
+def signal_risk(bars: list[dict[str, Any]], price: float, daily_atr: float = 0.0) -> float:
+    """Dollar distance from entry to stop (1R). Shared by the live ledger and the history study.
+
+    1.5x the average true range of the last 14 five-minute bars, never tighter than 0.25% of
+    price. Falls back to a quarter of the daily ATR when there are too few intraday bars.
+    """
+    floor = price * 0.0025
+    recent = bars[-15:] if bars else []
+    if len(recent) >= 15:
+        trs = [
+            max(b["high"] - b["low"], abs(b["high"] - a["close"]), abs(b["low"] - a["close"]))
+            for a, b in zip(recent, recent[1:])
+        ]
+        return max(1.5 * sum(trs) / len(trs), floor)
+    return max(daily_atr * 0.25, floor)
 
 
 def build_context(
@@ -503,6 +519,9 @@ class PlaybookTracker:
                 )
                 """
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS history_study (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL, updated_at TEXT NOT NULL)"
+            )
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)
@@ -530,6 +549,7 @@ class PlaybookTracker:
         symbol: str,
         price: float,
         atr: float,
+        bars: Any = None,
         now: datetime | None = None,
     ) -> list[dict[str, Any]]:
         """Open one shadow signal per match (deduped per strategy+symbol). Returns the new rows."""
@@ -538,7 +558,7 @@ class PlaybookTracker:
         price, atr = _f(price), _f(atr)
         if price <= 0:
             return []
-        risk = max(atr * STOP_ATR_MULTIPLE, price * 0.003)
+        risk = signal_risk(_bars(bars), price, atr)
         # Demo has a handful of looping tickers: only an OPEN signal blocks a new one there.
         cooldown = 0 if self.demo else RESIGNAL_COOLDOWN_MINUTES
         cutoff = (now - timedelta(minutes=cooldown)).isoformat() if cooldown else "9999"
@@ -632,6 +652,25 @@ class PlaybookTracker:
                     conn.execute("UPDATE playbook_signals SET marks=marks+1 WHERE signal_id=?", (sig["signal_id"],))
         return closed
 
+    # -- history study ------------------------------------------------------
+    def save_history(self, payload: dict[str, Any]) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO history_study(id, payload, updated_at) VALUES(1, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
+                (json.dumps(payload), _utc_now().isoformat()),
+            )
+
+    def history(self) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT payload FROM history_study WHERE id = 1").fetchone()
+        if not row:
+            return None
+        try:
+            return json.loads(row["payload"])
+        except ValueError:
+            return None
+
     # -- reads --------------------------------------------------------------
     def open_symbols(self) -> list[str]:
         return sorted({r["symbol"] for r in self._rows("WHERE status='open'")})
@@ -723,6 +762,7 @@ class PlaybookTracker:
                 for r in recent
             ],
             "lessons": self.lessons(),
+            "history": self.history(),
         }
 
     def prompt_text(self, matches: list[PlaybookMatch]) -> str:
@@ -738,6 +778,12 @@ class PlaybookTracker:
                 f"- Matches {s.name} ({m.direction}). Public evidence: {s.evidence}. "
                 f"Desk shadow record: {st['wins']}W {st['losses']}L, {st['expectancy_r']:+.2f}R ({st['sample_label']})."
             )
+            hist = ((self.history() or {}).get("strategies") or {}).get(s.id) or {}
+            if hist.get("testable") and hist["all"]["trades"]:
+                lines.append(
+                    f"  History replay: {hist['all']['trades']} trades, {hist['all']['expectancy_r']:+.2f}R per trade; "
+                    f"held-back check year {hist['check']['expectancy_r']:+.2f}R over {hist['check']['trades']} trades."
+                )
             for trap in m.traps:
                 bucket = st["traps"][trap]
                 lines.append(

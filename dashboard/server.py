@@ -281,6 +281,14 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             return JSONResponse(content=snapshot)
         return JSONResponse(content=dict(event_bus.playbook or {}))
 
+    @app.post("/api/playbook/history/run")
+    async def playbook_history_run() -> JSONResponse:
+        """Owner action: re-run the history study now (research only; changes no rule)."""
+        if orchestrator is None or settings.demo_mode:
+            return JSONResponse(status_code=409, content={"started": False, "reason": "needs the live paper desk"})
+        asyncio.create_task(orchestrator.run_history_study(force=True))
+        return JSONResponse(content={"started": True})
+
     @app.get("/api/learning")
     async def learning_state() -> JSONResponse:
         return JSONResponse(content=_sync_learning())

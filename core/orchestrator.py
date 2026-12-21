@@ -29,6 +29,7 @@ from core.demo_feed import DemoMarketFeed
 from core.desk_cognition import DeskCognition
 from core.event_bus import EventBus
 from core.learning_engine import LearningEngine
+from core.history_study import run_study
 from core.playbook import PlaybookTracker, build_context, match_playbook, minutes_since_open, session_open_utc
 from core.risk_manager import RiskManager
 from models.schemas import (
@@ -118,6 +119,9 @@ class TradingOrchestrator:
             self.bus.stats["losses"] = 4
             await self.bus.push_account(self.demo_feed.get_account_snapshot())
             await self.bus.push_learning_summary(self.learning.summary())
+
+        if not self.settings.demo_mode:
+            self._history_task = asyncio.create_task(self.run_history_study())
 
         if self.telegram.enabled:
             await self.telegram.send_message(
@@ -492,7 +496,7 @@ class TradingOrchestrator:
                     vwap_deviation_pct=anomaly.vwap_deviation_pct,
                     minutes_to_major_news=minutes_to_news,
                     timeframe="5m",
-                    mode="paper",
+                    mode="paper_test" if self.settings.free_trading else ("paper" if self.settings.alpaca_paper else "live"),
                     fees=0.0,
                     slippage=0.0,
                     prompt_versions=self.cognition.prompt_versions(),
@@ -630,7 +634,7 @@ class TradingOrchestrator:
                 open_bar_label=None if is_demo else session_open_utc(now).strftime("%H:%M"),
             )
             matches = match_playbook(ctx)
-            opened = self.playbook.record(matches, symbol=anomaly.symbol, price=anomaly.price, atr=anomaly.atr_14, now=now)
+            opened = self.playbook.record(matches, symbol=anomaly.symbol, price=anomaly.price, atr=anomaly.atr_14, bars=ctx["bars"], now=now)
             if publish:
                 await self.bus.update_pipeline(playbook=[m.to_dict() for m in matches])
             if opened or publish:
@@ -653,6 +657,39 @@ class TradingOrchestrator:
                 await self._publish_playbook()
         except Exception as exc:
             logger.warning("Playbook mark skipped: %s", exc)
+
+    async def run_history_study(self, *, force: bool = False) -> None:
+        """Replay the playbook over years of 5-minute bars in a worker thread (read-only research)."""
+        if self.settings.demo_mode or getattr(self, "_history_running", False):
+            return
+        existing = self.playbook.history() or {}
+        if not force and existing.get("status") == "done":
+            try:
+                age = datetime.now(timezone.utc) - datetime.fromisoformat(existing["updated_at"])
+                if age.days < 7:
+                    return
+            except (KeyError, ValueError):
+                pass
+        self._history_running = True
+        symbols = list(self.settings.watchlist_symbols)[: self.settings.history_study_symbols]
+        years = self.settings.history_study_years
+        logger.info("History study starting: %d symbols, %d years of 5-minute bars", len(symbols), years)
+        try:
+            payload = await asyncio.to_thread(
+                run_study,
+                symbols,
+                lambda sym: self.volume_scanner.fetch_history_bars(sym, years=years),
+                on_progress=self.playbook.save_history,
+            )
+            payload["years"] = years
+            self.playbook.save_history(payload)
+            logger.info("History study %s: %d signals over %s..%s in %.0fs",
+                        payload["status"], payload["signals"], payload["from"], payload["to"], payload["seconds"])
+            await self._publish_playbook()
+        except Exception as exc:
+            logger.warning("History study failed: %s", exc)
+        finally:
+            self._history_running = False
 
     async def _publish_playbook(self) -> None:
         snapshot = self.playbook.snapshot(live_context=self.settings.playbook_live_context)
@@ -701,11 +738,26 @@ class TradingOrchestrator:
             return
         prices = {p.symbol.upper(): float(p.current_price) for p in live_account.open_positions}
         prices.update(self._last_position_prices)
+        fill_reasons: dict[str, str] = {}
+        if not is_demo:
+            # Real exit fills from the broker beat the last price we happened to see.
+            held = {p.symbol.upper() for p in live_account.open_positions}
+            gone = [
+                t for t in self.learning.open_trades
+                if str(t.get("market") or t.get("symbol") or "").upper() not in held
+            ]
+            if gone:
+                fills = await asyncio.to_thread(self.broker.exit_fills, gone)
+                for sym, fill in fills.items():
+                    prices[sym] = fill["price"]
+                    if fill.get("reason"):
+                        fill_reasons[sym] = fill["reason"]
         flattened_today = self._eod_flatten_date == datetime.now(timezone.utc).date().isoformat()
         closed = self.learning.reconcile_closed_positions(
             open_symbols=[p.symbol for p in live_account.open_positions],
             price_by_symbol=prices,
             fallback_reason="time" if flattened_today else "manual",
+            reason_by_symbol=fill_reasons,
         )
         if closed:
             for row in closed if isinstance(closed, list) else [closed]:

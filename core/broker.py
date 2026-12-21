@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
@@ -182,6 +183,42 @@ class AlpacaPaperBroker:
         )
 
 
+    def exit_fills(self, trades: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """Real exit fill (price + reason) for journaled trades whose position is gone. Never raises."""
+        if not self._client or not trades:
+            return {}
+        out: dict[str, dict[str, Any]] = {}
+        try:
+            from alpaca.trading.enums import QueryOrderStatus
+            from alpaca.trading.requests import GetOrdersRequest
+
+            for trade in trades:
+                symbol = str(trade.get("market") or trade.get("symbol") or "").upper()
+                if not symbol:
+                    continue
+                opened_at = None
+                try:
+                    opened_at = datetime.fromisoformat(str(trade.get("timestamp_utc")).replace("Z", "+00:00"))
+                    if opened_at.tzinfo is None:
+                        opened_at = opened_at.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    opened_at = None
+                orders = self._client.get_orders(
+                    GetOrdersRequest(
+                        status=QueryOrderStatus.CLOSED,
+                        symbols=[symbol],
+                        after=(opened_at - timedelta(minutes=5)) if opened_at else None,
+                        nested=True,
+                        limit=50,
+                    )
+                )
+                fill = pick_exit_fill(orders, str(trade.get("side") or "BUY"), opened_at)
+                if fill:
+                    out[symbol] = fill
+        except Exception as exc:
+            logger.warning("Could not read exit fills from the broker (using last seen price): %s", exc)
+        return out
+
     def flatten_all(self) -> dict[str, int]:
         """End-of-day flatten: cancel every working order, then market-close every position.
 
@@ -198,6 +235,36 @@ class AlpacaPaperBroker:
         errors = sum(1 for r in responses if int(getattr(r, "status", 200) or 200) >= 400)
         logger.warning("EOD FLATTEN | closed %d position(s) | errors=%d", len(responses), errors)
         return {"positions": len(responses), "errors": errors}
+
+
+def _flatten_orders(orders: Any) -> list[Any]:
+    out: list[Any] = []
+    for order in orders or []:
+        out.append(order)
+        out.extend(_flatten_orders(getattr(order, "legs", None)))
+    return out
+
+
+def pick_exit_fill(orders: Any, entry_side: str, opened_at: datetime | None) -> dict[str, Any] | None:
+    """The most recent FILLED order that closes a position opened on `entry_side`.
+
+    Bracket children tell us why it closed: a limit leg is the target, a stop leg is the stop.
+    A plain market order (end-of-day flatten or a manual close) carries no reason.
+    """
+    closing_side = "sell" if str(entry_side).upper() in ("BUY", "LONG") else "buy"
+    best = None
+    for order in _flatten_orders(orders):
+        filled_at, price = getattr(order, "filled_at", None), getattr(order, "filled_avg_price", None)
+        side = str(getattr(getattr(order, "side", None), "value", getattr(order, "side", ""))).lower()
+        if not filled_at or price in (None, "") or side != closing_side:
+            continue
+        if opened_at and filled_at <= opened_at:
+            continue
+        if best is None or filled_at > best[0]:
+            kind = str(getattr(getattr(order, "order_type", None), "value", getattr(order, "order_type", ""))).lower()
+            reason = "target" if kind == "limit" else ("stop" if kind.startswith("stop") else None)
+            best = (filled_at, {"price": float(price), "reason": reason, "filled_at": filled_at.isoformat()})
+    return best[1] if best else None
 
 
 def minutes_until(when: object) -> float | None:

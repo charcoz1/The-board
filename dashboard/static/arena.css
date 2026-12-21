@@ -87,7 +87,7 @@ body.arena-on .ticker-tape { margin-top: 0; flex: 0 0 auto; height: 26px; backgr
 .ar-strat-top strong { font: 700 0.98em/1.15 var(--gh-display); letter-spacing: 0.02em; min-width: 0; flex: 1 1 auto; }
 .ar-strat-top .now { font: 700 0.64em/1 var(--gh-display); letter-spacing: 0.08em; color: #2b1705; background: var(--gh-gold); border-radius: 2px; padding: 0.32em 0.45em; white-space: nowrap; }
 .ar-rec { font: 700 1em/1 var(--gh-display); white-space: nowrap; }
-.ar-claim { color: var(--dim); font-size: 0.86em; line-height: 1.3; margin: 0.3em 0 0.35em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ar-claim { color: var(--dim); font-size: 0.86em; line-height: 1.3; margin: 0.3em 0 0.35em; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .ar-claim b { color: var(--gh-ink); font-weight: 700; }
 .ar-strat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6em; align-items: center; font-size: 0.84em; color: var(--dim); }
 .ar-bar { height: 0.55em; background: rgba(60, 36, 14, 0.22); border-radius: 99px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3); }
@@ -100,6 +100,24 @@ body.arena-on .ticker-tape { margin-top: 0; flex: 0 0 auto; height: 26px; backgr
 .ar-lesson small { display: block; color: var(--dim); font-style: italic; }
 .ar-note { color: var(--dim); font-size: 0.8em; line-height: 1.35; padding: 0.45em 0.8em 0.55em; border-top: 2px double rgba(107, 74, 36, 0.6); flex: 0 0 auto; }
 .ar-note b { color: var(--gh-ink); }
+
+.ar-rank { flex: 0 0 auto; font: 900 1.05em/1 var(--gh-display); color: #5a1a12; min-width: 0.9em; text-align: center; }
+.ar-hist { font-size: 0.84em; line-height: 1.35; color: var(--dim); margin-bottom: 0.3em; }
+.ar-hist b { font-weight: 700; color: var(--gh-ink); }
+.ar-hist b.ar-pos { color: var(--up); } .ar-hist b.ar-neg { color: var(--dn); }
+.ar-lesson.hist { border-left-color: #b8860b; background: rgba(184, 134, 11, 0.1); }
+.ar-hold { padding: 0 0.7em 0.6em; }
+.ar-sparkrow { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.84em; color: var(--dim); }
+.ar-sparkrow b { font: 700 1.05em/1 var(--gh-display); }
+.ar-spark { display: block; width: 100%; height: 2.6em; margin: 0.15em 0 0.1em; border-bottom: 1px solid rgba(107, 74, 36, 0.4); }
+.ar-poslist { list-style: none; display: grid; gap: 0.2em; font-size: 0.9em; }
+.ar-poslist li { display: grid; grid-template-columns: 4.2em minmax(0, 1fr) auto; gap: 0.5em; align-items: baseline; border-bottom: 1px dotted rgba(107, 74, 36, 0.45); padding-bottom: 0.12em; }
+.ar-poslist b { font-family: var(--gh-display); font-weight: 900; }
+.ar-poslist span:nth-child(2) { color: var(--dim); }
+.ar-poslist span:last-child { font-weight: 700; }
+.ar-more { font-size: 0.8em; color: var(--dim); font-style: italic; }
+.ar-trace { gap: 0.5em !important; }
+.ar-trace li b { font: 900 0.95em/1 var(--gh-display); letter-spacing: 0.06em; color: color-mix(in srgb, var(--bot) 55%, #2b1c0e); text-transform: uppercase; margin-right: 0.2em; }
 
 /* ---- center ---- */
 .ar-center { grid-column: 2; grid-row: 1; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--g); min-height: 0; min-width: 0; }
@@ -211,7 +229,9 @@ body.arena-on .ticker-tape { margin-top: 0; flex: 0 0 auto; height: 26px; backgr
 .ar-tape { grid-column: 1 / -1; grid-row: 2; flex-direction: row; align-items: center; gap: 0.7em; padding: 0.4em 0.8em; overflow: hidden; }
 .ar-tape h2 { font: 900 0.88em/1 var(--gh-display); letter-spacing: 0.14em; color: #5a1a12; flex: 0 0 auto; }
 .ar-tape-list { display: flex; gap: 0.5em; min-width: 0; flex: 1 1 auto; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
-.ar-dec { flex: 0 0 auto; display: flex; align-items: center; gap: 0.5em; background: rgba(255, 250, 230, 0.5); border: 1px solid rgba(107, 74, 36, 0.45); border-radius: 2px; padding: 0.28em 0.6em; font-size: 0.9em; white-space: nowrap; }
+.ar-dec { flex: 0 0 auto; font: inherit; color: inherit; cursor: pointer; display: flex; align-items: center; gap: 0.5em; background: rgba(255, 250, 230, 0.5); border: 1px solid rgba(107, 74, 36, 0.45); border-radius: 2px; padding: 0.28em 0.6em; font-size: 0.9em; white-space: nowrap; }
+.ar-dec:hover { background: rgba(255, 244, 200, 0.95); border-color: #b8860b; }
+.ar-dec:focus-visible { outline: 2px solid #5a1a12; outline-offset: 1px; }
 .ar-dec::before { content: ""; width: 0.8em; height: 0.8em; border-radius: 50%; background: var(--c); box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.45); }
 .ar-dec b { font-family: var(--gh-display); font-weight: 900; color: var(--c); letter-spacing: 0.05em; }
 .ar-dec span { color: var(--dim); }

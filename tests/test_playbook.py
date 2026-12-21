@@ -82,12 +82,12 @@ def test_shadow_ledger_marks_stop_target_and_time(tmp_path):
     # duplicate while open is ignored
     assert tracker.record([PlaybookMatch("ORB_IN_PLAY", "LONG")], symbol="AAA", price=100.0, atr=1.0, now=t0) == []
 
-    closed = tracker.mark({"AAA": 102.0, "BBB": 98.9, "CCC": 100.3}, now=t0 + timedelta(minutes=10))
+    closed = tracker.mark({"AAA": 102.0, "BBB": 98.9, "CCC": 100.2}, now=t0 + timedelta(minutes=10))
     by = {c["symbol"]: c for c in closed}
     assert by["AAA"]["exit_reason"] == "target" and by["AAA"]["result_r"] == TARGET_R
     assert by["BBB"]["exit_reason"] == "stop" and by["BBB"]["result_r"] <= -1.0
     assert "CCC" not in by
-    closed = tracker.mark({"CCC": 100.3}, now=t0 + timedelta(minutes=95))
+    closed = tracker.mark({"CCC": 100.2}, now=t0 + timedelta(minutes=400))
     assert closed[0]["exit_reason"] == "time" and 0 < closed[0]["result_r"] < 1
 
     st = tracker.stats()["ORB_IN_PLAY"]
@@ -127,8 +127,8 @@ def test_minutes_since_open_uses_new_york_clock():
 def test_arena_view_is_wired_and_read_only():
     static = ROOT / "dashboard" / "static"
     html = (static / "index.html").read_text()
-    assert "/static/arena.css?v=27" in html
-    assert html.index("/static/holo.js?v=27") < html.index("/static/arena.js?v=27")
+    assert "/static/arena.css?v=28" in html
+    assert html.index("/static/holo.js?v=28") < html.index("/static/arena.js?v=28")
     js = (static / "arena.js").read_text()
     # presentation only: one read-only GET, no control endpoints, no writes
     assert js.count("fetch(") == 1 and 'fetch("/api/playbook"' in js

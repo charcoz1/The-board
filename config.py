@@ -109,6 +109,8 @@ class Settings(BaseSettings):
     drift_drawdown_multiple: float = Field(default=1.5, ge=1.0, le=10.0)
     live_drift_min_trades: int = Field(default=10, ge=1, le=500)
 
+    history_study_years: int = Field(default=3, ge=1, le=6, description="Years of 5-minute bars the history study replays")
+    history_study_symbols: int = Field(default=12, ge=1, le=40, description="How many watchlist symbols the history study covers")
     paper_free_trading: bool = Field(
         default=True,
         description=(
