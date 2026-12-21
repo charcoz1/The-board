@@ -453,6 +453,7 @@
   window.crewCommsFor = function (id, limit) {
     return comms.filter((c) => c.from === id || c.to === id).slice(0, limit || 3);
   };
+  window.crewCommsAll = function () { return comms; };
   window.crewSay = say;
   window.crewComms = pushComms;
 })();

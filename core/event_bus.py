@@ -120,6 +120,7 @@ class EventBus:
             "chief": {},
             "source_flags": {},
         }
+        self.playbook: dict[str, Any] = {}
         self.learning_summary: dict[str, Any] = {
             "system": "structured_learning_governance",
             "active_strategy_version": "v1.0",
@@ -338,4 +339,5 @@ class EventBus:
             "learning_summary": self.get_learning_summary(),
             "market_screen": self.get_market_screen(),
             "live_desks": self.get_live_desks(),
+            "playbook": dict(self.playbook or {}),
         }

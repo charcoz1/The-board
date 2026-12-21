@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 import time
 import uuid
 from datetime import datetime, timezone
@@ -28,6 +29,7 @@ from core.demo_feed import DemoMarketFeed
 from core.desk_cognition import DeskCognition
 from core.event_bus import EventBus
 from core.learning_engine import LearningEngine
+from core.playbook import PlaybookTracker, build_context, match_playbook, minutes_since_open, session_open_utc
 from core.risk_manager import RiskManager
 from models.schemas import (
     CatalystReport,
@@ -61,6 +63,12 @@ class TradingOrchestrator:
             self.cognition.seed_demo_similar_trades()
         self._last_position_prices: dict[str, float] = {}
         self._eod_flatten_date: str | None = None
+        # Shadow ledger for social-strategy signals. Never places orders, never edits rules.
+        self.playbook = PlaybookTracker(
+            Path(self.learning.db_path).with_name("playbook_demo.db" if settings.demo_mode else "playbook.db"),
+            demo=settings.demo_mode,
+        )
+        self.bus.playbook = self.playbook.snapshot(live_context=settings.playbook_live_context)
 
         # Strictly 4 specialized AI agents
         self.volume_scanner = VolumeScannerAgent(settings)
@@ -140,6 +148,7 @@ class TradingOrchestrator:
         assert self.demo_feed is not None
         self.demo_feed.advance_cycle()
         await self._reconcile_learning(is_demo=True)
+        await self._mark_playbook({})
         self._apply_locked_rules()
         account = self.demo_feed.get_account_snapshot()
         await self.bus.push_account(account)
@@ -227,6 +236,7 @@ class TradingOrchestrator:
         # Day-trading session discipline: flat before the bell, no fresh entries into it.
         mtc = account.minutes_to_close
         if mtc is not None and mtc <= self.settings.eod_flatten_minutes_before_close:
+            await self._mark_playbook(flatten=True)
             await self._eod_flatten(account)
             await self._sleep_interruptible(min(60, self.settings.scan_interval_seconds))
             return
@@ -238,6 +248,8 @@ class TradingOrchestrator:
             )
             await self._sleep_interruptible(self.settings.scan_interval_seconds)
             return
+
+        await self._mark_playbook()
 
         # Market is OPEN: run Agent 1 (Volume Scanner)
         await self.bus.update_agent("volume_scanner", "SCANNING", last_summary="Scanning Alpaca market data...")
@@ -294,6 +306,14 @@ class TradingOrchestrator:
             )
             await self._evaluate_candidate(anomaly, prebuilt_catalyst=None, is_demo=False)
 
+        # Extra shadow samples: movers that did not get an evaluation slot still get their
+        # playbook match recorded (no news, no LLM, no orders).
+        for anomaly in [a for a in anomalies if a not in tradeable[:2]][:4]:
+            if self._stop_event.is_set():
+                break
+            bars = await asyncio.to_thread(self.volume_scanner.fetch_intraday_candles, anomaly.symbol)
+            await self._playbook_observe(anomaly, None, bars, is_demo=False, publish=False)
+
         await self._sleep_interruptible(self.settings.scan_interval_seconds)
 
     async def _evaluate_candidate(
@@ -337,6 +357,9 @@ class TradingOrchestrator:
             beam_from="news_catalyst",
             catalyst=catalyst.model_dump(mode="json"),
         )
+        playbook_matches = await self._playbook_observe(
+            anomaly, catalyst, list(self.bus.candles), is_demo=is_demo
+        )
         if is_demo:
             await asyncio.sleep(0.5)
 
@@ -348,6 +371,9 @@ class TradingOrchestrator:
             last_summary=f"Calculating levels & 1% max risk sizing for {anomaly.symbol}...",
         )
         learning_context = self.learning.learning_context(anomaly.symbol)
+        if self.settings.playbook_live_context:
+            # Owner-enabled only: advisory shadow record, never a rule change.
+            learning_context += "\n\n" + self.playbook.prompt_text(playbook_matches)
         plan = await self.tactician.build_plan(anomaly, catalyst, account, learning_context=learning_context)
         await self.bus.update_agent(
             "tactician",
@@ -498,6 +524,10 @@ class TradingOrchestrator:
             execution=execution.model_dump(mode="json"),
         )
         await self.bus.push_decision(record)
+        try:
+            self.playbook.attach_verdict(anomaly.symbol, verdict.command)
+        except Exception as exc:
+            logger.debug("Playbook verdict tag skipped: %s", exc)
 
         audit_logger.info(
             "VERDICT=%s | SYM=%s | CONF=%d%% | RR=%.2f | QTY=%d | RISK=%.2f%% | OVERRIDE=%s | EXEC=%s | decision_latency_ms=%.3f | FLAWS=%s",
@@ -579,6 +609,51 @@ class TradingOrchestrator:
         if report or drift.get("newly_paused"):
             self._sync_learning_runtime()
             await self.bus.push_learning_summary(self.learning.summary())
+
+    async def _playbook_observe(self, anomaly, catalyst, bars, *, is_demo: bool, publish: bool = True) -> list:
+        """Tag a candidate with the social strategies it matches and open SHADOW signals.
+
+        Purely observational: no orders, no rule changes. Failures never block a decision.
+        """
+        try:
+            now = datetime.now(timezone.utc)
+            mso = 35.0 if is_demo else minutes_since_open(now)
+            ctx = build_context(
+                anomaly=anomaly,
+                catalyst=catalyst,
+                bars=bars,
+                minutes_since_open=mso,
+                open_bar_label=None if is_demo else session_open_utc(now).strftime("%H:%M"),
+            )
+            matches = match_playbook(ctx)
+            opened = self.playbook.record(matches, symbol=anomaly.symbol, price=anomaly.price, atr=anomaly.atr_14, now=now)
+            if publish:
+                await self.bus.update_pipeline(playbook=[m.to_dict() for m in matches])
+            if opened or publish:
+                await self._publish_playbook()
+            return matches
+        except Exception as exc:
+            logger.warning("Playbook observe skipped for %s: %s", getattr(anomaly, "symbol", "?"), exc)
+            return []
+
+    async def _mark_playbook(self, prices: dict[str, float] | None = None, *, flatten: bool = False) -> None:
+        """Mark open shadow signals to stop / target / time."""
+        try:
+            if prices is None:
+                symbols = self.playbook.open_symbols()
+                if not symbols:
+                    return
+                prices = await asyncio.to_thread(self.volume_scanner.fetch_latest_prices, symbols)
+            closed = self.playbook.mark(prices, flatten=flatten)
+            if closed:
+                await self._publish_playbook()
+        except Exception as exc:
+            logger.warning("Playbook mark skipped: %s", exc)
+
+    async def _publish_playbook(self) -> None:
+        snapshot = self.playbook.snapshot(live_context=self.settings.playbook_live_context)
+        self.bus.playbook = snapshot
+        await self.bus.publish("playbook_update", snapshot)
 
     async def _eod_flatten(self, account) -> None:
         """Cancel working orders and flatten the book before the closing bell (exit reason: time)."""

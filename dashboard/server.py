@@ -272,6 +272,15 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         await event_bus.push_market_screen(decorated)
         return JSONResponse(content=decorated)
 
+    @app.get("/api/playbook")
+    async def playbook_state() -> JSONResponse:
+        """Read-only: social-strategy playbook with this desk's own shadow record."""
+        if orchestrator is not None:
+            snapshot = orchestrator.playbook.snapshot(live_context=settings.playbook_live_context)
+            event_bus.playbook = snapshot
+            return JSONResponse(content=snapshot)
+        return JSONResponse(content=dict(event_bus.playbook or {}))
+
     @app.get("/api/learning")
     async def learning_state() -> JSONResponse:
         return JSONResponse(content=_sync_learning())

@@ -76,6 +76,13 @@ class Settings(BaseSettings):
         default=20, ge=1, le=120,
         description="Block new entries inside this many minutes of the closing bell",
     )
+    playbook_live_context: bool = Field(
+        default=False,
+        description=(
+            "OWNER-ONLY (PLAYBOOK_LIVE_CONTEXT). When true, the shadow-tracked social-strategy "
+            "playbook is shown to Tim and Elijah as advisory context. Bots cannot change this."
+        ),
+    )
 
     # Dashboard & Logging
     dashboard_host: str = Field(default="0.0.0.0")
