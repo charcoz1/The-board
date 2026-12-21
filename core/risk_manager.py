@@ -7,6 +7,7 @@ No LLM output can ever bypass these mathematical rules:
 - Max single-position notional % of equity (default 20%)
 - Per-ticker cooldown window to prevent overtrading
 - Emergency kill switch
+- No new entries inside the final minutes before the closing bell
 """
 
 from __future__ import annotations
@@ -136,7 +137,15 @@ class RiskManager:
                 f"Risk/Reward {plan.risk_reward_ratio:.2f} below minimum {self.settings.min_risk_reward:.2f}"
             )
 
-        # 8. Buying power check
+        # 8. Day-trading session discipline: no fresh entries into the closing bell
+        mtc = account.minutes_to_close
+        cutoff = self.settings.no_new_entries_minutes_before_close
+        if mtc is not None and mtc <= cutoff:
+            reasons.append(
+                f"Closing bell in {mtc:.0f}m — no new entries inside the final {cutoff}m"
+            )
+
+        # 9. Buying power check
         if plan.notional_value > account.buying_power:
             reasons.append(
                 f"Insufficient buying power (${plan.notional_value:,.2f} > ${account.buying_power:,.2f})"

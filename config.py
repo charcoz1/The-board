@@ -67,6 +67,16 @@ class Settings(BaseSettings):
     min_skeptic_confidence: int = Field(default=65, ge=50, le=100)
     min_risk_reward: float = Field(default=1.6, ge=1.0, le=10.0)
 
+    # Day-trading session discipline (owner-only; bots cannot change these)
+    eod_flatten_minutes_before_close: int = Field(
+        default=10, ge=1, le=60,
+        description="Cancel open orders and flatten every position this many minutes before the bell",
+    )
+    no_new_entries_minutes_before_close: int = Field(
+        default=20, ge=1, le=120,
+        description="Block new entries inside this many minutes of the closing bell",
+    )
+
     # Dashboard & Logging
     dashboard_host: str = Field(default="0.0.0.0")
     dashboard_port: int = Field(default=8000, ge=1, le=65535)

@@ -174,6 +174,7 @@ class AccountSnapshot(BaseModel):
     open_positions: list[PositionSnapshot] = Field(default_factory=list)
     market_open: bool = False
     market_session: str = "CLOSED"
+    minutes_to_close: float | None = None
     updated_at: datetime = Field(default_factory=utc_now)
 
 

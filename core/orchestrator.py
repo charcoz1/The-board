@@ -60,6 +60,7 @@ class TradingOrchestrator:
         if settings.demo_mode:
             self.cognition.seed_demo_similar_trades()
         self._last_position_prices: dict[str, float] = {}
+        self._eod_flatten_date: str | None = None
 
         # Strictly 4 specialized AI agents
         self.volume_scanner = VolumeScannerAgent(settings)
@@ -223,6 +224,21 @@ class TradingOrchestrator:
             await self._sleep_interruptible(min(60, self.settings.off_hours_heartbeat_seconds))
             return
 
+        # Day-trading session discipline: flat before the bell, no fresh entries into it.
+        mtc = account.minutes_to_close
+        if mtc is not None and mtc <= self.settings.eod_flatten_minutes_before_close:
+            await self._eod_flatten(account)
+            await self._sleep_interruptible(min(60, self.settings.scan_interval_seconds))
+            return
+        if mtc is not None and mtc <= self.settings.no_new_entries_minutes_before_close:
+            await self.bus.update_agent(
+                "volume_scanner",
+                "IDLE",
+                last_summary=f"Closing bell in {mtc:.0f}m — no new entries, brackets managing exits",
+            )
+            await self._sleep_interruptible(self.settings.scan_interval_seconds)
+            return
+
         # Market is OPEN: run Agent 1 (Volume Scanner)
         await self.bus.update_agent("volume_scanner", "SCANNING", last_summary="Scanning Alpaca market data...")
         anomalies = await self.volume_scanner.scan_universe()
@@ -236,8 +252,25 @@ class TradingOrchestrator:
             await self._sleep_interruptible(self.settings.scan_interval_seconds)
             return
 
-        # Evaluate top 2 highest-scoring anomalies per cycle
-        for anomaly in anomalies[:2]:
+        # Drop names the risk gate would reject anyway (already held / in cooldown) BEFORE
+        # spending news + LLM calls on them, so fresh setups get the two evaluation slots.
+        held = {p.symbol.upper() for p in account.open_positions}
+        tradeable = [
+            a for a in anomalies
+            if a.symbol.upper() not in held and not self.risk_manager.is_in_cooldown(a.symbol)
+        ]
+        if not tradeable:
+            self.bus.record_scan_cycle(hit=False)
+            await self.bus.update_agent(
+                "volume_scanner",
+                "IDLE",
+                last_summary=f"{len(anomalies)} hot ticker(s), all already held or in cooldown",
+            )
+            await self._sleep_interruptible(self.settings.scan_interval_seconds)
+            return
+
+        # Evaluate top 2 highest-scoring tradeable anomalies per cycle
+        for anomaly in tradeable[:2]:
             if self._stop_event.is_set():
                 break
             candles = await asyncio.to_thread(self.volume_scanner.fetch_intraday_candles, anomaly.symbol)
@@ -547,6 +580,34 @@ class TradingOrchestrator:
             self._sync_learning_runtime()
             await self.bus.push_learning_summary(self.learning.summary())
 
+    async def _eod_flatten(self, account) -> None:
+        """Cancel working orders and flatten the book before the closing bell (exit reason: time)."""
+        today = datetime.now(timezone.utc).date().isoformat()
+        first_call_today = self._eod_flatten_date != today
+        self._eod_flatten_date = today
+        if not account.open_positions and not first_call_today:
+            return
+        result = await asyncio.to_thread(self.broker.flatten_all)
+        for agent in ("volume_scanner", "news_catalyst", "tactician", "skeptic"):
+            await self.bus.update_agent(
+                agent,
+                "IDLE",
+                last_summary=f"EOD FLAT — {result.get('positions', 0)} position(s) closed before the bell",
+            )
+        if result.get("positions") or result.get("errors"):
+            await asyncio.sleep(2.0)
+            try:
+                fresh = await asyncio.to_thread(self.broker.get_account_snapshot)
+                await self._reconcile_learning(is_demo=False, account=fresh)
+                await self.bus.push_account(fresh)
+            except Exception as exc:
+                logger.warning("Post-flatten reconcile deferred to next cycle: %s", exc)
+            if self.telegram.enabled:
+                await self.telegram.send_message(
+                    f"🔔 <b>EOD FLATTEN</b>\nClosed {result.get('positions', 0)} position(s) before the bell"
+                    + (f" — ⚠️ {result['errors']} error(s), check Alpaca" if result.get("errors") else "")
+                )
+
     async def _reconcile_learning(self, is_demo: bool, account=None) -> None:
         """Close journaled trades whose positions have left the book."""
         if is_demo and self.demo_feed:
@@ -561,9 +622,11 @@ class TradingOrchestrator:
             return
         prices = {p.symbol.upper(): float(p.current_price) for p in live_account.open_positions}
         prices.update(self._last_position_prices)
+        flattened_today = self._eod_flatten_date == datetime.now(timezone.utc).date().isoformat()
         closed = self.learning.reconcile_closed_positions(
             open_symbols=[p.symbol for p in live_account.open_positions],
             price_by_symbol=prices,
+            fallback_reason="time" if flattened_today else "manual",
         )
         if closed:
             for row in closed if isinstance(closed, list) else [closed]:

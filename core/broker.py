@@ -78,6 +78,7 @@ class AlpacaPaperBroker:
 
         session = "REGULAR" if clock.is_open else "CLOSED"
         return AccountSnapshot(
+            minutes_to_close=minutes_until(getattr(clock, "next_close", None)) if clock.is_open else None,
             equity=round(equity, 2),
             cash=round(float(acct.cash), 2),
             buying_power=round(float(acct.buying_power), 2),
@@ -179,6 +180,33 @@ class AlpacaPaperBroker:
             order_id=str(order.id),
             status=str(order.status),
         )
+
+
+    def flatten_all(self) -> dict[str, int]:
+        """End-of-day flatten: cancel every working order, then market-close every position.
+
+        Day trades never ride overnight; an overnight gap can blow straight through a stop
+        and turn a planned 1R loss into several R.
+        """
+        if not self._client:
+            return {"positions": 0, "errors": 0}
+        try:
+            responses = self._client.close_all_positions(cancel_orders=True) or []
+        except Exception as exc:
+            logger.error("EOD flatten failed: %s", exc)
+            return {"positions": 0, "errors": 1}
+        errors = sum(1 for r in responses if int(getattr(r, "status", 200) or 200) >= 400)
+        logger.warning("EOD FLATTEN | closed %d position(s) | errors=%d", len(responses), errors)
+        return {"positions": len(responses), "errors": errors}
+
+
+def minutes_until(when: object) -> float | None:
+    """Minutes from now until a datetime (Alpaca clock timestamps are tz-aware)."""
+    if not isinstance(when, datetime):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return round((when - datetime.now(timezone.utc)).total_seconds() / 60.0, 2)
 
 
 class AlpacaMarketDataClient:

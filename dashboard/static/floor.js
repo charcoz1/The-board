@@ -19,12 +19,12 @@
     chief: { name: "Elijah", role: "CHIEF", neon: "DECISION", num: "06", color: "#ff8c24", plate: "DECISION" },
   };
   const COCKPIT_ART = {
-    size: "/static/art/cockpit-01-scout.jpg?v=20",
-    news: "/static/art/cockpit-02-news.jpg?v=20",
-    social: "/static/art/cockpit-03-sentiment.jpg?v=20",
-    chart: "/static/art/cockpit-04-charts.jpg?v=20",
-    vet: "/static/art/cockpit-05-risk.jpg?v=20",
-    chief: "/static/art/cockpit-06-decision.jpg?v=20",
+    size: "/static/art/cockpit-01-scout.jpg?v=21",
+    news: "/static/art/cockpit-02-news.jpg?v=21",
+    social: "/static/art/cockpit-03-sentiment.jpg?v=21",
+    chart: "/static/art/cockpit-04-charts.jpg?v=21",
+    vet: "/static/art/cockpit-05-risk.jpg?v=21",
+    chief: "/static/art/cockpit-06-decision.jpg?v=21",
   };
   const ROOM_BLOBS = [
     { id: "size", file: "room-scout.png", left: 29.141, top: 45.556, width: 5.469, height: 7.778, dur: "2.2s", delay: "0s" },
@@ -220,6 +220,17 @@
     let yMin = Math.min.apply(null, scaleBars.map((c) => c.low));
     let yMax = Math.max.apply(null, scaleBars.map((c) => c.high));
     const levels = opts.levels || {};
+    // Pull live trade levels into range so entry/stop/target are always visible,
+    // but ignore anything absurdly far away so it cannot crush the candles.
+    {
+      const barSpan = Math.max(0.01, yMax - yMin);
+      [levels.entry, levels.stop, levels.target].forEach((lvl) => {
+        const v = num(lvl);
+        if (!v || v < yMin - barSpan * 2 || v > yMax + barSpan * 2) return;
+        yMin = Math.min(yMin, v);
+        yMax = Math.max(yMax, v);
+      });
+    }
     const rawSpan = Math.max(0.01, yMax - yMin);
     const pad = rawSpan * (wall ? 0.08 : 0.10);
     yMin -= pad;
@@ -315,9 +326,24 @@
     } else {
       dash(levels.vwap, "#ff9f1c");
     }
-    dash(levels.entry, "#22d3ee");
-    dash(levels.stop, "#ff6b81");
-    dash(levels.target, "#facc15");
+    const tagLevel = (price, color, label) => {
+      if (!price) return;
+      const yy = yOf(price);
+      if (yy < padTop - 2 || yy > h - padBottom + 2) return;
+      ctx.fillStyle = color;
+      for (let dx = padLeft; dx < w - padRight; dx += 4) ctx.fillRect(dx, yy, 2, wall ? 2 : 1);
+      if (!wall) return;
+      const text = label + " " + num(price).toFixed(2);
+      ctx.font = "bold 10px monospace";
+      const tw = ctx.measureText(text).width + 8;
+      const tx = Math.max(padLeft, w - padRight - tw - 58);
+      ctx.fillRect(tx, yy - 7, tw, 13);
+      ctx.fillStyle = "#050a14";
+      ctx.fillText(text, tx + 4, yy + 3);
+    };
+    tagLevel(levels.target, "#facc15", "TGT");
+    tagLevel(levels.entry, "#22d3ee", "ENTRY");
+    tagLevel(levels.stop, "#ff6b81", "STOP");
     if (opts.axis) {
       ctx.fillStyle = "#8ea0c4";
       ctx.font = "10px monospace";
@@ -564,8 +590,18 @@
     setText("stage-source", screen.source_label || (screen.real_data ? "REAL DATA" : "DEMO CANDLES"));
     setText("stage-pipeline", (latest.active_pipeline && latest.active_pipeline.stage) || "IDLE");
     const feat = cognition().features || {};
+    // Show the live trade plan (entry/stop/target) when the Big Screen is on the plan's ticker.
+    const plan = (latest.active_pipeline || {}).plan || null;
+    const planOn = plan && String(plan.symbol || "").toUpperCase() === ticker;
     drawCandles(document.getElementById("wall-chart"), bars, {
-      levels: { vwap: lv.vwap, support: lv.support, resistance: lv.resistance },
+      levels: {
+        vwap: lv.vwap,
+        support: lv.support,
+        resistance: lv.resistance,
+        entry: planOn ? num(plan.entry_price) || null : null,
+        stop: planOn ? num(plan.stop_loss) || null : null,
+        target: planOn ? num(plan.take_profit) || null : null,
+      },
       axis: true,
       limit: 36,
       timeframe: activeTf,
@@ -654,7 +690,7 @@
   function blobMarkup(spec, deskId) {
     if (!spec) return "";
     const cls = "pixel-blob" + (spec.head ? " robot-head" : "");
-    return `<img class="${cls}" data-blob="${deskId}" src="/static/art/blobs/${spec.file}?v=20" alt="" style="left:${spec.left}%;top:${spec.top}%;width:${spec.width}%;height:${spec.height}%;animation-duration:${spec.dur};animation-delay:${spec.delay}">`;
+    return `<img class="${cls}" data-blob="${deskId}" src="/static/art/blobs/${spec.file}?v=21" alt="" style="left:${spec.left}%;top:${spec.top}%;width:${spec.width}%;height:${spec.height}%;animation-duration:${spec.dur};animation-delay:${spec.delay}">`;
   }
 
   function mountRoomBlobs() {
@@ -1175,6 +1211,8 @@
   };
   window.floorOnPipeline = function () { triggerPackets(); };
   window.floorInspect = inspect;
+  window.floorDeskMetric = deskMetric;
+  window.floorExciteBlob = exciteBlob;
   window.floorOpenZoom = openZoom;
   window.floorTradeFx = function () { triggerPackets(); };
   window.floorSetTimeframe = setActiveTimeframe;
