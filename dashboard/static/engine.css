@@ -156,3 +156,5 @@ body.engine-on, #engine { --en-mono: ui-monospace, "SF Mono", "JetBrains Mono", 
 .en-livedot { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--up); margin-right: 0.4em; animation: en-live 1.2s ease-in-out infinite; }
 @keyframes en-live { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .en-livedot { animation: none; } }
+
+.en-dip b.hot { color: var(--y); }

@@ -133,11 +133,17 @@
       if (r.ok) { dip = await r.json(); renderDip(); }
     } catch (e) { /* keep last good */ }
   }
+  function momentumDeskLine(k) {
+    k = k || {};
+    if (!k.enabled) return "";
+    const band = k.upper ? ` At ${esc(k.last_check)}: QQQ $${num(k.price).toFixed(2)}, noise area $${num(k.lower).toFixed(2)} to $${num(k.upper).toFixed(2)}.` : "";
+    return `<b class="${k.side ? "hot" : ""}">${num(k.side) > 0 ? "LONG" : num(k.side) < 0 ? "SHORT" : "FLAT"}</b> · ${esc(k.note || "")}.${band} Checks every 30 minutes from 10:00 to 15:30 New York time, always flat by 15:45, 30% of the account with a stop 1.5% away.`;
+  }
   function momentumLine(m) {
     m = m || {};
     if (m.status !== "done") return m.status && /failed/.test(m.status) ? "The test could not run: " + esc(m.status) + "." : "The popular \"noise area\" momentum method is being replayed on 3 years of 5-minute prices for QQQ, SPY, IWM and DIA. It only trades if it passes. Result appears here about 15 minutes after a deploy.";
     const best = (m.symbols || []).filter((s) => (s.variations || []).length).map((s) => { const v = s.variations[0]; return `${esc(s.symbol)} train ${sgn(v.train.pct_per_day, 3)}%/day, check ${sgn(v.check.pct_per_day, 3)}%, sealed ${sgn(v.sealed.pct_per_day, 3)}%${v.kept ? " (passed)" : ""}`; }).join(" · ");
-    return `The popular "noise area" momentum method on 3 years of 5-minute prices: ${num(m.kept)} of ${num(m.tested)} variations made money in both training and check. Best per fund: ${best || "no data"}. ${num(m.kept) ? "A pass here is a candidate, not yet a trading rule." : "It is not traded."}`;
+    return `The popular "noise area" momentum method on 3 years of 5-minute prices: ${num(m.kept)} of ${num(m.tested)} variations made money in both training and check. Best per fund: ${best || "no data"}. ${num(m.kept) ? "A thin edge on one fund out of four: a candidate, traded small." : "It is not traded."}`;
   }
   function renderDip() {
     const node = $("en-dip");
@@ -152,7 +158,7 @@
       <p class="mut">${esc(d.note || "")}${d.last_action ? " · last: " + esc(d.last_action) : ""}</p></div>
       <div><h3>THE RULE</h3><p>Buy at the close when a fund's RSI(${num(rule.rsi_n)}) is under ${num(rule.rsi_buy)}, it closes in the bottom ${Math.round(num(rule.range_buy) * 100)}% of the day's range, and it is above its 200-day average. Sell at the close once it is back above its 5-day average, or after ${num(rule.max_hold_days)} trading days. Stop ${num(rule.stop_atr)} x ATR below the entry, resting at the broker. ${num(rule.risk_pct)}% of the account at risk per trade, at most ${num(rule.cap_pct)}% of the account in one fund, at most ${num(rule.max_positions)} funds.</p>
       <h3>WHY THIS ONE</h3><p>Replayed on ${num(bt.years)} years of daily prices for ${num(bt.funds)} funds: ${num(bt.trades).toLocaleString("en-US")} trades (about ${num(bt.trades_per_year)} a year), ${num(bt.win_pct)}% winners, about ${num(bt.per_year_pct)}% a year, worst drop ${num(bt.worst_drop_pct)}%, losing years ${esc(bt.losing_years)}. Per year in training ${sgn(bt.train_pct, 1)}%, check ${sgn(bt.check_pct, 1)}%, sealed ${sgn(bt.sealed_pct, 1)}%. Small and steady, not fast. Past results do not guarantee future ones.</p>
-      <h3>BEING TESTED · INTRADAY MOMENTUM</h3><p>${momentumLine(d.momentum)}</p>
+      <h3>MOMENTUM DESK · QQQ INTRADAY, LONG AND SHORT</h3><p>${momentumDeskLine(d.momentum_desk)} ${momentumLine(d.momentum)}</p>
       <h3>HOLDING · ${open.length}</h3>${held ? `<table class="en-table"><thead><tr><th>Fund</th><th>Shares</th><th>Entry</th><th>Stop</th><th>Since</th><th>P&L</th></tr></thead><tbody>${held}</tbody></table>` : `<p class="mut">Nothing held. It trades once a day at 3:51 PM New York time.</p>`}</div>`);
   }
   function studyLine(st) {

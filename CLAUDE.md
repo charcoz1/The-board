@@ -26,7 +26,8 @@ bounces, breakouts, pullbacks) at the owner's request and lose money in replay, 
 
 `DIP_PAPER_TRADING` runs the dip desk (`core/dip_desk.py`): buys short-term dips in 45 index, sector, country and bond funds
 at the close and holds them a few days at 0.5% risk. It is the only rule here that passed train, check and
-sealed (20 years of daily prices). `core/momentum_study.py` tests the popular intraday momentum method; research only. Its positions are held overnight on purpose; the end-of-day close-out and
+sealed (20 years of daily prices). `core/momentum_study.py` tests the popular intraday momentum method on 3 years of bars after each deploy;
+`core/momentum_desk.py` (`MOMENTUM_PAPER_TRADING`) trades it on QQQ, long and short, only while that test keeps it. Its positions are held overnight on purpose; the end-of-day close-out and
 the night desk leave them alone. `NIGHT_NEW_ENTRIES` (default off) pauses the night desk's hand-written setups.
 
 ## How to work here

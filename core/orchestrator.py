@@ -34,6 +34,7 @@ from core.mutator import live_survivor, run as run_mutator
 from core import quant
 from core.night_desk import NightDesk
 from core.dip_desk import DipDesk
+from core.momentum_desk import MomentumDesk
 from core.playbook import PLAYBOOK as _PLAYBOOK, signal_risk
 from core.playbook import PlaybookTracker, build_context, match_playbook, minutes_since_open, session_open_utc
 from core.risk_manager import RiskManager
@@ -80,6 +81,7 @@ class TradingOrchestrator:
         self.night_desk: NightDesk | None = None
         self.dip_desk: DipDesk | None = None
         self.momentum_study: dict = {"status": "not_run"}
+        self.momentum_desk: MomentumDesk | None = None
         self._engine_cache: dict | None = None
         self._engine_cache_at = 0.0
         self._engine_last: dict = {}
@@ -146,6 +148,11 @@ class TradingOrchestrator:
             self._dip_task = asyncio.create_task(self.dip_desk.run(self._stop_event))
         if not self.settings.demo_mode:
             self._momentum_task = asyncio.create_task(self._run_momentum_study())
+        if self.settings.momentum_trading and getattr(self.broker, "_client", None) is not None:
+            self.momentum_desk = MomentumDesk(
+                self.settings, trading_client=self.broker._client, risk_manager=self.risk_manager, ledger=self.playbook,
+                data_client=getattr(self.volume_scanner, "_data_client", None), study=lambda: self.momentum_study)
+            self._momentum_desk_task = asyncio.create_task(self.momentum_desk.run(self._stop_event))
         if not self.settings.demo_mode:
             self._history_task = asyncio.create_task(self.run_history_study())
 

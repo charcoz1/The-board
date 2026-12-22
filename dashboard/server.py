@@ -303,6 +303,8 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         dip = getattr(orchestrator, "dip_desk", None) if orchestrator is not None else None
         data = dip.snapshot() if dip is not None else {"enabled": False}
         data["momentum"] = getattr(orchestrator, "momentum_study", None) if orchestrator is not None else None
+        desk = getattr(orchestrator, "momentum_desk", None) if orchestrator is not None else None
+        data["momentum_desk"] = desk.snapshot() if desk is not None else {"enabled": False}
         return JSONResponse(content=data)
 
     @app.get("/api/night")

@@ -111,6 +111,10 @@ class Settings(BaseSettings):
 
     history_study_years: int = Field(default=3, ge=1, le=6, description="Years of 5-minute bars the history study replays")
     history_study_symbols: int = Field(default=12, ge=1, le=40, description="How many watchlist symbols the history study covers")
+    momentum_paper_trading: bool = Field(
+        default=True,
+        description="Owner switch: momentum desk trades QQQ intraday (long and short) on PAPER while the 3-year test keeps the method.",
+    )
     dip_paper_trading: bool = Field(
         default=True,
         description="Owner switch: dip desk buys short-term dips in index and sector funds on PAPER and holds them a few days.",
@@ -136,6 +140,11 @@ class Settings(BaseSettings):
             "Ignored automatically the moment ALPACA_PAPER is false."
         ),
     )
+
+    @property
+    def momentum_trading(self) -> bool:
+        """The momentum desk exists only on the Alpaca paper account (never demo, never real money)."""
+        return bool(self.momentum_paper_trading and self.alpaca_paper and not self.demo_mode)
 
     @property
     def dip_trading(self) -> bool:
