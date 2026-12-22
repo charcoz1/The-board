@@ -663,6 +663,26 @@ class NightDesk:
                         "trade": {k: t[k] for k in ("direction", "entry", "stop", "target", "state", "kind") if k in t} if t else None})
         return out
 
+    def order_book(self, symbol: str = "BTC/USD", levels: int = 14) -> dict[str, Any]:
+        """Display only: the real resting buy and sell orders nearest the price. Cached 3 seconds; empty if the feed fails."""
+        cache = getattr(self, "_book", None)
+        if cache and cache[0] == symbol and time.time() - cache[1] < 3:
+            return cache[2]
+        out: dict[str, Any] = {"symbol": symbol, "bids": [], "asks": [], "ts": None}
+        try:
+            from alpaca.data.historical import CryptoHistoricalDataClient
+            from alpaca.data.requests import CryptoLatestOrderbookRequest
+
+            if getattr(self, "crypto_data", None) is None:
+                self.crypto_data = CryptoHistoricalDataClient()
+            ob = self.crypto_data.get_crypto_latest_orderbook(CryptoLatestOrderbookRequest(symbol_or_symbols=[symbol]))[symbol]
+            out = {"symbol": symbol, "ts": ob.timestamp.timestamp(),
+                   "bids": [[float(b.price), float(b.size)] for b in ob.bids[:levels]], "asks": [[float(a.price), float(a.size)] for a in ob.asks[:levels]]}
+        except Exception as exc:
+            logger.debug("order book unavailable: %s", exc)
+        self._book = (symbol, time.time(), out)
+        return out
+
     def correlations(self, hours: int = 72) -> dict[str, Any]:
         """Display only: how closely the coins have moved together (hourly returns) and each one's 24-hour range."""
         series: dict[str, dict[float, float]] = {}

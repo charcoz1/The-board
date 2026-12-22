@@ -24,7 +24,7 @@
     <div class="en-desks" id="en-desks"></div>
     <div class="en-slots" id="en-slots"></div>
     <div class="en-col">
-      <section class="en-panel"><div class="en-head"><b id="en-lefttitle">Live tape &amp; positions</b><span id="en-acct"></span></div><div class="en-tabs en-lefttabs" id="en-left"><button type="button" data-l="tape" class="on">01 Tape</button><button type="button" data-l="matrix">02 Matrix</button><button type="button" data-l="heat">03 Heatmap</button><button type="button" data-l="equity">04 Equity</button></div><div class="en-body" id="en-tape"></div><div class="en-body en-lp" id="en-leftpane" hidden></div><div class="en-foot" id="en-tapefoot"></div></section>
+      <section class="en-panel"><div class="en-head"><b id="en-lefttitle">Live tape &amp; positions</b><span id="en-acct"></span></div><div class="en-tabs en-lefttabs" id="en-left"><button type="button" data-l="equity">01 Equity</button><button type="button" data-l="tape" class="on">02 Watch</button><button type="button" data-l="depth">03 Depth</button><button type="button" data-l="signal">04 Signal</button><button type="button" data-l="wire">05 Assets</button><button type="button" data-l="heat">06 Heat</button><button type="button" data-l="matrix">07 Matrix</button></div><div class="en-body" id="en-tape"></div><div class="en-body en-lp" id="en-leftpane" hidden></div><div class="en-foot" id="en-tapefoot"></div></section>
       <section class="en-panel"><div class="en-head"><b>Bot &amp; strategy logs</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="live" class="on">Live</button><button type="button" data-f="all">Rules</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div><div class="en-dd" id="en-dd"></div></section>
     </div>
     <section class="en-panel en-net"><canvas id="en-canvas" aria-hidden="true"></canvas>
@@ -34,7 +34,7 @@
       <div class="en-charts" id="en-charts" hidden></div>
       <div class="en-research en-dip" id="en-dip" hidden></div>
       <div id="en-cards"></div>
-      <div class="en-legend"><span><i style="background:#ffd60a"></i>locked</span><span><i style="background:#3ddc84"></i>kept</span><span><i style="background:#5a5636"></i>killed</span><span>each dot is one tested rule</span></div>
+      <div class="en-legend"><span><i style="background:#F5B83D"></i>locked</span><span><i style="background:#3ddc84"></i>kept</span><span><i style="background:#5a5636"></i>killed</span><span>each dot is one tested rule</span></div>
     </section>
     <footer class="en-bar" id="en-bar"></footer>`;
   anchor.insertAdjacentElement("afterend", root);
@@ -115,7 +115,7 @@
     const Y = (v) => 2 + (hi - v) / span * 25, w = 144 / 36, x0 = (36 - r.length) * w;
     let out = `<line x1="0" y1="${Y(r[0].o).toFixed(1)}" x2="144" y2="${Y(r[0].o).toFixed(1)}" stroke="#6f6a4c" stroke-width="0.5" stroke-dasharray="1 2" vector-effect="non-scaling-stroke"/>`;
     r.forEach((b, i) => {
-      const up = b.c >= b.o, col = up ? "#ffd60a" : "#ff3d6e", x = x0 + i * w, top = Y(Math.max(b.o, b.c)), ht = Math.max(0.9, Math.abs(Y(b.o) - Y(b.c)));
+      const up = b.c >= b.o, col = up ? "#F5B83D" : "#E5383B", x = x0 + i * w, top = Y(Math.max(b.o, b.c)), ht = Math.max(0.9, Math.abs(Y(b.o) - Y(b.c)));
       out += `<line x1="${(x + w / 2).toFixed(1)}" y1="${Y(b.h).toFixed(1)}" x2="${(x + w / 2).toFixed(1)}" y2="${Y(b.l).toFixed(1)}" stroke="${col}" stroke-width="1" vector-effect="non-scaling-stroke"/><rect x="${(x + w * 0.2).toFixed(1)}" y="${top.toFixed(1)}" width="${(w * 0.6).toFixed(1)}" height="${ht.toFixed(1)}" fill="${col}"/>`;
       const vh = b.v ? 1 + (b.v / vmax) * 4 : 0.8;
       out += `<rect x="${(x + w * 0.2).toFixed(1)}" y="${(38 - vh).toFixed(1)}" width="${(w * 0.6).toFixed(1)}" height="${vh.toFixed(1)}" fill="${col}" opacity="${i === r.length - 1 ? 1 : 0.75}"/>`;
@@ -129,16 +129,16 @@
     if (v.length < 3) return "";
     const lo = Math.min(...v), hi = Math.max(...v), span = (hi - lo) || 1;
     const pts = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(1)},${(18 - (x - lo) / span * 16).toFixed(1)}`).join(" ");
-    return `<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? "#3ddc84" : "#ff5468"}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
+    return `<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? "#3ddc84" : "#E5383B"}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
   }
-  let night = null;
+  let night = null, nightAt = 0;
   let nightBusy = false;
   async function loadNight() {
     if (nightBusy || document.hidden) return;          // never stack requests; rest while the tab is in the background
     nightBusy = true;
     try {
       const r = await fetch("/api/night", { cache: "no-store" });
-      if (r.ok) { night = await r.json(); renderTape(); renderCharts(); renderDesks(); }
+      if (r.ok) { const was = night; night = await r.json(); nightAt = Date.now(); pulsePrices(was, night); renderTape(); renderLeft(); renderCharts(); renderDesks(); }
     } catch (e) { /* keep last good */ }
     nightBusy = false;
   }
@@ -243,8 +243,34 @@
   function renderLeft() {
     const pane = $("en-leftpane"), st = S(), acct = st.account || {};
     $("en-tape").hidden = left !== "tape"; pane.hidden = left === "tape";
-    html($("en-lefttitle"), { tape: "Live tape &amp; positions", matrix: "Strategy tournament · back-test", heat: "Correlation &amp; range · crypto", equity: "Paper equity &amp; allocation" }[left]);
-    if (left === "matrix") {
+    html($("en-lefttitle"), { tape: "Watchlist &amp; positions", depth: "Order book depth · BTC", signal: "Signal view · fast and slow trend", wire: "Assets · sized by 24-hour range", matrix: "Strategy tournament · back-test", heat: "Correlation &amp; range · crypto", equity: "Paper equity &amp; allocation" }[left]);
+    if (left !== "wire") wireOn = false;
+    if (left === "depth") {
+      const b = (night && night.book) || {}, bids = b.bids || [], asks = b.asks || [];
+      if (!bids.length || !asks.length) { html(pane, `<p class="en-lpnote">No order book right now. Nothing is shown until the real feed answers.</p>`); return; }
+      const cum = (rows) => { let t = 0; return rows.map(([p, q]) => { t += q; return [p, q, t]; }); }, B = cum(bids), A = cum(asks), top = Math.max(B[B.length - 1][2], A[A.length - 1][2]) || 1;
+      const mid = (bids[0][0] + asks[0][0]) / 2, spread = asks[0][0] - bids[0][0], n = Math.min(11, B.length, A.length), old = Date.now() / 1000 - num(b.ts) > 60;
+      const row = (r, side) => `<div class="${side}"><span>${r[1].toFixed(4)}</span><i><u style="width:${(r[2] / top * 100).toFixed(1)}%"></u></i><b>${px(r[0])}</b></div>`;
+      html(pane, `<div class="en-mxhead"><span>${esc(b.symbol)} · REAL RESTING ORDERS · ${old ? "STALE" : "LIVE " + ago(b.ts)}</span><b>MID $${px(mid)}</b></div>
+        <div class="en-book"><div><h4>BIDS (BUYERS) · SIZE · TOTAL</h4>${B.slice(0, n).map((r) => row(r, "bid")).join("")}</div><div><h4>ASKS (SELLERS)</h4>${A.slice(0, n).map((r) => row(r, "ask")).join("")}</div></div>
+        <p class="en-lpnote">Gap between best buyer and best seller: $${px(spread)} (${(spread / mid * 100).toFixed(3)}%). Bars show the running total of size at each price.</p>`);
+    } else if (left === "signal") {
+      const ch = ((night && night.charts) || []).find((c) => c.trade) || ((night && night.charts) || [])[0];
+      const cl = ch ? (ch.candles || []).map((k) => k[4]) : [];
+      if (cl.length < 30) { html(pane, `<p class="en-lpnote">Waiting for enough live 1-minute prices.</p>`); return; }
+      const ma = (n) => cl.map((_, i) => (i < n - 1 ? null : cl.slice(i - n + 1, i + 1).reduce((a, v) => a + v, 0) / n)), F = ma(9), Sl = ma(21);
+      const from = 21, v = cl.slice(from), lo = Math.min(...v), hi = Math.max(...v), W = 400, H = 120, X = (i) => (i - from) / (cl.length - 1 - from) * (W - 8) + 4, Y = (p) => H - 6 - (p - lo) / ((hi - lo) || 1) * (H - 12);
+      const line = (arr) => arr.map((p, i) => (i < from || p == null ? "" : `${X(i).toFixed(1)},${Y(p).toFixed(1)}`)).filter(Boolean).join(" ");
+      let marks = "", ups = 0, downs = 0;
+      for (let i = from + 1; i < cl.length; i++) { const a = F[i - 1] - Sl[i - 1], b2 = F[i] - Sl[i]; if (a <= 0 && b2 > 0) { ups++; marks += `<path d="M${X(i)} ${Y(F[i]) + 9}l-4 7h8z" fill="#3ddc84"/>`; } else if (a >= 0 && b2 < 0) { downs++; marks += `<path d="M${X(i)} ${Y(F[i]) - 9}l-4 -7h8z" fill="#E5383B"/>`; } }
+      const above = F[cl.length - 1] > Sl[cl.length - 1];
+      html(pane, `<div class="en-mxhead"><span>${esc(ch.symbol)} · LAST ${cl.length - from} MINUTES · LIVE</span><b>${above ? "FAST ABOVE SLOW" : "FAST BELOW SLOW"}</b></div>
+        <svg class="en-fit en-fan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price with fast and slow averages and their crossovers"><polyline points="${line(cl)}" fill="none" stroke="#6f6a4c" stroke-width="1"/><polyline points="${line(Sl)}" fill="none" stroke="#C9A24B" stroke-width="1.4" stroke-dasharray="4 3"/><polyline points="${line(F)}" fill="none" stroke="#F5B83D" stroke-width="1.8"/>${marks}</svg>
+        <p class="en-lpnote"><b style="color:#F5B83D">━ fast (9 min)</b> · <b style="color:#C9A24B">┅ slow (21 min)</b> · grey = price · ▲ ${ups} crossed up · ▼ ${downs} crossed down. For watching only: no desk trades on these crossovers.</p>`);
+    } else if (left === "wire") {
+      if (!pane.querySelector("canvas")) html(pane, `<canvas class="en-wire" id="en-wire" aria-label="Rotating shape: one corner per coin, bigger means it moved more in 24 hours" role="img"></canvas><p class="en-lpnote">One corner per coin. Bigger dot = bigger move over the last 24 hours. Lines join coins that move together (0.85 or more).</p>`);
+      wireOn = true;
+    } else if (left === "matrix") {
       const cs = cands(), real = cs.filter((c) => c.train.trades >= 20), pass = cs.filter((c) => c.status !== "killed");
       const tot = (b) => num(b.expectancy_r) * num(b.trades), W = 400, H = 66, xs = [6, 6 + (W - 40) * 0.6, 6 + (W - 40) * 0.85, W - 34];
       const path = (c) => { const a = tot(c.train), b = a + tot(c.check); return [0, a, b, b + tot(c.sealed)]; };
@@ -252,27 +278,27 @@
       const Y = (v) => H / 2 - Math.max(-1, Math.min(1, v / (P * 1.6))) * (H / 2 - 6);
       const dead = real.filter((c) => c.status === "killed").slice(0, 140).map((c) => {
         const pt = path(c), stop = /check/.test(c.reason) ? 2 : 1, d = pt.slice(0, stop + 1).map((v, i) => `${xs[i].toFixed(1)},${Y(v).toFixed(1)}`).join(" "), ex = xs[stop], ey = Y(pt[stop]);
-        return `<polyline points="${d}" fill="none" stroke="#ff3d6e" stroke-width="0.7" opacity="0.5"/><path d="M${ex - 2.2} ${ey - 2.2}l4.4 4.4m0 -4.4l-4.4 4.4" stroke="#ff3d6e" stroke-width="0.9"/>`;
+        return `<polyline points="${d}" fill="none" stroke="#E5383B" stroke-width="0.7" opacity="0.5"/><path d="M${ex - 2.2} ${ey - 2.2}l4.4 4.4m0 -4.4l-4.4 4.4" stroke="#E5383B" stroke-width="0.9"/>`;
       }).join("");
       const alive = pass.map((c, i) => { const pt = path(c), d = pt.map((v, k) => `${xs[k].toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
-        return `<polyline points="${d}" fill="none" stroke="#ffd60a" stroke-width="${c.status === "locked" ? 1.8 : 1.1}"/><circle cx="${xs[3]}" cy="${Y(pt[3]).toFixed(1)}" r="2.4" fill="#fff"/>${c.status === "locked" ? `<rect x="${xs[3] + 5}" y="${(Y(pt[3]) - 5).toFixed(1)}" width="17" height="10" rx="1.5" fill="#ffd60a"/><text x="${xs[3] + 13.5}" y="${(Y(pt[3]) + 3).toFixed(1)}" text-anchor="middle" fill="#111">${String(c.slot || i + 1).padStart(2, "0")}</text>` : ""}`; }).join("");
+        return `<polyline points="${d}" fill="none" stroke="#F5B83D" stroke-width="${c.status === "locked" ? 1.8 : 1.1}"/><circle cx="${xs[3]}" cy="${Y(pt[3]).toFixed(1)}" r="2.4" fill="#fff"/>${c.status === "locked" ? `<rect x="${xs[3] + 5}" y="${(Y(pt[3]) - 5).toFixed(1)}" width="17" height="10" rx="1.5" fill="#F5B83D"/><text x="${xs[3] + 13.5}" y="${(Y(pt[3]) + 3).toFixed(1)}" text-anchor="middle" fill="#111">${String(c.slot || i + 1).padStart(2, "0")}</text>` : ""}`; }).join("");
       const mean = (list, f) => (list.length ? list.reduce((a, c) => a + f(c), 0) / list.length : 0), cl01 = (v) => Math.max(0.06, Math.min(1, v));
       const AX = [["TRAIN", (c) => (c.train.expectancy_r + 0.2) / 0.4], ["WIN %", (c) => c.check.win_rate / 70], ["FEES OK", (c) => num(c.check.profit_factor) / 2], ["SEALED", (c) => (c.sealed.expectancy_r + 0.2) / 0.4], ["CHECK", (c) => (c.check.expectancy_r + 0.2) / 0.4], ["TRADES", (c) => Math.log10(Math.max(1, c.check.trades)) / 3.5]];
       const RC = [78, 35], RR = 25, ang = (i) => -Math.PI / 2 + i * Math.PI / 3, poly = (list, k) => AX.map(([, f], i) => { const v = (k == null ? 1 : k) * (list ? cl01(mean(list, f)) : 1); return `${(RC[0] + Math.cos(ang(i)) * RR * v).toFixed(1)},${(RC[1] + Math.sin(ang(i)) * RR * v).toFixed(1)}`; }).join(" ");
       const killed = real.filter((c) => c.status === "killed");
-      const radar = `<svg class="en-fit" viewBox="0 0 156 70" role="img" aria-label="Average scores of kept rules against killed rules"><polygon points="${poly(null)}" fill="none" stroke="#3a3410"/><polygon points="${poly(null, 0.5)}" fill="none" stroke="#2a2610"/>${killed.length ? `<polygon points="${poly(killed)}" fill="rgba(255,61,110,0.16)" stroke="#ff3d6e" stroke-width="1"/>` : ""}${pass.length ? `<polygon points="${poly(pass)}" fill="rgba(255,214,10,0.2)" stroke="#ffd60a" stroke-width="1.3"/>` : ""}${AX.map(([k], i) => `<text x="${(RC[0] + Math.cos(ang(i)) * (RR + 5)).toFixed(1)}" y="${(RC[1] + Math.sin(ang(i)) * (RR + 6) + 2).toFixed(1)}" text-anchor="${Math.abs(Math.cos(ang(i))) < 0.2 ? "middle" : Math.cos(ang(i)) > 0 ? "start" : "end"}" fill="#8f8a68">${k}</text>`).join("")}</svg>`;
+      const radar = `<svg class="en-fit" viewBox="0 0 156 70" role="img" aria-label="Average scores of kept rules against killed rules"><polygon points="${poly(null)}" fill="none" stroke="#3a3410"/><polygon points="${poly(null, 0.5)}" fill="none" stroke="#2a2610"/>${killed.length ? `<polygon points="${poly(killed)}" fill="rgba(229,56,59,0.16)" stroke="#E5383B" stroke-width="1"/>` : ""}${pass.length ? `<polygon points="${poly(pass)}" fill="rgba(245,184,61,0.2)" stroke="#F5B83D" stroke-width="1.3"/>` : ""}${AX.map(([k], i) => `<text x="${(RC[0] + Math.cos(ang(i)) * (RR + 5)).toFixed(1)}" y="${(RC[1] + Math.sin(ang(i)) * (RR + 6) + 2).toFixed(1)}" text-anchor="${Math.abs(Math.cos(ang(i))) < 0.2 ? "middle" : Math.cos(ang(i)) > 0 ? "start" : "end"}" fill="#8f8a68">${k}</text>`).join("")}</svg>`;
       const SW = 156, SH = 70, cl = (v) => Math.max(-0.4, Math.min(0.4, num(v))), SX = (v) => 6 + (cl(v) + 0.4) / 0.8 * (SW - 12), SY = (v) => SH - 6 - (cl(v) + 0.4) / 0.8 * (SH - 12);
-      const dots = real.slice().sort((a, b) => (a.status === "killed" ? -1 : 1) - (b.status === "killed" ? -1 : 1)).map((c) => `<circle cx="${SX(c.train.expectancy_r).toFixed(1)}" cy="${SY(c.check.expectancy_r).toFixed(1)}" r="${c.status === "killed" ? 1.5 : 2.6}" fill="${c.status === "killed" ? "#ff3d6e" : "#ffd60a"}" opacity="${c.status === "killed" ? 0.7 : 1}"><title>#${c.id} ${esc(c.name)}: train ${sgn(c.train.expectancy_r)}R, check ${sgn(c.check.expectancy_r)}R</title></circle>`).join("");
-      const scatter = `<svg class="en-fit" viewBox="0 0 ${SW} ${SH}" role="img" aria-label="Every rule: training result against check result"><rect x="${SX(0)}" y="6" width="${SW - 6 - SX(0)}" height="${SY(0) - 6}" fill="rgba(255,214,10,0.08)"/><line x1="${SX(0)}" y1="4" x2="${SX(0)}" y2="${SH - 4}" stroke="#ff3d6e" stroke-width="0.8"/><line x1="4" y1="${SY(0)}" x2="${SW - 4}" y2="${SY(0)}" stroke="#3a3410"/>${dots}<text x="${SW - 6}" y="13" text-anchor="end" fill="#ffd60a">PASS ${pass.length}</text><text x="7" y="${SH - 7}" fill="#ff3d6e">FAIL ${cs.length - pass.length}</text></svg>`;
+      const dots = real.slice().sort((a, b) => (a.status === "killed" ? -1 : 1) - (b.status === "killed" ? -1 : 1)).map((c) => `<circle cx="${SX(c.train.expectancy_r).toFixed(1)}" cy="${SY(c.check.expectancy_r).toFixed(1)}" r="${c.status === "killed" ? 1.5 : 2.6}" fill="${c.status === "killed" ? "#E5383B" : "#F5B83D"}" opacity="${c.status === "killed" ? 0.7 : 1}"><title>#${c.id} ${esc(c.name)}: train ${sgn(c.train.expectancy_r)}R, check ${sgn(c.check.expectancy_r)}R</title></circle>`).join("");
+      const scatter = `<svg class="en-fit" viewBox="0 0 ${SW} ${SH}" role="img" aria-label="Every rule: training result against check result"><rect x="${SX(0)}" y="6" width="${SW - 6 - SX(0)}" height="${SY(0) - 6}" fill="rgba(245,184,61,0.08)"/><line x1="${SX(0)}" y1="4" x2="${SX(0)}" y2="${SH - 4}" stroke="#E5383B" stroke-width="0.8"/><line x1="4" y1="${SY(0)}" x2="${SW - 4}" y2="${SY(0)}" stroke="#3a3410"/>${dots}<text x="${SW - 6}" y="13" text-anchor="end" fill="#F5B83D">PASS ${pass.length}</text><text x="7" y="${SH - 7}" fill="#E5383B">FAIL ${cs.length - pass.length}</text></svg>`;
       const kills = Object.entries((data && data.kill_reasons) || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
       html(pane, cs.length ? `<div class="en-mxhead"><span>${cs.length} RULES · ${real.length} WITH ENOUGH TRADES · FEES ON</span><b>${pass.length} CONFIRMED</b></div>
-        <svg class="en-fit en-fan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Running profit of every tested rule through the training, check and sealed periods"><line x1="6" y1="${H / 2}" x2="${W - 34}" y2="${H / 2}" stroke="#3a3410" stroke-dasharray="2 3"/>${dead}<line x1="${xs[1]}" y1="3" x2="${xs[1]}" y2="${H - 3}" stroke="#ff3d6e" stroke-width="1"/><rect x="${xs[1] + 2}" y="${H - 13}" width="40" height="10" fill="#ff3d6e"/><text x="${xs[1] + 22}" y="${H - 5}" text-anchor="middle" fill="#fff">GATE CUT</text><line x1="${xs[2]}" y1="3" x2="${xs[2]}" y2="${H - 3}" stroke="#6f6a4c" stroke-dasharray="2 2"/><text x="8" y="10" fill="#8f8a68">TRAINING</text><text x="${xs[1] + 4}" y="10" fill="#8f8a68">CHECK</text><text x="${xs[2] + 4}" y="10" fill="#8f8a68">SEALED</text>${alive}</svg>
+        <svg class="en-fit en-fan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Running profit of every tested rule through the training, check and sealed periods"><line x1="6" y1="${H / 2}" x2="${W - 34}" y2="${H / 2}" stroke="#3a3410" stroke-dasharray="2 3"/>${dead}<line x1="${xs[1]}" y1="3" x2="${xs[1]}" y2="${H - 3}" stroke="#E5383B" stroke-width="1"/><rect x="${xs[1] + 2}" y="${H - 13}" width="40" height="10" fill="#E5383B"/><text x="${xs[1] + 22}" y="${H - 5}" text-anchor="middle" fill="#fff">GATE CUT</text><line x1="${xs[2]}" y1="3" x2="${xs[2]}" y2="${H - 3}" stroke="#6f6a4c" stroke-dasharray="2 2"/><text x="8" y="10" fill="#8f8a68">TRAINING</text><text x="${xs[1] + 4}" y="10" fill="#8f8a68">CHECK</text><text x="${xs[2] + 4}" y="10" fill="#8f8a68">SEALED</text>${alive}</svg>
         <div class="en-mxrow"><div><h4>KEPT (YELLOW) VS KILLED (PINK)</h4>${radar}</div><div><h4>PASS / FAIL · TRAIN → vs CHECK ↑</h4>${scatter}</div></div>
         <p class="en-lpnote"><b class="dn">KILLS:</b> ${kills.map(([k, n]) => `${esc(k.split(" (")[0])} <b>×${n}</b>`).join(" · ")}</p>`
         : `<p class="en-lpnote">The rule search has not finished yet. It re-runs after every deploy (about 5 minutes).</p>`);
     } else if (left === "heat") {
       const c = (night && night.corr) || {}, names = c.symbols || [], m = c.matrix || [], short = (s) => esc(String(s).replace("/USD", ""));
-      const tone = (v) => v == null ? "#1a180b" : v >= 0.6 ? `rgba(255,214,10,${(0.25 + (v - 0.6) * 1.8).toFixed(2)})` : `rgba(255,84,104,${(0.25 + (0.6 - Math.max(v, -0.2)) * 0.9).toFixed(2)})`;
+      const tone = (v) => v == null ? "#1a180b" : v >= 0.6 ? `rgba(245,184,61,${(0.25 + (v - 0.6) * 1.8).toFixed(2)})` : `rgba(229,56,59,${(0.25 + (0.6 - Math.max(v, -0.2)) * 0.9).toFixed(2)})`;
       let best = null;
       m.forEach((row, i) => row.forEach((v, j) => { if (j > i && v != null && (!best || v > best.v)) best = { v, a: names[i], b: names[j] }; }));
       html(pane, names.length ? `<p class="en-lpnote">How closely the coins moved together over the last ${num(c.hours)} hours (1.00 = identical). Coins that move together are one bet, not several.</p>
@@ -287,13 +313,39 @@
       const pos = acct.open_positions || [], val = (p) => Math.abs(num(p.qty) * num(p.current_price)), cash = Math.max(0, eq - pos.reduce((a, p) => a + val(p), 0));
       const parts = pos.map((p) => ({ k: `${String(p.side || "long").toUpperCase()} ${p.symbol}`, v: val(p), pl: num(p.unrealized_pl) })).sort((a, b) => b.v - a.v).concat([{ k: "CASH (not in a trade)", v: cash, pl: null }]);
       html(pane, `<div class="en-eq"><b class="${cls(eq - start)}">${eq - start >= 0 ? "+" : "−"}${usd(Math.abs(eq - start))}</b><small>since the $${Math.round(start).toLocaleString("en-US")} start · today <span class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</span> · account $${eq.toLocaleString("en-US", { maximumFractionDigits: 0 })}</small></div>
-        ${hist.length > 1 ? `<svg class="en-eqsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Account value since the last restart"><line x1="0" y1="${Y(start)}" x2="${W}" y2="${Y(start)}" stroke="#8f8a68" stroke-dasharray="3 4"/><polygon points="0,${H} ${pts} ${W},${H}" fill="rgba(255,214,10,0.10)"/><polyline points="${pts}" fill="none" stroke="#ffd60a" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><p class="en-lpnote">Account value since the last restart. Dashed line = the starting $${Math.round(start).toLocaleString("en-US")}.</p>` : `<p class="en-lpnote">The account-value line appears after a few minutes of readings.</p>`}
+        ${hist.length > 1 ? `<svg class="en-eqsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Account value since the last restart"><line x1="0" y1="${Y(start)}" x2="${W}" y2="${Y(start)}" stroke="#8f8a68" stroke-dasharray="3 4"/><polygon points="0,${H} ${pts} ${W},${H}" fill="rgba(245,184,61,0.10)"/><polyline points="${pts}" fill="none" stroke="#F5B83D" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><p class="en-lpnote">Account value since the last restart. Dashed line = the starting $${Math.round(start).toLocaleString("en-US")}.</p>` : `<p class="en-lpnote">The account-value line appears after a few minutes of readings.</p>`}
         <div class="en-bars"><h4>WHERE THE MONEY IS</h4>${parts.map((p) => `<div><span>${esc(p.k)}</span><i><u style="width:${eq > 0 ? Math.min(100, p.v / eq * 100) : 0}%"></u></i><b>${eq > 0 ? (p.v / eq * 100).toFixed(p.v / eq < 0.1 ? 1 : 0) : 0}%${p.pl == null ? "" : ` <span class="${cls(p.pl)}">${sgn(p.pl, 0)}$</span>`}</b></div>`).join("")}</div>`);
     }
   }
+  // rotate the left views every 4 seconds; pause while the mouse is over the panel
+  const LEFT = ["equity", "tape", "depth", "signal", "wire", "heat", "matrix"];
+  let hoverLeft = false, wireOn = false, pulses = {}, coreFlash = 0;
+  function setLeft(k) { left = k; root.querySelectorAll("#en-left button").forEach((b) => b.classList.toggle("on", b.dataset.l === k)); renderLeft(); }
+  setInterval(() => { if (hoverLeft || document.hidden || !document.body.classList.contains("engine-on") || document.body.classList.contains("reduced-motion")) return; setLeft(LEFT[(LEFT.indexOf(left) + 1) % LEFT.length]); }, 4000);
+  function pulsePrices(was, now) {                            // a coin's node pulses when its real price changes
+    const old = Object.fromEntries(((was && was.prices) || []).map((p) => [p.symbol, p.price]));
+    for (const p of (now && now.prices) || []) if (p.asset === "crypto" && old[p.symbol] != null && old[p.symbol] !== p.price) pulses[p.symbol] = performance.now();
+  }
+  const volNow = () => { const r = ((night && night.corr) || {}).ranges || []; return r.length ? r.reduce((a, x) => a + (x.high - x.low) / (x.last || 1), 0) / r.length : 0; };
+  function drawWire(now) {
+    const cv = $("en-wire"); if (!cv) return;
+    const box = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), w = box.width, h = box.height;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const c = (night && night.corr) || {}, rs = c.ranges || [], names = c.symbols || [], m = c.matrix || [];
+    if (!rs.length) { g.fillStyle = "#8f8a68"; g.font = "12px ui-monospace, Menlo, monospace"; g.fillText("Waiting for hourly crypto prices.", 10, 20); return; }
+    const V = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], a = now / 2600, b = 0.45, R = Math.min(w * 0.3, h * 0.38);
+    const P = rs.map((r, i) => { const [x, y, z] = V[i % 6], x1 = x * Math.cos(a) + z * Math.sin(a), z1 = -x * Math.sin(a) + z * Math.cos(a), y1 = y * Math.cos(b) - z1 * Math.sin(b), z2 = y * Math.sin(b) + z1 * Math.cos(b); return { x: w / 2 + x1 * R, y: h / 2 - y1 * R, z: z2, r }; });
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const ia = names.indexOf(P[i].r.symbol), ib = names.indexOf(P[j].r.symbol), v = ia >= 0 && ib >= 0 ? (m[ia] || [])[ib] : null, tight = v != null && v >= 0.85;
+      g.strokeStyle = tight ? "rgba(245,184,61,0.85)" : "rgba(201,162,75,0.22)"; g.lineWidth = tight ? 1.4 : 1; g.beginPath(); g.moveTo(P[i].x, P[i].y); g.lineTo(P[j].x, P[j].y); g.stroke(); }
+    const maxV = Math.max(...rs.map((r) => (r.high - r.low) / (r.last || 1))) || 1;
+    P.slice().sort((p, q) => p.z - q.z).forEach((p) => { const vol = (p.r.high - p.r.low) / (p.r.last || 1), rad = 4 + vol / maxV * 11 * (0.8 + (p.z + 1) * 0.15);
+      g.fillStyle = "#0A0A0A"; g.strokeStyle = "#F5B83D"; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, rad, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = "rgba(245,184,61,0.35)"; g.fill();
+      g.fillStyle = "#F3EBDD"; g.font = "700 11px ui-monospace, Menlo, monospace"; g.fillText(`${p.r.symbol.replace("/USD", "")} ${(vol * 100).toFixed(1)}%`, p.x + rad + 5, p.y + 4); });
+  }
   function renderDD() {
     const acct = S().account || {}, gate = num((night && night.max_daily_loss_pct)) || 3, dd = Math.min(0, num(acct.day_pnl_pct)), used = Math.min(100, Math.abs(dd) / gate * 100);
-    html($("en-dd"), `<div><span>TODAY'S LOSS: <b class="${dd < 0 ? "dn" : "up"}">${dd.toFixed(2)}%</b></span><span class="dn">MAX −${gate.toFixed(1)}% HARD STOP · ONLY YOU CAN CHANGE IT</span></div><i><u style="width:${used}%;background:${used > 66 ? "#ff5468" : "#ffd60a"}"></u><em style="left:50%"></em></i><div class="s"><span>0%</span><span>half way</span><span>all trading halts</span></div>`);
+    html($("en-dd"), `<div><span>TODAY'S LOSS: <b class="${dd < 0 ? "dn" : "up"}">${dd.toFixed(2)}%</b></span><span class="dn">MAX −${gate.toFixed(1)}% HARD STOP · ONLY YOU CAN CHANGE IT</span></div><i><u style="width:${used}%;background:${used > 66 ? "#E5383B" : "#F5B83D"}"></u><em style="left:50%"></em></i><div class="s"><span>0%</span><span>half way</span><span>all trading halts</span></div>`);
   }
   const TAG = { order: "TX", decision: "CALL", error: "ERR", research: "TEST", think: "" };
   function renderLiveLog() {
@@ -347,7 +399,7 @@
       return { k: n.dataset.hub || (n.classList.contains("gate") ? "gate" : ""), x: r.left - base.left + r.width * (n.classList.contains("c1") || n.classList.contains("c3") ? 0.78 : 0.22), y: top ? r.bottom - base.top : r.top - base.top }; });
   }
   // ---- live feed: every line the bots and desks write, newest first (display only)
-  const WHO = { aiden: "#e8b923", cray: "#ff6b76", alex: "#b98cf0", aj: "#6aa8ff", tim: "#3ddc84", elijah: "#ff9d4d", momentum: "#ffd60a", dip: "#7fe3d0", night: "#9aa7ff", engine: "#ffd60a", research: "#b9b38a", system: "#8a8566" };
+  const WHO = { aiden: "#e8b923", cray: "#ff6b76", alex: "#b98cf0", aj: "#6aa8ff", tim: "#3ddc84", elijah: "#ff9d4d", momentum: "#F5B83D", dip: "#7fe3d0", night: "#9aa7ff", engine: "#F5B83D", research: "#b9b38a", system: "#8a8566" };
   const BOTS = ["aiden", "cray", "alex", "aj", "tim", "elijah"], DESKS = ["momentum", "dip", "night", "engine", "research"];
   let feed = [], feedLast = 0, feedLatest = {}, feedActors = {}, feedKind = "all", feedBusy = false, feedDrawn = -1;
   async function loadFeed() {
@@ -359,6 +411,7 @@
         const j = await r.json();
         if (num(j.last) < feedLast) { feed = []; feedLast = 0; }           // the desk restarted: start the feed again
         else { const fresh = (j.items || []).filter((i) => HUBS.includes(i.actor)); (feedLast ? fresh : fresh.slice(-1)).forEach((i) => { if (!queue.length || queue[queue.length - 1].k !== i.actor) queue.push({ k: i.actor, text: i.text }); }); queue = queue.slice(-5);
+          if (feedLast && (j.items || []).some((i) => i.kind === "order" || i.kind === "error" || /BLOCKED|REJECTED|kill switch/i.test(i.text))) coreFlash = performance.now() + 2200;
           feed = feed.concat(j.items || []).slice(-400); feedLast = num(j.last); feedLatest = j.latest || {}; feedActors = j.actors || {}; }
         renderFeed(false); if (filter === "live") renderLog();
       }
@@ -426,9 +479,13 @@
     renderDesks();
     const d = data || {}, st = S(), acct = st.account || {}, L = locked(), study = d.study || {};
     const pass = L.filter(sealedOk).length;
-    html($("en-sub"), `<i>●</i> ${st.mode === "DEMO" ? "DEMO" : "PAPER"} · strategy mutator · ${data && data.engine_trading ? "survivors trading on paper" : "survivors not trading"} · ${(study.symbols || []).length || "–"} stocks · ${esc(study.from || "–")} → ${esc(study.to || "–")}`);
+    const stale = st.mode !== "DEMO" && (!nightAt || Date.now() - nightAt > 20000), gate = num((night && night.max_daily_loss_pct)) || 3, used = Math.abs(Math.min(0, num(acct.day_pnl_pct))) / gate;
+    const lastCall = feed.slice().reverse().find((i) => i.kind === "order" || i.kind === "decision"), sigOn = lastCall && Date.now() - new Date(lastCall.ts).getTime() < 600000;
+    html($("en-sub"), `<em class="pl">MODE <b>${st.mode === "DEMO" ? "DEMO" : "PAPER"}</b></em><em class="pl ${stale ? "bad" : "ok"}">FEED <b>${st.mode === "DEMO" ? "DEMO" : stale ? "STALE" : "LIVE"}</b></em><em class="pl${sigOn ? " hot" : ""}">SIGNAL <b>${sigOn ? esc(lastCall.name).toUpperCase() : "NONE"}</b></em><em class="pl ${st.kill_switch || used >= 1 ? "bad" : used > 0.5 ? "hot" : "ok"}">RISK <b>${st.kill_switch ? "HALTED" : used >= 1 ? "LIMIT HIT" : used > 0.5 ? "HALF USED" : "OK"}</b></em>`);
     html($("en-stats"), `
-      <div class="en-stat"><small>TESTED</small><b>${num(d.tested)}</b></div>
+      <div class="en-stat"><small>OPEN POSITIONS</small><b>${(acct.open_positions || []).length}</b></div>
+      <div class="en-stat"><small>DRAWDOWN TODAY</small><b class="${num(acct.day_pnl_pct) < 0 ? "dn" : ""}">${Math.min(0, num(acct.day_pnl_pct)).toFixed(2)}%</b></div>
+      <div class="en-stat"><small>RULES TESTED</small><b>${num(d.tested)}</b></div>
       <div class="en-stat"><small>SURVIVORS</small><b>${L.length}<span> / 7</span></b></div>
       <div class="en-stat"><small>HELD UP ON SEALED DATA</small><b class="${L.length ? (pass ? "up" : "dn") : ""}">${pass}<span> / ${L.length}</span></b></div>
       <div class="en-stat"><small>PAPER P&amp;L TODAY</small><b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></div>`);
@@ -443,7 +500,7 @@
     html($("en-nethead"), `numbers = your bots and desks · the ball turns to whoever is working · ${num(d.tested)} rules tested`);
     const t = Math.max(1, num(d.tested)), p = d.periods || {};
     html($("en-bar"), `<span>Locked <b>${L.length}/7</b></span><span>Kept <b>${num(d.kept)}</b></span><span>Killed <b>${num(d.killed)}</b></span>
-      <span class="en-prog"><i style="width:${L.length / t * 100}%;background:#ffd60a"></i><i style="width:${(num(d.kept) - L.length) / t * 100}%;background:#3ddc84"></i><i style="width:${num(d.killed) / t * 100}%;background:#4a2228"></i></span>
+      <span class="en-prog"><i style="width:${L.length / t * 100}%;background:#F5B83D"></i><i style="width:${(num(d.kept) - L.length) / t * 100}%;background:#3ddc84"></i><i style="width:${num(d.killed) / t * 100}%;background:#4a2228"></i></span>
       <span class="note">${p.train ? `Train ${esc(p.train[0])} → ${esc(p.train[1])} · check → ${esc(p.check[1])} · sealed → ${esc(p.sealed[1])}. ` : ""}Past results do not guarantee future ones.</span>`);
   }
   function render() {
@@ -451,11 +508,12 @@
     renderTop(); renderTape(); renderLeft(); renderLog(); renderCards(); renderResearch();
   }
 
+  { const lp = $("en-left").closest(".en-panel"); lp.addEventListener("mouseenter", () => { hoverLeft = true; }); lp.addEventListener("mouseleave", () => { hoverLeft = false; }); lp.addEventListener("focusin", () => { hoverLeft = true; }); lp.addEventListener("focusout", () => { hoverLeft = false; }); }
   root.addEventListener("click", (e) => {
     const fb = e.target.closest("#en-feedtabs button");
     if (fb) { feedKind = fb.dataset.k; root.querySelectorAll("#en-feedtabs button").forEach((b) => b.classList.toggle("on", b === fb)); renderFeed(true); return; }
     const lb = e.target.closest("#en-left button");
-    if (lb) { left = lb.dataset.l; root.querySelectorAll("#en-left button").forEach((b) => b.classList.toggle("on", b === lb)); renderLeft(); return; }
+    if (lb) { setLeft(lb.dataset.l); return; }
     const vb = e.target.closest("#en-views button");
     if (vb) { view = vb.dataset.v; try { localStorage.setItem("deskEngineView", view); } catch (err) { /* ignore */ } renderResearch(); if (view === "net") size(); return; }
     const tab = e.target.closest("#en-tabs button");
@@ -481,7 +539,7 @@
   const icoF = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
   const dot = document.createElement("canvas"); dot.width = dot.height = 48;
   const dotRed = document.createElement("canvas"); dotRed.width = dotRed.height = 48;
-  [[dot, "255,224,70"], [dotRed, "255,61,110"]].forEach(([cv, rgb]) => { const g = cv.getContext("2d"), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24); gr.addColorStop(0, "rgba(255,255,235,1)"); gr.addColorStop(0.22, `rgba(${rgb},0.95)`); gr.addColorStop(0.5, `rgba(${rgb},0.25)`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(0, 0, 48, 48); });
+  [[dot, "245,196,90"], [dotRed, "229,56,59"]].forEach(([cv, rgb]) => { const g = cv.getContext("2d"), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24); gr.addColorStop(0, "rgba(255,255,235,1)"); gr.addColorStop(0.22, `rgba(${rgb},0.95)`); gr.addColorStop(0.5, `rgba(${rgb},0.25)`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(0, 0, 48, 48); });
   function size() {
     const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
     W = r.width; H = r.height;
@@ -504,12 +562,12 @@
     const proj = (p, k) => { const x1 = p.x * ca + p.z * sa, z1 = -p.x * sa + p.z * ca, y1 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, x2 = x1 * cr - y1 * sr, y2 = x1 * sr + y1 * cr, f = 1 + z2 * 0.16; return { sx: cx + x2 * R * (k || 1) * f, sy: cy - y2 * R * (k || 1) * f, z: z2 }; };
     // glow + orbit rings + axis
     const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.3);
-    glow.addColorStop(0, "rgba(255,214,10,0.42)"); glow.addColorStop(0.45, "rgba(255,190,10,0.16)"); glow.addColorStop(1, "rgba(255,214,10,0)");
+    glow.addColorStop(0, "rgba(245,184,61,0.42)"); glow.addColorStop(0.45, "rgba(255,190,10,0.16)"); glow.addColorStop(1, "rgba(245,184,61,0)");
     ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
-    ctx.lineWidth = 1; ctx.strokeStyle = "rgba(255,214,10,0.14)";
+    ctx.lineWidth = 1; ctx.strokeStyle = "rgba(245,184,61,0.14)";
     for (const k of [1.1, 1.24]) { ctx.beginPath(); ctx.arc(cx, cy, R * k, 0, Math.PI * 2); ctx.stroke(); }
     ctx.setLineDash([2, 7]); ctx.beginPath(); ctx.arc(cx, cy, R * 1.17, t * 0.05, t * 0.05 + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = "rgba(255,214,10,0.38)"; ctx.beginPath(); ctx.moveTo(cx, H * 0.085); ctx.lineTo(cx, H * 0.965); ctx.stroke();
+    ctx.strokeStyle = "rgba(245,184,61,0.38)"; ctx.beginPath(); ctx.moveTo(cx, H * 0.085); ctx.lineTo(cx, H * 0.965); ctx.stroke();
     for (const y of [H * 0.105, cy - R * 1.24, cy + R * 1.24, H * 0.945]) { ctx.strokeRect(cx - 9, y - 2.5, 18, 5); }
     const P = lat.map((p) => proj(p)), HP = hubs.map((h) => proj(h, 1.02));
     const red = flare && now < flare.until ? flare.set : null;
@@ -519,10 +577,10 @@
         const p = P[a], q = P[b], z = (p.z + q.z) / 2;
         if ((z >= 0) !== front) continue;
         const isRed = red && red.has(a) && red.has(b), al = front ? 0.34 + z * 0.55 : 0.08 + (z + 1) * 0.12;
-        ctx.strokeStyle = isRed ? `rgba(255,61,110,${Math.min(1, al * 2.4)})` : `rgba(255,214,10,${al})`;
+        ctx.strokeStyle = isRed ? `rgba(229,56,59,${Math.min(1, al * 2.4)})` : `rgba(245,184,61,${al})`;
         ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
       }
-      HP.forEach((h, i) => { if ((h.z >= 0) !== front) return; ctx.strokeStyle = `rgba(255,224,90,${front ? 0.55 : 0.15})`; ctx.lineWidth = 1.1;
+      HP.forEach((h, i) => { if ((h.z >= 0) !== front) return; ctx.strokeStyle = `rgba(245,200,100,${front ? 0.55 : 0.15})`; ctx.lineWidth = 1.1;
         for (const j of hubLink[i]) { ctx.beginPath(); ctx.moveTo(h.sx, h.sy); ctx.lineTo(P[j].sx, P[j].sy); ctx.stroke(); } });
     };
     const dots = (front) => {
@@ -533,7 +591,7 @@
         const r = p.s * big * (isRed ? 1.7 : 1) * (front ? 3.6 + q.z * 4.4 : 2.1) * Math.max(1, R / 300);
         ctx.globalAlpha = front ? 0.78 + q.z * 0.22 : 0.34;
         ctx.drawImage(isRed ? dotRed : dot, q.sx - r, q.sy - r, r * 2, r * 2);
-        if (isRed && front) { ctx.globalAlpha = 0.9; ctx.strokeStyle = "#ff3d6e"; ctx.lineWidth = 1; ctx.strokeRect(q.sx - r * 0.7, q.sy - r * 0.7, r * 1.4, r * 1.4); }
+        if (isRed && front) { ctx.globalAlpha = 0.9; ctx.strokeStyle = "#E5383B"; ctx.lineWidth = 1; ctx.strokeRect(q.sx - r * 0.7, q.sy - r * 0.7, r * 1.4, r * 1.4); }
       });
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
     };
@@ -541,9 +599,9 @@
       const c1 = Math.cos(ax), s1 = Math.sin(ax), pts = [];
       for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2 + spin, x = Math.cos(a) * rad, z = Math.sin(a) * rad; pts.push(proj({ x, y: z * s1, z: z * c1 })); }
       for (let i = 0; i < 72; i++) { const p = pts[i], q = pts[i + 1]; if (((p.z + q.z) / 2 >= 0) !== front) continue;
-        ctx.strokeStyle = `rgba(255,214,10,${front ? 0.2 : 0.08})`; ctx.lineWidth = Math.max(3, R * 0.022); ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
+        ctx.strokeStyle = `rgba(245,184,61,${front ? 0.2 : 0.08})`; ctx.lineWidth = Math.max(3, R * 0.022); ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
         ctx.strokeStyle = `rgba(255,236,150,${front ? 0.85 : 0.25})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
-        if (i % 9 === 0 && front) { ctx.fillStyle = "#0a0a08"; ctx.strokeStyle = "#ffe066"; ctx.beginPath(); ctx.arc(p.sx, p.sy, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } }
+        if (i % 9 === 0 && front) { ctx.fillStyle = "#0a0a08"; ctx.strokeStyle = "#F5C96A"; ctx.beginPath(); ctx.arc(p.sx, p.sy, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } }
     };
     const rings = (front) => { ring(0.5, 0.5, t * 0.22, front); ring(0.58, -0.9, -t * 0.16, front); ring(0.44, 1.4, t * 0.3, front); };
     lines(false); dots(false); rings(false);
@@ -551,7 +609,7 @@
     const a1 = t * 0.35, a2 = t * 0.23, k1 = Math.cos(a1), s1 = Math.sin(a1), k2 = Math.cos(a2), s2 = Math.sin(a2);
     const IV = ico.map(([x, y, z]) => { const x1 = x * k1 + z * s1, z1 = -x * s1 + z * k1, y1 = y * k2 - z1 * s2, z2 = y * s2 + z1 * k2; return { x: x1 * 0.3, y: y1 * 0.3, z: z2 * 0.3, v: proj({ x: x1 * 0.3, y: y1 * 0.3, z: z2 * 0.3 }) }; });
     const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.5);
-    core.addColorStop(0, "rgba(255,246,190,0.75)"); core.addColorStop(0.45, "rgba(255,214,10,0.28)"); core.addColorStop(1, "rgba(255,214,10,0)");
+    core.addColorStop(0, "rgba(255,246,190,0.75)"); core.addColorStop(0.45, "rgba(245,184,61,0.28)"); core.addColorStop(1, "rgba(245,184,61,0)");
     ctx.fillStyle = core; ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, Math.PI * 2); ctx.fill();
     icoF.map((f) => ({ f, z: (IV[f[0]].v.z + IV[f[1]].v.z + IV[f[2]].v.z) / 3 })).sort((a, b) => a.z - b.z).forEach(({ f, z }, n) => {
       const [A, B, C] = f.map((i) => IV[i]), ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = C.x - A.x, vy = C.y - A.y, vz = C.z - A.z;
@@ -560,15 +618,30 @@
       ctx.strokeStyle = `rgba(255,244,180,${n < 10 ? 0.35 : 0.95})`; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(A.v.sx, A.v.sy); ctx.lineTo(B.v.sx, B.v.sy); ctx.lineTo(C.v.sx, C.v.sy); ctx.closePath(); ctx.fill(); ctx.stroke();
     });
+    if (now < coreFlash) { const k = (coreFlash - now) / 2200, g2 = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.62); g2.addColorStop(0, `rgba(229,56,59,${0.85 * k})`); g2.addColorStop(1, "rgba(229,56,59,0)"); ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(cx, cy, R * 0.62, 0, Math.PI * 2); ctx.fill(); }
     rings(true); lines(true);
-    ctx.fillStyle = "rgba(255,214,10,0.05)";
+    ctx.fillStyle = "rgba(245,184,61,0.05)";
     for (let n = 0; n < tris.length; n++) { const [a, b, c] = tris[n], p = P[a], q = P[b], r = P[c]; if (p.z + q.z + r.z < 0.9) continue; ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.lineTo(r.sx, r.sy); ctx.closePath(); ctx.fill(); }
     dots(true);
+    // coins ride the outer orbit: arcs join pairs that move together, a coin pulses when its real price changes
+    const cc = (night && night.corr) || {}, coins = cc.symbols || [];
+    if (coins.length) {
+      const CP = coins.map((sym, i) => { const a = i / coins.length * Math.PI * 2 + t * 0.07, x = Math.cos(a) * 1.19, z = Math.sin(a) * 1.19; return { sym, ...proj({ x, y: z * 0.42, z: z * 0.9 }) }; });
+      ctx.lineWidth = 1;
+      for (let i = 0; i < CP.length; i++) for (let j = i + 1; j < CP.length; j++) { const v = (cc.matrix[i] || [])[j]; if (v == null || v < 0.85) continue;
+        ctx.strokeStyle = `rgba(245,184,61,${0.18 + (v - 0.85) * 3})`; ctx.beginPath(); ctx.moveTo(CP[i].sx, CP[i].sy); ctx.quadraticCurveTo(cx, cy - R * 0.25, CP[j].sx, CP[j].sy); ctx.stroke(); }
+      ctx.font = `700 ${Math.max(9, Math.round(R * 0.03))}px ui-monospace, Menlo, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      for (const p of CP) { const age = now - (pulses[p.sym] || -1e9), hot = age < 1400, r = Math.max(4, R * 0.02);
+        ctx.globalAlpha = p.z > 0 ? 1 : 0.45;
+        if (hot) { ctx.strokeStyle = `rgba(245,184,61,${1 - age / 1400})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.sx, p.sy, r + age / 1400 * r * 3, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.fillStyle = hot ? "#fff" : "#F5B83D"; ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#C9A24B"; ctx.fillText(p.sym.replace("/USD", ""), p.sx, p.sy - r * 2.6); ctx.globalAlpha = 1; }
+    }
     // leader lines from the corner cards to their bot
     ctx.lineWidth = 1;
     for (const a of anchors) {
       const i = HUBS.indexOf(a.k); let tx, ty;
-      if (i >= 0) { tx = HP[i].sx; ty = HP[i].sy; ctx.strokeStyle = "rgba(255,214,10,0.75)"; } else if (a.k === "gate") { tx = cx + R * 0.55; ty = cy + R * 0.86; ctx.strokeStyle = "rgba(255,61,110,0.8)"; } else continue;
+      if (i >= 0) { tx = HP[i].sx; ty = HP[i].sy; ctx.strokeStyle = "rgba(245,184,61,0.75)"; } else if (a.k === "gate") { tx = cx + R * 0.55; ty = cy + R * 0.86; ctx.strokeStyle = "rgba(229,56,59,0.8)"; } else continue;
       const my = a.y + (ty - a.y) * 0.35;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x, my); ctx.lineTo(tx, ty); ctx.stroke();
       ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(a.x - 2, a.y - 2, 4, 4);
@@ -579,30 +652,30 @@
     HP.map((h, i) => ({ h, i })).sort((a, b) => a.h.z - b.h.z).forEach(({ h, i }) => {
       const k = HUBS[i], on = focus && focus.k === k, front = h.z > 0, r = Math.max(11, R * 0.062) * (0.72 + (h.z + 1) * 0.2) * (on ? 1.25 : 1);
       ctx.globalAlpha = front ? 1 : 0.38;
-      if (on) { const pulse = (t * 1.4) % 1; ctx.strokeStyle = `rgba(255,224,90,${1 - pulse})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * (1.3 + pulse * 1.3), 0, Math.PI * 2); ctx.stroke(); }
+      if (on) { const pulse = (t * 1.4) % 1; ctx.strokeStyle = `rgba(245,200,100,${1 - pulse})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * (1.3 + pulse * 1.3), 0, Math.PI * 2); ctx.stroke(); }
       ctx.fillStyle = "#0a0a08"; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * 1.22, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = on ? 3 : 1.5; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * 1.22, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = on ? "#0a0a08" : "#ffd60a"; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * 0.95, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = on ? "#ffd60a" : "#141200"; ctx.font = `900 ${Math.round(r * 0.95)}px ui-monospace, Menlo, monospace`;
+      ctx.strokeStyle = "#F5B83D"; ctx.lineWidth = on ? 3 : 1.5; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * 1.22, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = on ? "#0a0a08" : "#F5B83D"; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * 0.95, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = on ? "#F5B83D" : "#141200"; ctx.font = `900 ${Math.round(r * 0.95)}px ui-monospace, Menlo, monospace`;
       ctx.fillText(String(i + 1).padStart(2, "0"), h.sx, h.sy + 1);
       const name = String((feedActors[k] || {}).name || k).toUpperCase();
       if (front || on) {
         ctx.font = `700 ${fs}px ui-monospace, Menlo, monospace`;
         const label = on ? `${name} · WORKING` : name, tw = ctx.measureText(label).width + 12, lx = h.sx + r * 1.5, ly = h.sy + r * 0.9;
-        ctx.fillStyle = "rgba(10,10,8,0.88)"; ctx.fillRect(lx, ly - fs * 0.8, tw, fs * 1.6); ctx.strokeStyle = on ? "#ffd60a" : "rgba(255,214,10,0.4)"; ctx.lineWidth = 1; ctx.strokeRect(lx, ly - fs * 0.8, tw, fs * 1.6);
-        ctx.fillStyle = on ? "#ffd60a" : "#e9e4c8"; ctx.textAlign = "left"; ctx.fillText(label, lx + 6, ly + 1); ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(10,10,8,0.88)"; ctx.fillRect(lx, ly - fs * 0.8, tw, fs * 1.6); ctx.strokeStyle = on ? "#F5B83D" : "rgba(245,184,61,0.4)"; ctx.lineWidth = 1; ctx.strokeRect(lx, ly - fs * 0.8, tw, fs * 1.6);
+        ctx.fillStyle = on ? "#F5B83D" : "#e9e4c8"; ctx.textAlign = "left"; ctx.fillText(label, lx + 6, ly + 1); ctx.textAlign = "center";
       }
       ctx.globalAlpha = 1;
     });
     // kill flare tag (real counts from the rule search)
     if (red && flare.at != null && P[flare.at].z > -0.2) {
       const p = P[flare.at]; ctx.font = `900 ${fs}px ui-monospace, Menlo, monospace`; const tw = ctx.measureText(flare.label).width + 14;
-      ctx.fillStyle = "#ff3d6e"; ctx.fillRect(p.sx - tw / 2, p.sy + 10, tw, fs * 1.8); ctx.fillStyle = "#fff"; ctx.fillText(flare.label, p.sx, p.sy + 10 + fs * 0.95);
+      ctx.fillStyle = "#E5383B"; ctx.fillRect(p.sx - tw / 2, p.sy + 10, tw, fs * 1.8); ctx.fillStyle = "#fff"; ctx.fillText(flare.label, p.sx, p.sy + 10 + fs * 0.95);
     }
     // readouts
     const deg = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 180 / Math.PI % 360).toFixed(1).padStart(5, "0")}°`;
     const box = (x, y, title, rows, alignRight) => { ctx.font = `700 ${Math.max(8, fs - 1)}px ui-monospace, Menlo, monospace`; ctx.textAlign = alignRight ? "right" : "left"; ctx.fillStyle = "#b8ad6a"; ctx.fillText(title, x, y);
-      rows.forEach(([k, v], i) => { const yy = y + (i + 1) * fs * 1.75; ctx.fillStyle = "#6f6a4c"; ctx.textAlign = "left"; ctx.fillText(k, alignRight ? x - fs * 11 : x, yy); ctx.fillStyle = "#ffe066"; ctx.textAlign = "right"; ctx.fillText(v, alignRight ? x : x + fs * 11, yy); }); ctx.textAlign = "center"; };
+      rows.forEach(([k, v], i) => { const yy = y + (i + 1) * fs * 1.75; ctx.fillStyle = "#6f6a4c"; ctx.textAlign = "left"; ctx.fillText(k, alignRight ? x - fs * 11 : x, yy); ctx.fillStyle = "#F5C96A"; ctx.textAlign = "right"; ctx.fillText(v, alignRight ? x : x + fs * 11, yy); }); ctx.textAlign = "center"; };
     box(W * 0.035, cy - R * 0.62, "ATTITUDE", [["PITCH", deg(pitch)], ["YAW", deg(yaw)], ["ROLL", deg(roll)]]);
     const cs = cands(), mins = feed.filter((i) => Date.now() - new Date(i.ts).getTime() < 300000).length;
     box(W * 0.965, cy - R * 0.62, "ACTIVITY", [["LINES 5 MIN", String(mins)], ["ORDERS", String(feed.filter((i) => i.kind === "order").length)], ["TURNED TO", focus ? String(HUBS.indexOf(focus.k) + 1).padStart(2, "0") : "—"]], true);
@@ -613,7 +686,7 @@
     if (!focus && queue.length) { const q = queue.shift(); focus = { k: q.k, text: q.text, until: now + 3200 }; renderCards(); }
     if (focus) { const h = hubs[HUBS.indexOf(focus.k)], ty = Math.atan2(-h.x, h.z), tz = Math.hypot(h.x, h.z), tp = Math.atan2(h.y, tz) * 0.85;
       yaw += turn(yaw, ty + 0.18) * 0.07; pitch += (tp - pitch) * 0.07; }
-    else { yaw += 0.0028; pitch += (0.3 + Math.sin(now / 9000) * 0.12 - pitch) * 0.02; }
+    else { yaw += Math.max(0.0012, Math.min(0.006, 0.001 + volNow() * 0.06)); pitch += (0.3 + Math.sin(now / 9000) * 0.12 - pitch) * 0.02; }
     const kr = Object.entries((data && data.kill_reasons) || {});
     if (kr.length && now > nextFlare) { const at = Math.floor(rnd() * 360), [why, n] = kr[flareN++ % kr.length];
       flare = { at, set: new Set([at].concat(near(lat.slice(0, 360), at, 16))), until: now + 3600, label: `KILLED ×${n} · ${why.split(" (")[0].toUpperCase()}` }; nextFlare = now + 9000 + rnd() * 5000; }
@@ -623,6 +696,7 @@
       if (document.body.classList.contains("reduced-motion")) { if (queue.length) { focus = { k: queue.pop().k, until: now + 1e9 }; queue = []; const h = hubs[HUBS.indexOf(focus.k)]; yaw = Math.atan2(-h.x, h.z) + 0.18; pitch = Math.atan2(h.y, Math.hypot(h.x, h.z)) * 0.85; renderCards(); draw(now); } }
       else { step(now); draw(now); }
     }
+    if (wireOn && !document.hidden && document.body.classList.contains("engine-on")) drawWire(document.body.classList.contains("reduced-motion") ? 0 : now);
     requestAnimationFrame(frame);
   }
   window.addEventListener("resize", () => { if (document.body.classList.contains("engine-on")) size(); });
