@@ -48,8 +48,9 @@ def test_signal_needs_a_trend_a_pullback_and_a_turn():
 
 
 def test_size_is_probe_risk_capped_by_notional():
-    assert size_position(100_000, 100.0, 1.0, asset="stock") == 50.0              # 5% notional cap beats $100 / $1
-    assert size_position(100_000, 100.0, 4.0, asset="stock") == 25.0              # $100 risk / $4
+    assert size_position(100_000, 100.0, 0.2, asset="stock") == 50.0              # 5% notional cap beats $25 / $0.20
+    assert size_position(100_000, 100.0, 1.0, asset="stock") == 25.0              # $25 risk / $1
+    assert size_position(100_000, 100.0, 4.0, asset="stock", risk_pct=0.10) == 25.0  # a proven rule: $100 / $4
     q = size_position(100_000, 45_000.0, 1350.0, asset="crypto")
     assert 0 < q * 45_000.0 <= 100_000 * MAX_NOTIONAL_PCT / 100 and q * 1350.0 <= 100.0 + 1e-6
     assert size_position(100_000, 100.0, 0.0, asset="stock") == 0.0 and size_position(100, 45_000.0, 1350.0, asset="crypto") == 0.0      # under the $10 minimum
@@ -227,3 +228,73 @@ def test_the_screen_gets_candles_levels_and_the_open_trade():
     chart = next(c for c in desk.chart_data() if c["symbol"] == "BTC/USD")
     assert len(chart["candles"]) == 72 and chart["trade"]["stop"] < chart["trade"]["entry"] < chart["trade"]["target"]
     assert chart["see"] and 'data-v="charts"' in open("dashboard/static/engine.js").read()
+
+
+def test_restart_restores_the_original_stop_and_target_from_the_entry_order():
+    desk, client, rows = _desk()
+    desk.step(T0)
+    tag = client.orders[0].client_order_id
+    assert tag.startswith("night_") and len(tag) <= 128
+    after, c2, rows2 = _desk(bars=[])
+    c2.positions["BTCUSD"] = _pos(45_000.0)
+    c2.get_orders = lambda req: [SimpleNamespace(id="x", client_order_id="night_43000_49500_72_1", side="OrderSide.BUY", filled_at="t")]
+    after.step(T0)
+    t = after.trades["BTCUSD"]
+    assert (t["stop"], t["target"], t["hold_hours"]) == (43000.0, 49500.0, 72.0) and "restored" in rows2[-1]["note"]
+    bad, c3, _ = _desk(bars=[])                                      # a plan that makes no sense for this entry is ignored
+    c3.positions["BTCUSD"] = _pos(45_000.0)
+    c3.get_orders = lambda req: [SimpleNamespace(id="x", client_order_id="night_46000_49500_72_1", side="buy", filled_at="t")]
+    bad.step(T0)
+    assert bad.trades["BTCUSD"]["stop"] < 45_000.0
+
+
+def _wave_bars(n, frame, seed):
+    import math as _m, random
+    rnd, bars, price = random.Random(seed), [], 100.0
+    for i in range(n):
+        o, price = price, max(5.0, price * (1 + 0.004 * _m.sin(i / 9.0) + rnd.gauss(0, 0.004)))
+        bars.append({"ts": 1_700_000_000 + i * frame * 60, "open": o, "high": max(o, price) * 1.002, "low": min(o, price) * 0.998, "close": price, "volume": 1000.0})
+    return bars
+
+
+def test_crypto_search_scores_three_periods_and_never_locks_on_training_alone():
+    from core import crypto_study as cs
+    hourly = _wave_bars(1200, 60, 1)
+    sigs = cs.collect_signals("BTC/USD", hourly, hourly, 60)
+    assert sigs and all(len(s["results"]) == len(cs.STOPS) * len(cs.TARGETS) * len(cs.HOLDS_H) for s in sigs)
+    assert all(r >= -1.0 - 0.005 / 0.015 - 1e-9 for s in sigs for r, _ in s["results"].values())      # worst case: a stop plus fees
+    out = cs.evaluate(sigs)
+    assert out["tested"] == len(cs.FRAMES) * len(cs.KINDS) * len(cs.TRENDS) * len(cs.STOPS) * len(cs.TARGETS) * len(cs.HOLDS_H)
+    for r in out["locked"]:
+        assert r["train"]["mean_r"] >= cs.MIN_EDGE_R and r["check"]["mean_r"] >= cs.MIN_EDGE_R and r["check"]["n"] >= cs.MIN_CHECK_TRADES
+    winners = [dict(s, results={k: ((0.5, s["ts"] + 60) if s["ts"] < sigs[len(sigs) * 6 // 10]["ts"] else (-0.5, s["ts"] + 60)) for k in s["results"]}) for s in sigs]
+    assert cs.evaluate(winners)["locked"] == []                       # great in training, bad afterwards: rejected
+
+
+def test_a_locked_rule_sets_the_stop_target_and_size_and_unproven_rules_stay_small():
+    desk, client, rows = _desk()
+    rule = {"frame": 15, "kind": "any", "trend": "any", "stop_pct": 0.05, "target_r": 3.0, "hold_h": 72, "proven": False}
+    desk.crypto_study = {"status": "done", "locked": [rule]}
+    desk._crypto_hist = {"BTC/USD": _trend_bars()}
+    desk.step(T0)
+    t = desk.trades["BTCUSD"]
+    assert abs((t["entry"] - t["stop"]) / t["entry"] - 0.05) < 1e-6 and abs(t["rr"] - 3.0) < 1e-6 and t["hold_hours"] == 72
+    assert t["qty"] * (t["entry"] - t["stop"]) <= 25.0 + 1e-6 and "searched rule" in rows[-1]["note"]
+    rule["proven"] = True
+    big, _, _ = _desk()
+    big.crypto_study, big._crypto_hist = {"status": "done", "locked": [rule]}, {"BTC/USD": _trend_bars()}
+    big.step(T0)
+    assert 99.0 < big.trades["BTCUSD"]["qty"] * (big.trades["BTCUSD"]["entry"] - big.trades["BTCUSD"]["stop"]) <= 100.0 + 1e-6
+
+
+def test_end_of_day_close_out_leaves_crypto_alone():
+    from core.broker import AlpacaPaperBroker
+    closed, cancelled = [], []
+    client = SimpleNamespace(
+        get_orders=lambda req: [SimpleNamespace(id="s1", symbol="NVDA", asset_class="us_equity"), SimpleNamespace(id="c1", symbol="BTC/USD", asset_class="crypto")],
+        cancel_order_by_id=cancelled.append,
+        get_all_positions=lambda: [SimpleNamespace(symbol="NVDA", asset_class="AssetClass.US_EQUITY"), SimpleNamespace(symbol="SOLUSD", asset_class="AssetClass.CRYPTO")],
+        close_position=closed.append)
+    broker = AlpacaPaperBroker.__new__(AlpacaPaperBroker)
+    broker._client = client
+    assert broker.flatten_all(keep_crypto=True) == {"positions": 1, "errors": 0} and closed == ["NVDA"] and cancelled == ["s1"]

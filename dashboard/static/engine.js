@@ -121,6 +121,14 @@
   }
   const ago = (ts) => { const s = Math.max(0, Date.now() / 1000 - num(ts)); return s < 90 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`; };
   const px = (v) => (num(v) >= 100 ? num(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : num(v) >= 1 ? num(v).toFixed(3) : num(v).toFixed(5));
+  function studyLine(st) {
+    st = st || {};
+    if (st.status === "running" || st.status === "not_run") return "Rule search: replaying 180 days of crypto prices (about 2 minutes).";
+    if (st.status !== "done") return "Rule search: no result yet.";
+    const lock = st.locked || [], best = (st.best || [])[0];
+    if (lock.length) return `Rule search: ${num(st.tested)} variations on ${num(st.days)} days, ${lock.length} in use: ` + lock.map((r) => `${r.frame}-min ${esc(r.kind)} (check ${sgn(r.check.mean_r, 2)}R, sealed ${sgn(r.sealed.mean_r, 2)}R over ${num(r.sealed.n)})`).join("; ") + ".";
+    return `Rule search: ${num(st.tested)} variations on ${num(st.days)} days of prices, none made money after fees in both training and check` + (best ? ` (closest: ${sgn(Math.min(best.train.mean_r, best.check.mean_r), 2)}R per trade)` : "") + `. So trades here are unproven and risk about $25 each.`;
+  }
   function renderCharts() {
     const node = $("en-charts");
     node.hidden = view !== "charts";
@@ -139,7 +147,7 @@
       const levels = (c.levels || []).map((l) => line(l.price, l.price < last ? "sup" : "res", (l.price < last ? "S " : "R ") + px(l.price))).join("");
       const trade = t ? line(t.entry, "ent", "IN " + px(t.entry)) + line(t.stop, "sl", "SL " + px(t.stop)) + line(t.target, "tp", "TP " + px(t.target)) : "";
       return `<div class="en-chart${t ? " live" : ""}"><h4>${esc(c.symbol.replace("/USD", ""))} <span>$${px(last)}</span><em>${t ? `${esc(t.direction)} · ${esc(t.kind || "trade")} · ${esc(t.state)}` : "15-min candles"}</em></h4><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${levels}${candles}${trade}${line(last, "now", px(last))}</svg><p>${esc(c.see || "")}</p></div>`;
-    }).join("") + `<p class="en-chartnote">Green dashes: support. Red dashes: resistance (from 1-hour swing highs and lows). When a trade is on: IN entry, SL stop, TP target. Stops are watched by the desk once a minute. In a 60-day replay this setup lost about 0.3R per trade after fees.</p>`);
+    }).join("") + `<p class="en-chartnote">Green dashes: support. Red dashes: resistance (from 1-hour swing highs and lows). IN entry, SL stop, TP target; stops are watched by the desk once a minute. ${studyLine(n.study)}</p>`);
   }
   function renderTape() {
     const st = S(), ms = st.market_screen || {}, acct = st.account || {}, pos = acct.open_positions || [];

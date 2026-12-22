@@ -238,7 +238,7 @@ class AlpacaPaperBroker:
             logger.warning("Could not read exit fills from the broker (using last seen price): %s", exc)
         return out
 
-    def flatten_all(self) -> dict[str, int]:
+    def flatten_all(self, keep_crypto: bool = False) -> dict[str, int]:
         """End-of-day flatten: cancel every working order, then market-close every position.
 
         Day trades never ride overnight; an overnight gap can blow straight through a stop
@@ -246,6 +246,31 @@ class AlpacaPaperBroker:
         """
         if not self._client:
             return {"positions": 0, "errors": 0}
+        if keep_crypto:
+            # Crypto trades 24/7 and belongs to the night desk: close the stock book only.
+            closed = errors = 0
+            try:
+                from alpaca.trading.enums import QueryOrderStatus
+                from alpaca.trading.requests import GetOrdersRequest
+
+                is_crypto = lambda x: "crypto" in str(getattr(x, "asset_class", "")).lower() or "/" in str(getattr(x, "symbol", ""))  # noqa: E731
+                for order in self._client.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN)) or []:
+                    if not is_crypto(order):
+                        self._client.cancel_order_by_id(order.id)
+                for pos in self._client.get_all_positions() or []:
+                    if is_crypto(pos):
+                        continue
+                    try:
+                        self._client.close_position(pos.symbol)
+                        closed += 1
+                    except Exception as exc:
+                        errors += 1
+                        logger.error("EOD flatten of %s failed: %s", pos.symbol, exc)
+            except Exception as exc:
+                logger.error("EOD flatten failed: %s", exc)
+                return {"positions": closed, "errors": errors + 1}
+            logger.warning("EOD FLATTEN (stocks only) | closed %d position(s) | errors=%d", closed, errors)
+            return {"positions": closed, "errors": errors}
         try:
             responses = self._client.close_all_positions(cancel_orders=True) or []
         except Exception as exc:

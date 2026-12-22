@@ -20,8 +20,9 @@ Owner-enabled test switches (paper account only, impossible with real money):
 `PAPER_FREE_TRADING` (lifts trade-count limits), `ENGINE_PAPER_TRADING` (engine survivors place paper orders)
 and `NIGHT_PAPER_TRADING` (the night desk: crypto 24/7 and stocks outside regular hours; the owner lifted the
 closed-market gate for paper only). Night trades have no broker-side stop: `core/night_desk.py` watches them
-once a minute, so they always use the 0.10% probe size. Its setups are chart-based (support / resistance
-bounces, breakouts, pullbacks) at the owner's request and lose money in replay; do not raise their size.
+once a minute, so they stay tiny. Its setups are chart-based (support / resistance
+bounces, breakouts, pullbacks) at the owner's request and lose money in replay, so they risk 0.025%.
+`core/crypto_study.py` searches variations daily; only a rule that passes train, check AND sealed gets 0.10%.
 
 ## How to work here
 
@@ -50,7 +51,7 @@ bounces, breakouts, pullbacks) at the owner's request and lose money in replay; 
 | Strategy playbook + practice ledger | `core/playbook.py` |
 | 3-year history replay | `core/history_study.py` |
 | Strategy mutator (train / check / sealed) | `core/mutator.py` |
-| Night desk (crypto, extended-hours stocks) | `core/night_desk.py` |
+| Night desk (crypto, extended-hours stocks) | `core/night_desk.py`, rule search in `core/crypto_study.py` |
 | Trend, risk parity, alphas, Kelly, VIX, positioning | `core/quant.py` |
 | API | `dashboard/server.py` |
 | Screens | `dashboard/static/engine.*` (default), `arena.*` (guild hall), `floor.js` etc. (classic) |

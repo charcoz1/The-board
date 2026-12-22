@@ -824,7 +824,7 @@ class TradingOrchestrator:
         self._eod_flatten_date = today
         if not account.open_positions and not first_call_today:
             return
-        result = await asyncio.to_thread(self.broker.flatten_all)
+        result = await asyncio.to_thread(self.broker.flatten_all, bool(self.settings.night_trading))
         for agent in ("volume_scanner", "news_catalyst", "tactician", "skeptic"):
             await self.bus.update_agent(
                 agent,

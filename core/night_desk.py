@@ -15,8 +15,9 @@ timed on 15-minute bars) and from the 5-minute bars for stocks. The stop sits be
 the target is the next level. The owner asked for this so the desk trades often and can be
 watched. Replayed on 60 days of real crypto prices it LOST about 0.3R per trade after fees
 (about 0.5% in and out), roughly 7 trades a day; tighter stops lost more. Stocks have not been
-tested on night data at all. This desk collects evidence at probe size; it is not expected to
-make money.
+tested on night data at all. `core/crypto_study.py` searches 432 variations of these setups
+once a day; on 177 days of prices none made money after fees in both its training and check
+periods. Until one does, these hand-written setups trade at a quarter of probe size.
 """
 
 from __future__ import annotations
@@ -33,7 +34,8 @@ from core.playbook import NY_TZ
 logger = logging.getLogger("trading_desk.night")
 
 CRYPTO_SYMBOLS = ("BTC/USD", "ETH/USD", "SOL/USD", "AVAX/USD", "LINK/USD", "DOGE/USD")
-RISK_PCT = 0.10               # probe size: 0.10% of the account at risk per night trade
+RISK_PCT = 0.025                 # unproven hand-written setups: about $25 risk on a $100k account
+PROVEN_RISK_PCT = 0.10           # a searched rule that also made money in its sealed period
 MAX_NOTIONAL_PCT = 5.0        # never more than 5% of the account in one night position
 MAX_POSITIONS = 5
 TARGET_R = 2.0
@@ -116,7 +118,8 @@ def _rsi(closes: list[float], n: int = 14) -> float:
     return 100.0 if sum(losses) == 0 else 100.0 - 100.0 / (1.0 + sum(gains) / sum(losses))
 
 
-def chart_signal(fast: list[dict[str, float]], slow: list[dict[str, float]], *, asset: str, allow_short: bool) -> tuple[dict[str, Any] | None, str, list[dict[str, float]]]:
+def chart_signal(fast: list[dict[str, float]], slow: list[dict[str, float]], *, asset: str, allow_short: bool,
+                 min_stop_pct: float | None = None, levels: list[dict[str, float]] | None = None) -> tuple[dict[str, Any] | None, str, list[dict[str, float]]]:
     """Chart-structure setups. Returns (plan or None, what the desk sees, the levels).
 
     `slow` bars define support and resistance; `fast` bars time the entry.
@@ -128,7 +131,7 @@ def chart_signal(fast: list[dict[str, float]], slow: list[dict[str, float]], *, 
     """
     if len(fast) < 60 or len(slow) < 30:
         return None, "waiting for enough price history", []
-    levels = find_levels(slow)
+    levels = find_levels(slow) if levels is None else levels
     closes = [b["close"] for b in fast]
     last, prev, price = fast[-1], fast[-2], closes[-1]
     trs = [max(b["high"] - b["low"], abs(b["high"] - a["close"]), abs(b["low"] - a["close"])) for a, b in zip(fast[-15:], fast[-14:])]
@@ -139,7 +142,7 @@ def chart_signal(fast: list[dict[str, float]], slow: list[dict[str, float]], *, 
         avg_vol = sum(b["volume"] for b in fast[-21:-1]) / 20.0
         if last["volume"] < max(avg_vol, 1000.0):
             return None, "too little volume to trust a move", levels
-    min_risk, rsi_now, rsi_low, rsi_high = price * MIN_STOP_PCT[asset], _rsi(closes), min(_rsi(closes[:k]) for k in range(len(closes) - 3, len(closes) + 1)), max(_rsi(closes[:k]) for k in range(len(closes) - 3, len(closes) + 1))
+    min_risk, rsi_now, rsi_low, rsi_high = price * (MIN_STOP_PCT[asset] if min_stop_pct is None else min_stop_pct), _rsi(closes), min(_rsi(closes[:k]) for k in range(len(closes) - 3, len(closes) + 1)), max(_rsi(closes[:k]) for k in range(len(closes) - 3, len(closes) + 1))
     below = [lv["price"] for lv in levels if lv["price"] < price]
     above = [lv["price"] for lv in levels if lv["price"] > price]
 
@@ -178,11 +181,11 @@ def chart_signal(fast: list[dict[str, float]], slow: list[dict[str, float]], *, 
     return None, f"waiting: price is {where}, RSI {rsi_now:.0f}, no bounce, breakout or pullback yet", levels
 
 
-def size_position(equity: float, price: float, risk: float, *, asset: str) -> float:
+def size_position(equity: float, price: float, risk: float, *, asset: str, risk_pct: float | None = None) -> float:
     """Units to trade: probe risk, capped by notional. Whole shares for stocks."""
     if equity <= 0 or price <= 0 or risk <= 0:
         return 0.0
-    qty = min(equity * RISK_PCT / 100.0 / risk, equity * MAX_NOTIONAL_PCT / 100.0 / price)
+    qty = min(equity * (RISK_PCT if risk_pct is None else risk_pct) / 100.0 / risk, equity * MAX_NOTIONAL_PCT / 100.0 / price)
     if asset == "stock":
         return float(math.floor(qty))
     qty = math.floor(qty * 1e6) / 1e6
@@ -226,6 +229,7 @@ class NightDesk:
         self._crypto_hist: dict[str, list[dict[str, float]]] = {}
         self._crypto_fast: dict[str, list[dict[str, float]]] = {}
         self.charts: dict[str, dict[str, Any]] = {}     # what the desk sees per symbol, for the screen
+        self.crypto_study: dict[str, Any] = {"status": "not_run", "locked": []}
         self._stock_last: dict[str, dict[str, float]] = {}
         self._prices: tuple[float, list[dict[str, Any]]] = (0.0, [])
         self.status: dict[str, Any] = {"enabled": True, "crypto": "starting", "stocks": "starting", "closed_today": 0, "last_scan": None}
@@ -301,8 +305,10 @@ class NightDesk:
 
         side = OrderSide.BUY if trade["direction"] == "LONG" else OrderSide.SELL
         if trade["asset"] == "crypto":
+            # The plan rides in the order id so a restart can restore the real stop and target.
+            tag = f"night_{trade['stop']:.8g}_{trade['target']:.8g}_{trade.get('hold_hours', MAX_HOLD_HOURS['crypto']):g}_{int(time.time())}"
             return self.client.submit_order(order_data=MarketOrderRequest(
-                symbol=trade["symbol"], qty=trade["qty"], side=side, time_in_force=TimeInForce.GTC))
+                symbol=trade["symbol"], qty=trade["qty"], side=side, time_in_force=TimeInForce.GTC, client_order_id=tag))
         sign = 1 if trade["direction"] == "LONG" else -1
         return self.client.submit_order(order_data=LimitOrderRequest(
             symbol=trade["symbol"], qty=int(trade["qty"]), side=side, time_in_force=TimeInForce.DAY,
@@ -352,12 +358,32 @@ class NightDesk:
             if not is_crypto and session == "regular":
                 continue                                    # day-desk positions keep their broker-side bracket
             qty, entry = float(p.qty), float(p.avg_entry_price)
-            sign, pct = (1 if qty >= 0 else -1), (0.015 if is_crypto else 0.01)
+            sign, pct = (1 if qty >= 0 else -1), (MIN_STOP_PCT["crypto"] if is_crypto else 0.01)
             symbol = next((s for s in CRYPTO_SYMBOLS if _pos_symbol(s) == key), key)
+            stop, target, hold, note = entry * (1 - sign * pct), entry * (1 + sign * pct * TARGET_R), None, "found after a restart; default stop and target applied"
+            saved = self._saved_plan(symbol) if is_crypto else None
+            if saved and (saved[0] - entry) * sign < 0 < (saved[1] - entry) * sign:
+                stop, target, hold, note = saved[0], saved[1], saved[2], "found after a restart; original stop and target restored"
             self.trades[key] = {"symbol": symbol, "asset": "crypto" if is_crypto else "stock", "direction": "LONG" if sign > 0 else "SHORT",
-                                "qty": abs(qty), "entry": entry, "stop": entry * (1 - sign * pct), "target": entry * (1 + sign * pct * TARGET_R),
+                                "qty": abs(qty), "entry": entry, "stop": stop, "target": target,
                                 "state": "open", "opened": now.timestamp(), "order_id": None}
-            self._record(self.trades[key], "adopted", "found after a restart; default stop and target applied")
+            if hold:
+                self.trades[key]["hold_hours"] = hold
+            self._record(self.trades[key], "adopted", note)
+
+    def _saved_plan(self, symbol: str) -> tuple[float, float, float] | None:
+        """Stop, target and holding time from the entry order's id (see `_submit_entry`)."""
+        try:
+            from alpaca.trading.enums import QueryOrderStatus
+            from alpaca.trading.requests import GetOrdersRequest
+
+            for order in self.client.get_orders(GetOrdersRequest(status=QueryOrderStatus.CLOSED, symbols=[symbol], limit=30)) or []:
+                parts = str(getattr(order, "client_order_id", "") or "").split("_")
+                if len(parts) == 5 and parts[0] == "night" and "buy" in str(getattr(order, "side", "")).lower() and getattr(order, "filled_at", None):
+                    return float(parts[1]), float(parts[2]), float(parts[3])
+        except Exception as exc:
+            logger.debug("night saved-plan lookup failed: %s", exc)
+        return None
 
     def _manage(self, positions: dict[str, Any], session: str, now: datetime) -> None:
         for key, t in list(self.trades.items()):
@@ -387,7 +413,7 @@ class NightDesk:
                 reason = "stop"
             elif (price - t["target"]) * sign >= 0:
                 reason = "target"
-            elif age > MAX_HOLD_HOURS[t["asset"]] * 3600:
+            elif age > t.get("hold_hours", MAX_HOLD_HOURS[t["asset"]]) * 3600:
                 reason = "time"
             if reason:
                 try:
@@ -446,15 +472,18 @@ class NightDesk:
                 price = bars[-1]["close"]
                 near = sorted(levels, key=lambda lv: abs(lv["price"] - price))[:6]
                 self.charts[symbol] = {"see": see, "asset": asset, "levels": [{"price": lv["price"], "touches": lv["touches"]} for lv in near]}
+                if asset == "crypto":
+                    plan = self._rule_plan(symbol, bars) or plan     # a searched rule beats the hand-written setup
                 if not plan:
                     continue
                 if time.time() - self.cooldown.get(key, 0.0) < COOLDOWN_SECONDS:
                     self.charts[symbol]["see"] = see + " (cooling down after the last trade)"
                     continue
-                qty = size_position(equity, plan["entry"], plan["risk"], asset=asset)
+                qty = size_position(equity, plan["entry"], plan["risk"], asset=asset, risk_pct=plan.get("risk_pct"))
                 trade = {"symbol": symbol, "asset": asset, "direction": plan["direction"], "qty": qty, "entry": plan["entry"],
                          "stop": plan["stop"], "target": plan["target"], "rr": abs(plan["target"] - plan["entry"]) / plan["risk"],
-                         "kind": plan["kind"], "state": "pending", "opened": now.timestamp(), "order_id": None}
+                         "kind": plan["kind"], "state": "pending", "opened": now.timestamp(), "order_id": None,
+                         "hold_hours": plan.get("hold_h", MAX_HOLD_HOURS[asset])}
                 if qty <= 0:
                     self._record(trade, "blocked", "size is zero")
                     continue
@@ -467,6 +496,64 @@ class NightDesk:
                 except Exception as exc:
                     self.cooldown[key] = time.time()
                     self._record(trade, "rejected", str(exc)[:220])
+
+    def _rule_plan(self, symbol: str, bars15: list[dict[str, float]]) -> dict[str, Any] | None:
+        """A plan from a rule the crypto search locked (made money after fees in training and in the check period)."""
+        from core.crypto_study import hourly_trend
+
+        hourly = self._crypto_hist.get(symbol) or []
+        for rule in (self.crypto_study.get("locked") or []):
+            fast = bars15 if rule["frame"] == 15 else hourly
+            if len(fast) < 60 or len(hourly) < 60:
+                continue
+            if rule["frame"] == 60:
+                if self._seen_bar.get(symbol + ":1h") == fast[-1]["ts"]:
+                    continue
+                self._seen_bar[symbol + ":1h"] = fast[-1]["ts"]
+            raw, _, _ = chart_signal(fast[-100:], hourly[-120:], asset="crypto", allow_short=False, min_stop_pct=0.0)
+            if not raw or rule["kind"] not in ("any", raw["kind"]):
+                continue
+            if rule["trend"] != "any" and hourly_trend([b["close"] for b in hourly[-220:]]) != rule["trend"]:
+                continue
+            price = raw["entry"]
+            risk = max(raw["risk"], price * rule["stop_pct"])
+            return {"direction": "LONG", "kind": raw["kind"], "entry": price, "risk": risk, "stop": price - risk,
+                    "target": price + risk * rule["target_r"], "hold_h": rule["hold_h"],
+                    "risk_pct": PROVEN_RISK_PCT if rule.get("proven") else RISK_PCT,
+                    "note": f"searched rule ({rule['frame']}-min {rule['kind']}, trend {rule['trend']}, stop {rule['stop_pct'] * 100:g}%, target {rule['target_r']:g}R): {raw['note']}"}
+        return None
+
+    def run_crypto_study(self, days: int = 180) -> dict[str, Any]:
+        """Replay the last `days` of real crypto prices and search for a rule that holds up. Read-only; slow; run in a thread."""
+        from alpaca.data.requests import CryptoBarsRequest
+        from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+        from core import crypto_study
+
+        if self.crypto_data is None:
+            from alpaca.data.historical import CryptoHistoricalDataClient
+
+            self.crypto_data = CryptoHistoricalDataClient()
+        self.crypto_study = {**self.crypto_study, "status": "running"}
+        start = datetime.now(timezone.utc) - timedelta(days=days)
+        frames: dict[int, dict[str, list[dict[str, float]]]] = {}
+        for minutes, tf in ((15, TimeFrame(15, TimeFrameUnit.Minute)), (60, TimeFrame(1, TimeFrameUnit.Hour))):
+            res = self.crypto_data.get_crypto_bars(CryptoBarsRequest(symbol_or_symbols=list(CRYPTO_SYMBOLS), timeframe=tf, start=start))
+            frames[minutes] = {s: self._bars(rows, minutes * 60) for s, rows in res.data.items()}
+        self.crypto_study = crypto_study.run(frames, pause=lambda: time.sleep(0.02))
+        logger.warning("CRYPTO SEARCH done: %s tested, %s kept, %s locked", self.crypto_study.get("tested"), self.crypto_study.get("kept"), len(self.crypto_study.get("locked") or []))
+        return self.crypto_study
+
+    async def _study_loop(self, stop_event: asyncio.Event) -> None:
+        while not stop_event.is_set():
+            try:
+                await asyncio.to_thread(self.run_crypto_study)
+            except Exception as exc:
+                self.crypto_study = {"status": "failed", "error": str(exc)[:160], "locked": []}
+                logger.warning("crypto search failed: %s", exc)
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=24 * 3600)
+            except asyncio.TimeoutError:
+                pass
 
     def live_prices(self) -> list[dict[str, Any]]:
         """Prices for the screen: crypto quotes seconds old, stocks from the latest night bar. Cached 8s."""
@@ -512,11 +599,12 @@ class NightDesk:
         return out
 
     def snapshot(self) -> dict[str, Any]:
-        return {**self.status, "session": stock_session(), "open": [
+        return {**self.status, "session": stock_session(), "risk_usd_pct": RISK_PCT, "study": self.crypto_study, "open": [
             {k: t[k] for k in ("symbol", "asset", "direction", "qty", "entry", "stop", "target", "state")} for t in self.trades.values()]}
 
     async def run(self, stop_event: asyncio.Event) -> None:
         logger.warning("NIGHT DESK ON (paper account only): crypto 24/7 and stocks outside regular hours, probe size, desk-managed stops")
+        self._study_task = asyncio.create_task(self._study_loop(stop_event))
         while not stop_event.is_set():
             try:
                 await asyncio.to_thread(self.step)
