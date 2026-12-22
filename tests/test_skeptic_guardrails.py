@@ -213,3 +213,30 @@ def test_heuristic_approves_good_imperfect_setup_and_vetoes_dealbreakers():
     # Broken R:R -> SKIP
     out = skeptic._strict_heuristic_deliberation(anomaly(), _catalyst(), _plan(rr=1.3), ok)
     assert out.command == "SKIP"
+
+
+def test_test_mode_lets_confirmed_setups_trade_without_verified_news():
+    from models.schemas import VolumeAnomaly
+
+    def anomaly(**kw):
+        base = dict(symbol="NVDA", price=100.0, change_pct=1.2, current_volume=5_000_000, avg_volume=3_000_000,
+                    relative_volume=1.7, vwap=99.5, vwap_deviation_pct=0.5, bid_ask_spread_pct=0.05,
+                    bid_ask_size_ratio=1.2, order_flow_bias="NEUTRAL", atr_14=2.0, anomaly_score=70,
+                    scanner_summary="1.7x RVOL")
+        base.update(kw)
+        return VolumeAnomaly(**base)
+
+    ok = RiskCheckResult(approved=True)
+    rumor = _catalyst().model_copy(update={"is_verified_catalyst": False, "catalyst_category": "unverified_rumor"})
+    mk = lambda **kw: SkepticAgent(Settings(alpaca_api_key="x", alpaca_secret_key="x", min_skeptic_confidence=65, min_risk_reward=1.6, **kw))  # noqa: E731
+    strict = mk(paper_free_trading=False)
+    test_mode = mk(paper_free_trading=True, alpaca_paper=True)
+    real_money = mk(paper_free_trading=True, alpaca_paper=False)
+
+    # 1.7x volume with price moving the right way: only test mode on paper takes it
+    assert strict._strict_heuristic_deliberation(anomaly(), rumor, _plan(rr=1.8), ok).command == "SKIP"
+    assert real_money._strict_heuristic_deliberation(anomaly(), rumor, _plan(rr=1.8), ok).command == "SKIP"
+    assert test_mode._strict_heuristic_deliberation(anomaly(), rumor, _plan(rr=1.8), ok).command == "BUY"
+    # still skipped in test mode: thin volume, price not moving, or the tape against it
+    for weak in (anomaly(relative_volume=1.1), anomaly(change_pct=0.1), anomaly(order_flow_bias="BEARISH")):
+        assert test_mode._strict_heuristic_deliberation(weak, rumor, _plan(rr=1.8), ok).command == "SKIP"

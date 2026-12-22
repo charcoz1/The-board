@@ -212,7 +212,10 @@ class SkepticAgent:
         weak_catalyst = (not catalyst.is_verified_catalyst) or catalyst.catalyst_category in ("none", "unverified_rumor")
         price_confirms = (anomaly.change_pct > 0.5) if is_long else (anomaly.change_pct < -0.5)
         flow_confirms = anomaly.order_flow_bias != ("BEARISH" if is_long else "BULLISH")
-        volume_price_confirmed = anomaly.relative_volume >= 2.5 and price_confirms and flow_confirms
+        # Owner test mode (paper only): a setup with real volume and price behind it may trade
+        # without verified news. Outside test mode the bar stays at 2.5x volume.
+        confirm_rvol = 1.5 if self.settings.free_trading else 2.5
+        volume_price_confirmed = anomaly.relative_volume >= confirm_rvol and price_confirms and flow_confirms
         if weak_catalyst:
             if not volume_price_confirmed:
                 vetoes.append(
