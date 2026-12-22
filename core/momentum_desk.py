@@ -91,6 +91,34 @@ class MomentumDesk:
         return [{"ts": b.timestamp.timestamp(), "open": b.open, "high": b.high, "low": b.low, "close": b.close, "volume": b.volume}
                 for b in res.data.get(SYMBOL, [])]
 
+    def chart_feed(self, days: int = 100) -> dict[str, Any]:
+        """Read-only: real QQQ 5-minute bars plus the latest trade, for the chart screen. Older days refresh
+        every 10 minutes, today's bars every 5 seconds. Places no orders and changes nothing."""
+        import time as _time
+        from alpaca.data.enums import DataFeed
+        from alpaca.data.requests import StockBarsRequest, StockLatestTradeRequest
+        from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+
+        now, cache = _time.time(), self.__dict__.setdefault("_chart", {"hist": [], "hist_at": 0.0, "out": None, "out_at": 0.0})
+        if cache["out"] is not None and now - cache["out_at"] < 5:
+            return cache["out"]
+        row = lambda b: {"t": int(b.timestamp.timestamp()), "o": float(b.open), "h": float(b.high), "l": float(b.low), "c": float(b.close), "v": float(b.volume)}
+        frame = TimeFrame(5, TimeFrameUnit.Minute)
+        midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        if not cache["hist"] or now - cache["hist_at"] > 600:
+            res = self.data_client.get_stock_bars(StockBarsRequest(symbol_or_symbols=SYMBOL, timeframe=frame, feed=DataFeed.IEX, start=midnight - timedelta(days=days), end=midnight))
+            cache["hist"], cache["hist_at"] = [row(b) for b in res.data.get(SYMBOL, [])], now
+        res = self.data_client.get_stock_bars(StockBarsRequest(symbol_or_symbols=SYMBOL, timeframe=frame, feed=DataFeed.IEX, start=midnight))
+        today = [row(b) for b in res.data.get(SYMBOL, [])]
+        last: dict[str, Any] | None = None
+        try:
+            t = self.data_client.get_stock_latest_trade(StockLatestTradeRequest(symbol_or_symbols=SYMBOL, feed=DataFeed.IEX))[SYMBOL]
+            last = {"t": t.timestamp.timestamp(), "p": float(t.price)}
+        except Exception as exc:
+            logger.warning("latest QQQ trade unavailable: %s", exc)
+        cache["out"], cache["out_at"] = {"symbol": SYMBOL, "source": "alpaca-iex", "as_of": now, "bars": cache["hist"] + today, "last": last}, now
+        return cache["out"]
+
     # -- broker ---------------------------------------------------------
     def _record(self, side: str, qty: float, price: float, stop: float, status: str, note: str) -> None:
         try:

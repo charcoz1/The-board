@@ -315,6 +315,18 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         data["momentum_desk"] = desk.snapshot() if desk is not None else {"enabled": False}
         return JSONResponse(content=data)
 
+    @app.get("/api/qqq")
+    async def qqq_feed() -> JSONResponse:
+        """Read-only: real QQQ 5-minute bars and the latest trade, for the separate chart screen."""
+        desk = getattr(orchestrator, "momentum_desk", None) if orchestrator is not None else None
+        if desk is None or getattr(desk, "data_client", None) is None:
+            return JSONResponse(content={"error": "no market data client"}, status_code=503)
+        try:
+            return JSONResponse(content=await asyncio.to_thread(desk.chart_feed))
+        except Exception as exc:
+            logger.warning("QQQ chart feed failed: %s", exc)
+            return JSONResponse(content={"error": "market data unavailable"}, status_code=503)
+
     @app.get("/api/night")
     async def night_state() -> JSONResponse:
         """Read-only: night desk status plus live crypto and night-session stock prices."""

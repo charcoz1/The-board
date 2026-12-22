@@ -124,3 +124,33 @@ def test_status_strip_shows_every_desk_and_its_next_trade_time():
     assert 'id="en-desks"' in js and "function renderDesks" in js
     for name in ("MOMENTUM · QQQ", "DIP DESK · 45 FUNDS", "NIGHT DESK · CRYPTO", "DAY BOTS + ENGINE"):
         assert name in js
+
+
+def test_chart_feed_is_read_only_and_cached():
+    """The chart feed returns real bars plus the latest trade, and never touches the trading client."""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from core.momentum_desk import MomentumDesk
+
+    calls = {"bars": 0, "trade": 0}
+
+    class Data:
+        def get_stock_bars(self, req):
+            calls["bars"] += 1
+            bar = SimpleNamespace(timestamp=datetime(2026, 1, 5, 14, 30, tzinfo=timezone.utc), open=1.0, high=2.0, low=0.5, close=1.5, volume=10)
+            return SimpleNamespace(data={"QQQ": [bar]})
+
+        def get_stock_latest_trade(self, req):
+            calls["trade"] += 1
+            return {"QQQ": SimpleNamespace(timestamp=datetime(2026, 1, 5, 14, 31, tzinfo=timezone.utc), price=1.6)}
+
+    class NoTrading:
+        def __getattr__(self, name):
+            raise AssertionError(f"chart feed touched the trading client: {name}")
+
+    desk = MomentumDesk(SimpleNamespace(), trading_client=NoTrading(), risk_manager=None, ledger=None, data_client=Data())
+    out = desk.chart_feed()
+    assert out["source"] == "alpaca-iex" and out["last"]["p"] == 1.6
+    assert out["bars"][0] == {"t": 1767623400, "o": 1.0, "h": 2.0, "l": 0.5, "c": 1.5, "v": 10.0} and len(out["bars"]) == 2
+    assert desk.chart_feed() is out and calls == {"bars": 2, "trade": 1}          # second call within 5 seconds is served from cache
