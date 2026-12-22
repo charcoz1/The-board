@@ -114,12 +114,12 @@ def test_layout_uses_unified_workstations_and_skyline():
     client = TestClient(app)
     js = client.get("/static/floor.js").text
     html = client.get("/").text
-    assert "?v=45" in html
+    assert "?v=46" in html
     assert "KEY LEVELS" in js
     assert "GIANT WALL SCREEN" in js
     assert "CLOSED · IDLE" in js
     assert "command-room-stage" in html
-    assert "/static/art/command-room-bg.jpg?v=45" in html
+    assert "/static/art/command-room-bg.jpg?v=46" in html
     for name in ("CRAY", "ALEX", "AJ", "AIDEN", "TIM", "ELIJAH"):
         assert name in js or name.title() in js or name.capitalize() in js
     assert 'data-desk="size"' in html

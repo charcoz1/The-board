@@ -39,7 +39,7 @@ body.engine-on, #engine { --en-mono: ui-monospace, "SF Mono", "JetBrains Mono", 
 .en-slot.fail small { color: var(--y2); }
 .en-slot.open b { color: #56523a; }
 
-.en-col { display: grid; grid-template-rows: minmax(0, 40fr) minmax(0, 60fr); gap: 0.55em; min-height: 0; }
+.en-col { display: grid; grid-template-rows: minmax(0, 48fr) minmax(0, 52fr); gap: 0.55em; min-height: 0; }
 .en-panel { border: 1px solid var(--line); border-radius: 0.35em; background: var(--panel); min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .en-head { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 0.8em; padding: 0.4em 0.7em; border-bottom: 1px solid var(--line); font-size: 0.74em; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
 .en-head b { color: var(--txt); font-weight: 700; }
@@ -210,3 +210,24 @@ body.engine-on, #engine { --en-mono: ui-monospace, "SF Mono", "JetBrains Mono", 
 .en-row.lv.order { background: rgba(255, 214, 10, 0.09); } .en-row.lv.error .why { color: var(--dn); }
 .en-axis { display: flex; justify-content: space-between; gap: 1em; font-size: 0.68em; font-weight: 700; letter-spacing: 0.08em; color: var(--dim); margin-top: 0.2em; white-space: nowrap; }
 .en-row.lv { grid-template-columns: 5.4em minmax(0, 1fr) auto; }
+
+/* tape: live candles */
+.en-tickhead { display: grid; grid-template-columns: 11em minmax(0, 1fr) 7em; gap: 0.7em; padding: 0.25em 0.7em; font-size: 0.62em; letter-spacing: 0.14em; color: #6f6a4c; } .en-tickhead span:last-child { text-align: right; }
+.en-tick { grid-template-columns: 11em minmax(0, 1fr) 7em; padding: 0.35em 0.7em; } .en-tick b { font-size: 1.3em; line-height: 1.05; }
+.en-tick svg.cdl { height: 3em; } .en-tick .px { font-size: 1.05em; } .en-tick .px b { display: block; font-size: 1em; font-weight: 900; }
+.en-tick.held { box-shadow: inset 0 0 0 1px var(--y2); }
+.en-tick .pill { font-style: normal; font-weight: 900; letter-spacing: 0.1em; padding: 0 0.4em; border: 1px solid var(--y); color: var(--y); border-radius: 0.2em; } .en-tick .pill.sh { border-color: #ff3d6e; color: #ff3d6e; }
+.en-livedot { animation: en-blink 1.2s infinite; } @keyframes en-blink { 50% { opacity: 0.25; } }
+body.reduced-motion .en-livedot { animation: none; }
+/* matrix */
+.en-fit { display: block; width: 100%; height: auto; } .en-fit text { font: 700 5.5px var(--en-mono); letter-spacing: 0.04em; }
+.en-fan { border: 1px solid var(--line); background: #0a0a08; }
+.en-mxhead { display: flex; justify-content: space-between; gap: 1em; font-size: 0.64em; letter-spacing: 0.12em; color: #6f6a4c; margin-bottom: 0.3em; white-space: nowrap; } .en-mxhead b { background: var(--y); color: #111; padding: 0 0.5em; }
+.en-mxrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6em; margin: 0.35em 0 0.3em; } .en-mxrow h4 { margin: 0 0 0.15em; font: 700 0.6em/1.2 var(--en-mono); letter-spacing: 0.12em; color: #6f6a4c; white-space: nowrap; overflow: hidden; }
+.en-mxrow svg { border: 1px solid var(--line); background: #0a0a08; }
+/* globe cards */
+.en-card.who { width: 24%; min-width: 14em; border-color: var(--y2); } .en-card.who.live { border-color: var(--y); box-shadow: 0 0 1.2em rgba(255, 214, 10, 0.25); }
+.en-card h3 em { margin-left: auto; font-style: normal; font-size: 0.68em; font-weight: 700; letter-spacing: 0.1em; color: var(--dim); } .en-card.who.live h3 em { color: var(--y); } .en-card h3 em.dn { color: var(--dn); }
+.en-card.who p { margin-bottom: 0; }
+.en-tickhead { font-size: 0.58em; white-space: nowrap; } .en-legend { bottom: 0.6%; }
+.en-tickhead { grid-template-columns: 18.97em minmax(0, 1fr) 12.07em; gap: 1.2em; }

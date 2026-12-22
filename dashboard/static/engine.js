@@ -28,13 +28,13 @@
       <section class="en-panel"><div class="en-head"><b>Bot &amp; strategy logs</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="live" class="on">Live</button><button type="button" data-f="all">Rules</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div><div class="en-dd" id="en-dd"></div></section>
     </div>
     <section class="en-panel en-net"><canvas id="en-canvas" aria-hidden="true"></canvas>
-      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="feed">Live feed</button><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button><button type="button" data-v="charts">Night charts</button><button type="button" data-v="dip">Dip desk</button></div><span id="en-nethead"></span></div>
+      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="net" class="on">Bot network</button><button type="button" data-v="feed">Live feed</button><button type="button" data-v="research">Research desk</button><button type="button" data-v="charts">Night charts</button><button type="button" data-v="dip">Dip desk</button></div><span id="en-nethead"></span></div>
       <div class="en-feed" id="en-feed" hidden><div class="en-feedmain"><div class="en-feedhead"><div class="en-tabs" id="en-feedtabs"><button type="button" data-k="all" class="on">Everything</button><button type="button" data-k="bots">The six bots</button><button type="button" data-k="desks">Desks</button><button type="button" data-k="orders">Orders only</button></div><span id="en-feedcount"></span></div><div class="en-feedlist" id="en-feedlist" aria-live="polite"></div></div><div class="en-now" id="en-now"></div></div>
       <div class="en-research" id="en-research" hidden></div>
       <div class="en-charts" id="en-charts" hidden></div>
       <div class="en-research en-dip" id="en-dip" hidden></div>
       <div id="en-cards"></div>
-      <div class="en-legend"><span><i style="background:#ffd60a"></i>locked</span><span><i style="background:#3ddc84"></i>kept</span><span><i style="background:#5a5636"></i>killed</span><span>each dot is one tested rule variation</span></div>
+      <div class="en-legend"><span><i style="background:#ffd60a"></i>locked</span><span><i style="background:#3ddc84"></i>kept</span><span><i style="background:#5a5636"></i>killed</span><span>each dot is one tested rule</span></div>
     </section>
     <footer class="en-bar" id="en-bar"></footer>`;
   anchor.insertAdjacentElement("afterend", root);
@@ -58,7 +58,7 @@
 
   // ---- data
   let data = null, left = "tape", filter = "live", selected = null, quant = null, view = "feed";
-  try { view = ({ research: "research", net: "net", charts: "charts", dip: "dip" })[localStorage.getItem("deskEngineView")] || "feed"; } catch (e) { /* ignore */ }
+  try { view = ({ research: "research", feed: "feed", charts: "charts", dip: "dip" })[localStorage.getItem("deskEngineView")] || "net"; } catch (e) { /* ignore */ }
   async function loadQuant() {
     try {
       const r = await fetch("/api/quant", { cache: "no-store" });
@@ -108,6 +108,22 @@
   }
 
   // ---- panels
+  function candles(rows) {                                   // rows: {o,h,l,c,v}. Yellow = up, pink = down, squares = volume
+    const r = (rows || []).filter((b) => b.h > 0 && b.l > 0).slice(-36);
+    if (r.length < 4) return "<span></span>";
+    const lo = Math.min(...r.map((b) => b.l)), hi = Math.max(...r.map((b) => b.h)), span = (hi - lo) || 1, vmax = Math.max(1e-9, ...r.map((b) => b.v || 0));
+    const Y = (v) => 2 + (hi - v) / span * 25, w = 144 / 36, x0 = (36 - r.length) * w;
+    let out = `<line x1="0" y1="${Y(r[0].o).toFixed(1)}" x2="144" y2="${Y(r[0].o).toFixed(1)}" stroke="#6f6a4c" stroke-width="0.5" stroke-dasharray="1 2" vector-effect="non-scaling-stroke"/>`;
+    r.forEach((b, i) => {
+      const up = b.c >= b.o, col = up ? "#ffd60a" : "#ff3d6e", x = x0 + i * w, top = Y(Math.max(b.o, b.c)), ht = Math.max(0.9, Math.abs(Y(b.o) - Y(b.c)));
+      out += `<line x1="${(x + w / 2).toFixed(1)}" y1="${Y(b.h).toFixed(1)}" x2="${(x + w / 2).toFixed(1)}" y2="${Y(b.l).toFixed(1)}" stroke="${col}" stroke-width="1" vector-effect="non-scaling-stroke"/><rect x="${(x + w * 0.2).toFixed(1)}" y="${top.toFixed(1)}" width="${(w * 0.6).toFixed(1)}" height="${ht.toFixed(1)}" fill="${col}"/>`;
+      const vh = b.v ? 1 + (b.v / vmax) * 4 : 0.8;
+      out += `<rect x="${(x + w * 0.2).toFixed(1)}" y="${(38 - vh).toFixed(1)}" width="${(w * 0.6).toFixed(1)}" height="${vh.toFixed(1)}" fill="${col}" opacity="${i === r.length - 1 ? 1 : 0.75}"/>`;
+    });
+    const last = r[r.length - 1];
+    out += `<circle cx="${(x0 + (r.length - 0.5) * w).toFixed(1)}" cy="${Y(last.c).toFixed(1)}" r="1.6" fill="#fff" class="en-livedot"/>`;
+    return `<svg class="cdl" viewBox="0 0 144 40" preserveAspectRatio="none" aria-hidden="true">${out}</svg>`;
+  }
   function spark(bars, up) {
     const v = (bars || []).map((b) => num(b.close)).filter((x) => x > 0).slice(-48);
     if (v.length < 3) return "";
@@ -199,24 +215,27 @@
     const open = session === "REGULAR" || st.mode === "DEMO";
     const held = Object.fromEntries(pos.map((p) => [String(p.symbol).toUpperCase(), p]));
     const n = night || {}, nightPx = Object.fromEntries((n.prices || []).map((p) => [p.symbol, p]));
-    const heldLine = (p) => `${esc(String(p.side || "long")).toUpperCase()} ${num(p.qty)} @ $${px(p.avg_entry_price || p.entry_price)}`;
-    const pnl = (p) => (p ? ` · <span class="${cls(p.unrealized_pl)}">${sgn(p.unrealized_pl, 0)}$</span>` : "");
+    const plans = Object.fromEntries((n.open || []).map((t) => [t.symbol, t])), chartOf = Object.fromEntries((n.charts || []).map((c) => [c.symbol, c]));
+    const pill = (p, plan) => `<small><em class="pill ${String(p.side || "long").toLowerCase() === "short" ? "sh" : "lg"}">${esc(String(p.side || "long")).toUpperCase()}</em> @ $${px(p.avg_entry_price || p.entry_price)}</small>${plan ? `<small><span class="dn">SL</span> $${px(plan.stop)} · <span class="up">TP</span> $${px(plan.target)}</small>` : ""}`;
+    const right = (price, chg, p) => `<div class="px">$${price}<small class="${cls(chg)}">${num(chg) >= 0 ? "▲" : "▼"} ${sgn(chg)}%</small>${p ? `<b class="${cls(p.unrealized_pl)}">${num(p.unrealized_pl) >= 0 ? "+" : "−"}$${Math.abs(num(p.unrealized_pl)).toFixed(0)}</b>` : ""}</div>`;
     const cryptoRows = (n.prices || []).filter((c) => c.asset === "crypto").map((c) => {
-      const p = held[c.symbol.replace("/", "")], up = num(c.change_pct) >= 0;
-      return `<div class="en-tick${p ? " held" : ""}"><div><b>${esc(c.symbol.replace("/USD", ""))}</b><small>${p ? heldLine(p) : `crypto · live ${ago(c.ts)}`}</small></div>${spark((c.spark || []).map((v) => ({ close: v })), up) || "<span></span>"}<div class="px">$${px(c.price)}<small class="${cls(c.change_pct)}">${c.change_pct == null ? "" : sgn(c.change_pct) + "% 24h"}${pnl(p)}</small></div></div>`;
+      const p = held[c.symbol.replace("/", "")], ch = chartOf[c.symbol];
+      const rows = ch ? (ch.candles || []).map((k) => ({ o: k[1], h: k[2], l: k[3], c: k[4] })) : [];
+      return `<div class="en-tick${p ? " held" : ""}"><div><b>${esc(c.symbol.replace("/USD", ""))}</b>${p ? pill(p, plans[c.symbol]) : `<small>watching · live ${ago(c.ts)}</small>`}</div>${candles(rows)}${right(px(c.price), c.change_pct, p)}</div>`;
     }).join("");
     const ticks = (ms.tickers || []).slice();
     ticks.sort((a, b) => (held[b.symbol] ? 1 : 0) - (held[a.symbol] ? 1 : 0));
     for (const p of pos) if (!p.symbol.endsWith("USD") && !ticks.find((t) => t.symbol === p.symbol)) ticks.unshift({ symbol: p.symbol, price: p.current_price, change_pct: 0 });
     const stockRows = ticks.slice(0, 14).map((t) => {
-      const p = held[t.symbol], up = num(t.change_pct) >= 0, np = open ? null : nightPx[t.symbol];
+      const p = held[t.symbol], np = open ? null : nightPx[t.symbol];
       const price = np ? np.price : t.price, base = num(t.prev_close) || 0;
       const chg = np && base ? (np.price / base - 1) * 100 : t.change_pct;
-      const sub = p ? heldLine(p) : open ? `vol ${num(t.rvol).toFixed(1)}x normal` : np ? `${esc(np.session)} session · ${ago(np.ts)}` : "last close · not trading now";
-      return `<div class="en-tick${p ? " held" : ""}${!open && !np ? " asleep" : ""}"><div><b>${esc(t.symbol)}</b><small>${sub}</small></div>${spark((ms.bars || {})[t.symbol], up) || "<span></span>"}<div class="px">$${num(price).toFixed(2)}<small class="${cls(chg)}">${sgn(chg)}%${pnl(p)}</small></div></div>`;
+      const sub = open ? `vol ${num(t.rvol).toFixed(1)}x normal` : np ? `${esc(np.session)} session · ${ago(np.ts)}` : "last close · not trading now";
+      const rows = ((ms.bars || {})[t.symbol] || []).map((b) => ({ o: num(b.open), h: num(b.high), l: num(b.low), c: num(b.close), v: num(b.volume) }));
+      return `<div class="en-tick${p ? " held" : ""}${!open && !np ? " asleep" : ""}"><div><b>${esc(t.symbol)}</b>${p ? pill(p, null) : `<small>${sub}</small>`}</div>${candles(rows)}${right(num(price).toFixed(2), chg, p)}</div>`;
     }).join("");
     const rows = open ? stockRows + cryptoRows : cryptoRows + stockRows;
-    html($("en-tape"), rows || `<p class="mut" style="padding:0.7em">Waiting for prices.</p>`);
+    html($("en-tape"), rows ? `<div class="en-tickhead"><span>ASSET · POSITION</span><span>CANDLES · VOLUME</span><span>LAST · P&amp;L</span></div>` + rows : `<p class="mut" style="padding:0.7em">Waiting for prices.</p>`);
     html($("en-acct"), `${st.mode === "DEMO" ? "demo data" : "paper account"} · ${open ? "stock market open" : `stock market closed${n.enabled ? " · night desk on" : ""}`}`);
     html($("en-tapefoot"), `<span>${pos.length} open · paper fills${n.enabled ? ` · night desk: crypto ${esc(n.crypto || "")} · stocks ${esc(n.stocks || "")}` : ""}</span><span>today <b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></span>`);
   }
@@ -226,15 +245,30 @@
     $("en-tape").hidden = left !== "tape"; pane.hidden = left === "tape";
     html($("en-lefttitle"), { tape: "Live tape &amp; positions", matrix: "Strategy tournament · back-test", heat: "Correlation &amp; range · crypto", equity: "Paper equity &amp; allocation" }[left]);
     if (left === "matrix") {
-      const cs = cands(), pass = cs.filter((c) => c.status !== "killed"), W = 400, H = 190, cl = (v) => Math.max(-0.5, Math.min(0.5, num(v)));
-      const X = (v) => 30 + (cl(v) + 0.5) * (W - 40), Y = (v) => H - 18 - (cl(v) + 0.5) * (H - 28);
-      const dots = cs.slice().sort((a, b) => (a.status === "killed" ? -1 : 1) - (b.status === "killed" ? -1 : 1)).map((c) => `<circle cx="${X(c.train.expectancy_r).toFixed(1)}" cy="${Y(c.check.expectancy_r).toFixed(1)}" r="${c.status === "locked" ? 4.5 : c.status === "kept" ? 3.2 : 1.7}" fill="${c.status === "killed" ? "#ff5468" : "#ffd60a"}" opacity="${c.status === "killed" ? 0.55 : 1}"><title>#${c.id} ${esc(c.name)}: train ${sgn(c.train.expectancy_r)}R, check ${sgn(c.check.expectancy_r)}R</title></circle>`).join("");
-      const kills = Object.entries((data && data.kill_reasons) || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
-      const kmax = Math.max(1, ...kills.map((k) => k[1]));
-      html(pane, cs.length ? `<p class="en-lpnote">Each dot is one tested rule. Right = made money in training, up = made money again in the check period. Only the top-right corner survives.</p>
-        <svg class="en-scatter" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Scatter of every tested rule: training result against check result"><rect x="${X(0)}" y="10" width="${W - 10 - X(0)}" height="${Y(0) - 10}" fill="rgba(255,214,10,0.07)"/><line x1="${X(0)}" y1="10" x2="${X(0)}" y2="${H - 18}" stroke="#ff5468" stroke-width="1"/><line x1="30" y1="${Y(0)}" x2="${W - 10}" y2="${Y(0)}" stroke="#ff5468" stroke-width="1"/>${dots}
-</svg><div class="en-axis"><span class="dn">FAIL ${cs.length - pass.length}</span><span>training profit per trade → · check period ↑</span><span style="color:#ffd60a">PASS ${pass.length}</span></div>
-        <div class="en-bars"><h4>WHY RULES GET KILLED</h4>${kills.map(([k, n]) => `<div><span>${esc(k.split(" (")[0])}</span><i><u style="width:${n / kmax * 100}%;background:#ff5468"></u></i><b>${n}</b></div>`).join("")}</div>`
+      const cs = cands(), real = cs.filter((c) => c.train.trades >= 20), pass = cs.filter((c) => c.status !== "killed");
+      const tot = (b) => num(b.expectancy_r) * num(b.trades), W = 400, H = 66, xs = [6, 6 + (W - 40) * 0.6, 6 + (W - 40) * 0.85, W - 34];
+      const path = (c) => { const a = tot(c.train), b = a + tot(c.check); return [0, a, b, b + tot(c.sealed)]; };
+      const ends = real.map((c) => Math.abs(path(c)[1])).sort((a, b) => a - b), P = Math.max(1, ends[Math.floor(ends.length * 0.92)] || 1);
+      const Y = (v) => H / 2 - Math.max(-1, Math.min(1, v / (P * 1.6))) * (H / 2 - 6);
+      const dead = real.filter((c) => c.status === "killed").slice(0, 140).map((c) => {
+        const pt = path(c), stop = /check/.test(c.reason) ? 2 : 1, d = pt.slice(0, stop + 1).map((v, i) => `${xs[i].toFixed(1)},${Y(v).toFixed(1)}`).join(" "), ex = xs[stop], ey = Y(pt[stop]);
+        return `<polyline points="${d}" fill="none" stroke="#ff3d6e" stroke-width="0.7" opacity="0.5"/><path d="M${ex - 2.2} ${ey - 2.2}l4.4 4.4m0 -4.4l-4.4 4.4" stroke="#ff3d6e" stroke-width="0.9"/>`;
+      }).join("");
+      const alive = pass.map((c, i) => { const pt = path(c), d = pt.map((v, k) => `${xs[k].toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+        return `<polyline points="${d}" fill="none" stroke="#ffd60a" stroke-width="${c.status === "locked" ? 1.8 : 1.1}"/><circle cx="${xs[3]}" cy="${Y(pt[3]).toFixed(1)}" r="2.4" fill="#fff"/>${c.status === "locked" ? `<rect x="${xs[3] + 5}" y="${(Y(pt[3]) - 5).toFixed(1)}" width="17" height="10" rx="1.5" fill="#ffd60a"/><text x="${xs[3] + 13.5}" y="${(Y(pt[3]) + 3).toFixed(1)}" text-anchor="middle" fill="#111">${String(c.slot || i + 1).padStart(2, "0")}</text>` : ""}`; }).join("");
+      const mean = (list, f) => (list.length ? list.reduce((a, c) => a + f(c), 0) / list.length : 0), cl01 = (v) => Math.max(0.06, Math.min(1, v));
+      const AX = [["TRAIN", (c) => (c.train.expectancy_r + 0.2) / 0.4], ["WIN %", (c) => c.check.win_rate / 70], ["FEES OK", (c) => num(c.check.profit_factor) / 2], ["SEALED", (c) => (c.sealed.expectancy_r + 0.2) / 0.4], ["CHECK", (c) => (c.check.expectancy_r + 0.2) / 0.4], ["TRADES", (c) => Math.log10(Math.max(1, c.check.trades)) / 3.5]];
+      const RC = [78, 35], RR = 25, ang = (i) => -Math.PI / 2 + i * Math.PI / 3, poly = (list, k) => AX.map(([, f], i) => { const v = (k == null ? 1 : k) * (list ? cl01(mean(list, f)) : 1); return `${(RC[0] + Math.cos(ang(i)) * RR * v).toFixed(1)},${(RC[1] + Math.sin(ang(i)) * RR * v).toFixed(1)}`; }).join(" ");
+      const killed = real.filter((c) => c.status === "killed");
+      const radar = `<svg class="en-fit" viewBox="0 0 156 70" role="img" aria-label="Average scores of kept rules against killed rules"><polygon points="${poly(null)}" fill="none" stroke="#3a3410"/><polygon points="${poly(null, 0.5)}" fill="none" stroke="#2a2610"/>${killed.length ? `<polygon points="${poly(killed)}" fill="rgba(255,61,110,0.16)" stroke="#ff3d6e" stroke-width="1"/>` : ""}${pass.length ? `<polygon points="${poly(pass)}" fill="rgba(255,214,10,0.2)" stroke="#ffd60a" stroke-width="1.3"/>` : ""}${AX.map(([k], i) => `<text x="${(RC[0] + Math.cos(ang(i)) * (RR + 5)).toFixed(1)}" y="${(RC[1] + Math.sin(ang(i)) * (RR + 6) + 2).toFixed(1)}" text-anchor="${Math.abs(Math.cos(ang(i))) < 0.2 ? "middle" : Math.cos(ang(i)) > 0 ? "start" : "end"}" fill="#8f8a68">${k}</text>`).join("")}</svg>`;
+      const SW = 156, SH = 70, cl = (v) => Math.max(-0.4, Math.min(0.4, num(v))), SX = (v) => 6 + (cl(v) + 0.4) / 0.8 * (SW - 12), SY = (v) => SH - 6 - (cl(v) + 0.4) / 0.8 * (SH - 12);
+      const dots = real.slice().sort((a, b) => (a.status === "killed" ? -1 : 1) - (b.status === "killed" ? -1 : 1)).map((c) => `<circle cx="${SX(c.train.expectancy_r).toFixed(1)}" cy="${SY(c.check.expectancy_r).toFixed(1)}" r="${c.status === "killed" ? 1.5 : 2.6}" fill="${c.status === "killed" ? "#ff3d6e" : "#ffd60a"}" opacity="${c.status === "killed" ? 0.7 : 1}"><title>#${c.id} ${esc(c.name)}: train ${sgn(c.train.expectancy_r)}R, check ${sgn(c.check.expectancy_r)}R</title></circle>`).join("");
+      const scatter = `<svg class="en-fit" viewBox="0 0 ${SW} ${SH}" role="img" aria-label="Every rule: training result against check result"><rect x="${SX(0)}" y="6" width="${SW - 6 - SX(0)}" height="${SY(0) - 6}" fill="rgba(255,214,10,0.08)"/><line x1="${SX(0)}" y1="4" x2="${SX(0)}" y2="${SH - 4}" stroke="#ff3d6e" stroke-width="0.8"/><line x1="4" y1="${SY(0)}" x2="${SW - 4}" y2="${SY(0)}" stroke="#3a3410"/>${dots}<text x="${SW - 6}" y="13" text-anchor="end" fill="#ffd60a">PASS ${pass.length}</text><text x="7" y="${SH - 7}" fill="#ff3d6e">FAIL ${cs.length - pass.length}</text></svg>`;
+      const kills = Object.entries((data && data.kill_reasons) || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      html(pane, cs.length ? `<div class="en-mxhead"><span>${cs.length} RULES · ${real.length} WITH ENOUGH TRADES · FEES ON</span><b>${pass.length} CONFIRMED</b></div>
+        <svg class="en-fit en-fan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Running profit of every tested rule through the training, check and sealed periods"><line x1="6" y1="${H / 2}" x2="${W - 34}" y2="${H / 2}" stroke="#3a3410" stroke-dasharray="2 3"/>${dead}<line x1="${xs[1]}" y1="3" x2="${xs[1]}" y2="${H - 3}" stroke="#ff3d6e" stroke-width="1"/><rect x="${xs[1] + 2}" y="${H - 13}" width="40" height="10" fill="#ff3d6e"/><text x="${xs[1] + 22}" y="${H - 5}" text-anchor="middle" fill="#fff">GATE CUT</text><line x1="${xs[2]}" y1="3" x2="${xs[2]}" y2="${H - 3}" stroke="#6f6a4c" stroke-dasharray="2 2"/><text x="8" y="10" fill="#8f8a68">TRAINING</text><text x="${xs[1] + 4}" y="10" fill="#8f8a68">CHECK</text><text x="${xs[2] + 4}" y="10" fill="#8f8a68">SEALED</text>${alive}</svg>
+        <div class="en-mxrow"><div><h4>KEPT (YELLOW) VS KILLED (PINK)</h4>${radar}</div><div><h4>PASS / FAIL · TRAIN → vs CHECK ↑</h4>${scatter}</div></div>
+        <p class="en-lpnote"><b class="dn">KILLS:</b> ${kills.map(([k, n]) => `${esc(k.split(" (")[0])} <b>×${n}</b>`).join(" · ")}</p>`
         : `<p class="en-lpnote">The rule search has not finished yet. It re-runs after every deploy (about 5 minutes).</p>`);
     } else if (left === "heat") {
       const c = (night && night.corr) || {}, names = c.symbols || [], m = c.matrix || [], short = (s) => esc(String(s).replace("/USD", ""));
@@ -298,12 +332,19 @@
       <dl>${cell("TRAIN", c.train)}${cell("CHECK", c.check)}${cell("SEALED", c.sealed)}</dl>
       ${verdict}</div>`;
   }
+  const HUBS = ["aiden", "cray", "alex", "aj", "tim", "elijah", "momentum", "dip", "night"];
+  let anchors = [];
   function renderCards() {
-    const L = locked(), st = S(), sel = cands().find((c) => c.id === selected);
-    const show = [L[0], L[1], L[2]];
-    if (sel && !show.includes(sel)) show[2] = sel;
-    const gate = `<div class="en-card c4 gate"><h3><i>!</i><span>Hard-coded risk gate</span></h3><p>Max 1% of the account at risk per trade. Kill switch ${st.kill_switch ? "TRIPPED" : "armed"}. Paper money only. The engine cannot change any of this.</p><div class="verdict mut">${data && data.engine_trading ? "Survivors place paper orders only. Real money needs your say-so." : "Survivors are not placing orders here."}</div></div>`;
-    html($("en-cards"), card(show[0], "c1", 1) + card(show[1], "c2", 2) + (sel && show[2] === sel && !L.includes(sel) ? card(sel, "c3", sel.id).replace("en-card c3", "en-card c3 inspect") : card(show[2], "c3", 3)) + gate);
+    const st = S(), sel = cands().find((c) => c.id === selected);
+    const recent = HUBS.filter((k) => feedLatest[k]).sort((a, b) => (feedLatest[b].ts < feedLatest[a].ts ? -1 : 1));
+    const order = (focus && recent.includes(focus.k) ? [focus.k] : []).concat(recent.filter((k) => !focus || k !== focus.k)).concat(HUBS.filter((k) => !recent.includes(k)));
+    const who = (k, pos) => { const a = feedActors[k] || {}, last = feedLatest[k], on = focus && focus.k === k;
+      return `<div class="en-card ${pos} who${on ? " live" : ""}" data-hub="${k}"><h3><i>${String(HUBS.indexOf(k) + 1).padStart(2, "0")}</i><span>${esc(a.name || k)}</span><em>${on ? "WORKING" : last ? since(last.ts) : "quiet"}</em></h3><p>${last ? esc(last.text) : "Nothing yet since the last restart."}</p></div>`; };
+    const gate = `<div class="en-card c4 gate"><h3><i>!</i><span>Hard-code risk gate</span><em class="dn">−${num((night && night.max_daily_loss_pct) || 3).toFixed(0)}% CUT</em></h3><p>Kill switch ${st.kill_switch ? "TRIPPED" : "armed"} · max 1% at risk per trade · paper money. No bot can change this.</p></div>`;
+    html($("en-cards"), who(order[0], "c1") + who(order[1], "c2") + (sel ? card(sel, "c3", sel.id).replace("en-card c3", "en-card c3 inspect") : who(order[2], "c3")) + gate);
+    const base = canvas.getBoundingClientRect();
+    anchors = [...root.querySelectorAll("#en-cards .en-card")].map((n) => { const r = n.getBoundingClientRect(), top = r.top - base.top < base.height / 2;
+      return { k: n.dataset.hub || (n.classList.contains("gate") ? "gate" : ""), x: r.left - base.left + r.width * (n.classList.contains("c1") || n.classList.contains("c3") ? 0.78 : 0.22), y: top ? r.bottom - base.top : r.top - base.top }; });
   }
   // ---- live feed: every line the bots and desks write, newest first (display only)
   const WHO = { aiden: "#e8b923", cray: "#ff6b76", alex: "#b98cf0", aj: "#6aa8ff", tim: "#3ddc84", elijah: "#ff9d4d", momentum: "#ffd60a", dip: "#7fe3d0", night: "#9aa7ff", engine: "#ffd60a", research: "#b9b38a", system: "#8a8566" };
@@ -317,7 +358,8 @@
       if (r.ok) {
         const j = await r.json();
         if (num(j.last) < feedLast) { feed = []; feedLast = 0; }           // the desk restarted: start the feed again
-        else { feed = feed.concat(j.items || []).slice(-400); feedLast = num(j.last); feedLatest = j.latest || {}; feedActors = j.actors || {}; }
+        else { const fresh = (j.items || []).filter((i) => HUBS.includes(i.actor)); (feedLast ? fresh : fresh.slice(-1)).forEach((i) => { if (!queue.length || queue[queue.length - 1].k !== i.actor) queue.push({ k: i.actor, text: i.text }); }); queue = queue.slice(-5);
+          feed = feed.concat(j.items || []).slice(-400); feedLast = num(j.last); feedLatest = j.latest || {}; feedActors = j.actors || {}; }
         renderFeed(false); if (filter === "live") renderLog();
       }
     } catch (e) { /* keep last good */ }
@@ -398,7 +440,7 @@
         : `<div class="en-slot open"><small><span>${String(i + 1).padStart(2, "0")}</span><span>OPEN</span></small><b>no survivor</b></div>`);
     }
     html($("en-slots"), slots.join(""));
-    html($("en-nethead"), `${num(d.tested)} candidates · ${num(d.signals).toLocaleString("en-US")} replayed trades`);
+    html($("en-nethead"), `numbers = your bots and desks · the ball turns to whoever is working · ${num(d.tested)} rules tested`);
     const t = Math.max(1, num(d.tested)), p = d.periods || {};
     html($("en-bar"), `<span>Locked <b>${L.length}/7</b></span><span>Kept <b>${num(d.kept)}</b></span><span>Killed <b>${num(d.killed)}</b></span>
       <span class="en-prog"><i style="width:${L.length / t * 100}%;background:#ffd60a"></i><i style="width:${(num(d.kept) - L.length) / t * 100}%;background:#3ddc84"></i><i style="width:${num(d.killed) / t * 100}%;background:#4a2228"></i></span>
@@ -422,79 +464,165 @@
     if (row) { const id = Number(row.dataset.id); selected = selected === id ? null : id; renderLog(); renderCards(); }
   });
 
-  // ---- network: one dot per candidate on a slowly turning sphere (cosmetic)
+  // ---- the globe: lattice shell, gimbal rings, faceted core, numbered bots. It turns to whoever is working. Cosmetic only.
   const canvas = $("en-canvas"), ctx = canvas.getContext("2d");
-  let W = 0, H = 0, nodes = [], edges = [], angle = 0.6;
+  let W = 0, H = 0, yaw = 0.6, pitch = 0.3, focus = null, queue = [], flare = null, nextFlare = 0, flareN = 0, statusKey = "";
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const GOLD = Math.PI * (3 - Math.sqrt(5));
+  const shell = (n, rad, jit) => Array.from({ length: n }, (_, i) => { const y = 1 - (i + 0.5) / n * 2, r = Math.sqrt(1 - y * y), th = i * GOLD, k = rad * (1 - rnd() * jit); return { x: Math.cos(th) * r * k, y: y * k, z: Math.sin(th) * r * k, s: 0.6 + rnd() * rnd() * 2.6, st: "" }; });
+  const near = (pts, i, k) => pts.map((p, j) => [j, (p.x - pts[i].x) ** 2 + (p.y - pts[i].y) ** 2 + (p.z - pts[i].z) ** 2]).filter((d) => d[0] !== i).sort((a, b) => a[1] - b[1]).slice(0, k).map((d) => d[0]);
+  const lat = shell(360, 1, 0.07).concat(shell(150, 0.72, 0.14)), latE = [];
+  lat.forEach((_, i) => { const a = i < 360 ? 0 : 360, grp = i < 360 ? lat.slice(0, 360) : lat.slice(360); near(grp, i - a, 5).forEach((j) => { if (j + a > i || rnd() < 0.7) latE.push([i, j + a]); }); });
+  for (let i = 0; i < 90; i++) latE.push([Math.floor(rnd() * 360), 360 + Math.floor(rnd() * 150)]);       // struts between the two shells
+  const tris = []; { const adj = lat.map(() => new Set()); latE.forEach(([a, b]) => { adj[a].add(b); adj[b].add(a); }); latE.forEach(([a, b]) => { if (a < 360 && b < 360) for (const c of adj[a]) if (c > b && c < 360 && adj[b].has(c) && tris.length < 260 && rnd() < 0.45) tris.push([a, b, c]); }); }
+  const hubs = HUBS.map((k, i) => { const y = 0.62 - (i + 0.5) / HUBS.length * 1.24, r = Math.sqrt(1 - y * y), th = i * GOLD * 1.7; return { k, x: Math.cos(th) * r, y, z: Math.sin(th) * r }; });
+  const hubLink = hubs.map((h) => lat.slice(0, 360).map((p, j) => [j, (p.x - h.x) ** 2 + (p.y - h.y) ** 2 + (p.z - h.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 5).map((d) => d[0]));
+  const PHI = (1 + Math.sqrt(5)) / 2, ico = [[-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0], [0, -1, PHI], [0, 1, PHI], [0, -1, -PHI], [0, 1, -PHI], [PHI, 0, -1], [PHI, 0, 1], [-PHI, 0, -1], [-PHI, 0, 1]].map((v) => v.map((c) => c / Math.hypot(1, PHI)));
+  const icoF = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  const dot = document.createElement("canvas"); dot.width = dot.height = 48;
+  const dotRed = document.createElement("canvas"); dotRed.width = dotRed.height = 48;
+  [[dot, "255,224,70"], [dotRed, "255,61,110"]].forEach(([cv, rgb]) => { const g = cv.getContext("2d"), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24); gr.addColorStop(0, "rgba(255,255,235,1)"); gr.addColorStop(0.22, `rgba(${rgb},0.95)`); gr.addColorStop(0.5, `rgba(${rgb},0.25)`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(0, 0, 48, 48); });
   function size() {
     const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
     W = r.width; H = r.height;
     canvas.width = Math.max(1, Math.round(W * dpr)); canvas.height = Math.max(1, Math.round(H * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw();
+    renderCards(); draw(performance.now());
   }
-  function layoutNodes() {
-    const list = cands().slice().sort((a, b) => (a.strategy_id < b.strategy_id ? -1 : a.strategy_id > b.strategy_id ? 1 : a.id - b.id));
-    const n = list.length, golden = Math.PI * (3 - Math.sqrt(5));
-    nodes = list.map((c, i) => {
-      const y = 1 - (i + 0.5) / n * 2, r = Math.sqrt(1 - y * y), th = i * golden;
-      return { c, x: Math.cos(th) * r, y, z: Math.sin(th) * r };
-    });
-    edges = [];
-    for (let i = 0; i < n; i++) {
-      let best = -1, bd = 9;
-      for (let j = Math.max(0, i - 40); j < Math.min(n, i + 40); j++) {
-        if (j === i) continue;
-        const d = (nodes[i].x - nodes[j].x) ** 2 + (nodes[i].y - nodes[j].y) ** 2 + (nodes[i].z - nodes[j].z) ** 2;
-        if (d < bd) { bd = d; best = j; }
-      }
-      if (best >= 0) edges.push([i, best]);
-    }
-    const hubs = nodes.map((nd, i) => (nd.c.status !== "killed" ? i : -1)).filter((i) => i >= 0);
-    for (let a = 0; a < hubs.length; a++) for (let b = a + 1; b < hubs.length && b < a + 4; b++) edges.push([hubs[a], hubs[b], 1]);
+  function layoutNodes() {                                    // real data: each lattice dot takes the verdict of one tested rule
+    const list = cands(), key = list.length + ":" + list.filter((c) => c.status !== "killed").length;
+    if (key === statusKey) return;
+    statusKey = key;
+    lat.forEach((p, i) => { const c = list.length ? list[Math.floor(i / lat.length * list.length)] : null; p.st = c ? c.status : ""; });
   }
-  function draw() {
+  const turn = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+  function draw(now) {
     if (!W || !H) return;
     ctx.clearRect(0, 0, W, H);
-    const cx = W / 2, cy = H * 0.53, R = Math.min(W * 0.27, H * 0.4), ca = Math.cos(angle), sa = Math.sin(angle), tilt = 0.32, ct = Math.cos(tilt), st = Math.sin(tilt);
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.25);
-    glow.addColorStop(0, "rgba(255,214,10,0.16)"); glow.addColorStop(0.6, "rgba(255,214,10,0.04)"); glow.addColorStop(1, "rgba(255,214,10,0)");
+    const t = now / 1000, cx = W / 2, cy = H * 0.52, R = Math.min(W * 0.33, H * 0.41), roll = Math.sin(t * 0.21) * 0.08;
+    const ca = Math.cos(yaw), sa = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+    const proj = (p, k) => { const x1 = p.x * ca + p.z * sa, z1 = -p.x * sa + p.z * ca, y1 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, x2 = x1 * cr - y1 * sr, y2 = x1 * sr + y1 * cr, f = 1 + z2 * 0.16; return { sx: cx + x2 * R * (k || 1) * f, sy: cy - y2 * R * (k || 1) * f, z: z2 }; };
+    // glow + orbit rings + axis
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.3);
+    glow.addColorStop(0, "rgba(255,214,10,0.42)"); glow.addColorStop(0.45, "rgba(255,190,10,0.16)"); glow.addColorStop(1, "rgba(255,214,10,0)");
     ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = "rgba(255,214,10,0.16)"; ctx.lineWidth = 1;
-    for (const k of [1, 1.13]) { ctx.beginPath(); ctx.ellipse(cx, cy, R * k, R * k, 0, 0, Math.PI * 2); ctx.stroke(); }
-    ctx.beginPath(); ctx.ellipse(cx, cy, R * 1.13, R * 0.3, -0.2, 0, Math.PI * 2); ctx.stroke();
-    const P = nodes.map((n) => {
-      const x = n.x * ca + n.z * sa, z0 = -n.x * sa + n.z * ca, y = n.y * ct - z0 * st, z = n.y * st + z0 * ct;
-      return { sx: cx + x * R, sy: cy - y * R, z, c: n.c };
+    ctx.lineWidth = 1; ctx.strokeStyle = "rgba(255,214,10,0.14)";
+    for (const k of [1.1, 1.24]) { ctx.beginPath(); ctx.arc(cx, cy, R * k, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.setLineDash([2, 7]); ctx.beginPath(); ctx.arc(cx, cy, R * 1.17, t * 0.05, t * 0.05 + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(255,214,10,0.38)"; ctx.beginPath(); ctx.moveTo(cx, H * 0.085); ctx.lineTo(cx, H * 0.965); ctx.stroke();
+    for (const y of [H * 0.105, cy - R * 1.24, cy + R * 1.24, H * 0.945]) { ctx.strokeRect(cx - 9, y - 2.5, 18, 5); }
+    const P = lat.map((p) => proj(p)), HP = hubs.map((h) => proj(h, 1.02));
+    const red = flare && now < flare.until ? flare.set : null;
+    const lines = (front) => {
+      ctx.lineWidth = Math.max(1, R / 380);
+      for (const [a, b] of latE) {
+        const p = P[a], q = P[b], z = (p.z + q.z) / 2;
+        if ((z >= 0) !== front) continue;
+        const isRed = red && red.has(a) && red.has(b), al = front ? 0.34 + z * 0.55 : 0.08 + (z + 1) * 0.12;
+        ctx.strokeStyle = isRed ? `rgba(255,61,110,${Math.min(1, al * 2.4)})` : `rgba(255,214,10,${al})`;
+        ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
+      }
+      HP.forEach((h, i) => { if ((h.z >= 0) !== front) return; ctx.strokeStyle = `rgba(255,224,90,${front ? 0.55 : 0.15})`; ctx.lineWidth = 1.1;
+        for (const j of hubLink[i]) { ctx.beginPath(); ctx.moveTo(h.sx, h.sy); ctx.lineTo(P[j].sx, P[j].sy); ctx.stroke(); } });
+    };
+    const dots = (front) => {
+      ctx.globalCompositeOperation = "lighter";
+      lat.forEach((p, i) => {
+        const q = P[i]; if ((q.z >= 0) !== front) return;
+        const isRed = red && red.has(i), big = p.st === "locked" ? 2.3 : p.st === "kept" ? 1.8 : p.st === "killed" ? 0.95 : 1;
+        const r = p.s * big * (isRed ? 1.7 : 1) * (front ? 3.6 + q.z * 4.4 : 2.1) * Math.max(1, R / 300);
+        ctx.globalAlpha = front ? 0.78 + q.z * 0.22 : 0.34;
+        ctx.drawImage(isRed ? dotRed : dot, q.sx - r, q.sy - r, r * 2, r * 2);
+        if (isRed && front) { ctx.globalAlpha = 0.9; ctx.strokeStyle = "#ff3d6e"; ctx.lineWidth = 1; ctx.strokeRect(q.sx - r * 0.7, q.sy - r * 0.7, r * 1.4, r * 1.4); }
+      });
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    };
+    const ring = (rad, ax, spin, front) => {                   // one gimbal ring: a tilted 3-D circle with tick marks
+      const c1 = Math.cos(ax), s1 = Math.sin(ax), pts = [];
+      for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2 + spin, x = Math.cos(a) * rad, z = Math.sin(a) * rad; pts.push(proj({ x, y: z * s1, z: z * c1 })); }
+      for (let i = 0; i < 72; i++) { const p = pts[i], q = pts[i + 1]; if (((p.z + q.z) / 2 >= 0) !== front) continue;
+        ctx.strokeStyle = `rgba(255,214,10,${front ? 0.2 : 0.08})`; ctx.lineWidth = Math.max(3, R * 0.022); ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,236,150,${front ? 0.85 : 0.25})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
+        if (i % 9 === 0 && front) { ctx.fillStyle = "#0a0a08"; ctx.strokeStyle = "#ffe066"; ctx.beginPath(); ctx.arc(p.sx, p.sy, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } }
+    };
+    const rings = (front) => { ring(0.5, 0.5, t * 0.22, front); ring(0.58, -0.9, -t * 0.16, front); ring(0.44, 1.4, t * 0.3, front); };
+    lines(false); dots(false); rings(false);
+    // faceted core
+    const a1 = t * 0.35, a2 = t * 0.23, k1 = Math.cos(a1), s1 = Math.sin(a1), k2 = Math.cos(a2), s2 = Math.sin(a2);
+    const IV = ico.map(([x, y, z]) => { const x1 = x * k1 + z * s1, z1 = -x * s1 + z * k1, y1 = y * k2 - z1 * s2, z2 = y * s2 + z1 * k2; return { x: x1 * 0.3, y: y1 * 0.3, z: z2 * 0.3, v: proj({ x: x1 * 0.3, y: y1 * 0.3, z: z2 * 0.3 }) }; });
+    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.5);
+    core.addColorStop(0, "rgba(255,246,190,0.75)"); core.addColorStop(0.45, "rgba(255,214,10,0.28)"); core.addColorStop(1, "rgba(255,214,10,0)");
+    ctx.fillStyle = core; ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, Math.PI * 2); ctx.fill();
+    icoF.map((f) => ({ f, z: (IV[f[0]].v.z + IV[f[1]].v.z + IV[f[2]].v.z) / 3 })).sort((a, b) => a.z - b.z).forEach(({ f, z }, n) => {
+      const [A, B, C] = f.map((i) => IV[i]), ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = C.x - A.x, vy = C.y - A.y, vz = C.z - A.z;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, len = Math.hypot(nx, ny, nz) || 1, lit = Math.abs((nx * 0.35 + ny * 0.75 + nz * 0.55) / len);
+      ctx.fillStyle = `rgba(${Math.round(150 + lit * 105)},${Math.round(110 + lit * 135)},${Math.round(lit * lit * 190)},${n < 10 ? 0.35 : 0.78})`;
+      ctx.strokeStyle = `rgba(255,244,180,${n < 10 ? 0.35 : 0.95})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(A.v.sx, A.v.sy); ctx.lineTo(B.v.sx, B.v.sy); ctx.lineTo(C.v.sx, C.v.sy); ctx.closePath(); ctx.fill(); ctx.stroke();
     });
-    for (const [a, b, hub] of edges) {
-      const p = P[a], q = P[b], depth = (p.z + q.z + 2) / 4;
-      ctx.strokeStyle = hub ? `rgba(255,214,10,${0.12 + depth * 0.4})` : `rgba(255,214,10,${0.03 + depth * 0.1})`;
-      ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
-    }
-    const big = [];
-    for (const p of P) {
-      const depth = (p.z + 1) / 2, s = p.c.status;
-      if (s === "locked" || p.c.id === selected) { big.push(p); continue; }
-      ctx.fillStyle = s === "kept" ? `rgba(61,220,132,${0.35 + depth * 0.65})` : `rgba(120,114,70,${0.18 + depth * 0.42})`;
-      const r = (s === "kept" ? 2.6 : 1.5) * (0.6 + depth * 0.6) * Math.max(1, W / 1300);
-      ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    for (const p of big.sort((a, b) => a.z - b.z)) {
-      const r = Math.max(11, W / 95) * (0.8 + (p.z + 1) * 0.15), isL = p.c.status === "locked";
-      ctx.fillStyle = "#0a0a08"; ctx.strokeStyle = isL ? "#ffd60a" : "#ffffff"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = isL ? "#ffd60a" : "#ffffff"; ctx.font = `900 ${Math.round(r * 0.85)}px ui-monospace, Menlo, monospace`;
-      ctx.fillText(isL ? String(p.c.slot).padStart(2, "0") : "#", p.sx, p.sy + 1);
-    }
+    rings(true); lines(true);
+    ctx.fillStyle = "rgba(255,214,10,0.05)";
+    for (let n = 0; n < tris.length; n++) { const [a, b, c] = tris[n], p = P[a], q = P[b], r = P[c]; if (p.z + q.z + r.z < 0.9) continue; ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); ctx.lineTo(r.sx, r.sy); ctx.closePath(); ctx.fill(); }
+    dots(true);
+    // leader lines from the corner cards to their bot
     ctx.lineWidth = 1;
-    if (!nodes.length) {
-      ctx.fillStyle = "#8f8a68"; ctx.font = "500 14px ui-monospace, Menlo, monospace";
-      ctx.fillText("No candidates yet", cx, cy);
+    for (const a of anchors) {
+      const i = HUBS.indexOf(a.k); let tx, ty;
+      if (i >= 0) { tx = HP[i].sx; ty = HP[i].sy; ctx.strokeStyle = "rgba(255,214,10,0.75)"; } else if (a.k === "gate") { tx = cx + R * 0.55; ty = cy + R * 0.86; ctx.strokeStyle = "rgba(255,61,110,0.8)"; } else continue;
+      const my = a.y + (ty - a.y) * 0.35;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x, my); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(a.x - 2, a.y - 2, 4, 4);
     }
+    // numbered bots
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const fs = Math.max(10, Math.round(R * 0.034));
+    HP.map((h, i) => ({ h, i })).sort((a, b) => a.h.z - b.h.z).forEach(({ h, i }) => {
+      const k = HUBS[i], on = focus && focus.k === k, front = h.z > 0, r = Math.max(11, R * 0.062) * (0.72 + (h.z + 1) * 0.2) * (on ? 1.25 : 1);
+      ctx.globalAlpha = front ? 1 : 0.38;
+      if (on) { const pulse = (t * 1.4) % 1; ctx.strokeStyle = `rgba(255,224,90,${1 - pulse})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * (1.3 + pulse * 1.3), 0, Math.PI * 2); ctx.stroke(); }
+      ctx.fillStyle = "#0a0a08"; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * 1.22, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = on ? 3 : 1.5; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * 1.22, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = on ? "#0a0a08" : "#ffd60a"; ctx.beginPath(); ctx.arc(h.sx, h.sy, r * 0.95, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = on ? "#ffd60a" : "#141200"; ctx.font = `900 ${Math.round(r * 0.95)}px ui-monospace, Menlo, monospace`;
+      ctx.fillText(String(i + 1).padStart(2, "0"), h.sx, h.sy + 1);
+      const name = String((feedActors[k] || {}).name || k).toUpperCase();
+      if (front || on) {
+        ctx.font = `700 ${fs}px ui-monospace, Menlo, monospace`;
+        const label = on ? `${name} · WORKING` : name, tw = ctx.measureText(label).width + 12, lx = h.sx + r * 1.5, ly = h.sy + r * 0.9;
+        ctx.fillStyle = "rgba(10,10,8,0.88)"; ctx.fillRect(lx, ly - fs * 0.8, tw, fs * 1.6); ctx.strokeStyle = on ? "#ffd60a" : "rgba(255,214,10,0.4)"; ctx.lineWidth = 1; ctx.strokeRect(lx, ly - fs * 0.8, tw, fs * 1.6);
+        ctx.fillStyle = on ? "#ffd60a" : "#e9e4c8"; ctx.textAlign = "left"; ctx.fillText(label, lx + 6, ly + 1); ctx.textAlign = "center";
+      }
+      ctx.globalAlpha = 1;
+    });
+    // kill flare tag (real counts from the rule search)
+    if (red && flare.at != null && P[flare.at].z > -0.2) {
+      const p = P[flare.at]; ctx.font = `900 ${fs}px ui-monospace, Menlo, monospace`; const tw = ctx.measureText(flare.label).width + 14;
+      ctx.fillStyle = "#ff3d6e"; ctx.fillRect(p.sx - tw / 2, p.sy + 10, tw, fs * 1.8); ctx.fillStyle = "#fff"; ctx.fillText(flare.label, p.sx, p.sy + 10 + fs * 0.95);
+    }
+    // readouts
+    const deg = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 180 / Math.PI % 360).toFixed(1).padStart(5, "0")}°`;
+    const box = (x, y, title, rows, alignRight) => { ctx.font = `700 ${Math.max(8, fs - 1)}px ui-monospace, Menlo, monospace`; ctx.textAlign = alignRight ? "right" : "left"; ctx.fillStyle = "#b8ad6a"; ctx.fillText(title, x, y);
+      rows.forEach(([k, v], i) => { const yy = y + (i + 1) * fs * 1.75; ctx.fillStyle = "#6f6a4c"; ctx.textAlign = "left"; ctx.fillText(k, alignRight ? x - fs * 11 : x, yy); ctx.fillStyle = "#ffe066"; ctx.textAlign = "right"; ctx.fillText(v, alignRight ? x : x + fs * 11, yy); }); ctx.textAlign = "center"; };
+    box(W * 0.035, cy - R * 0.62, "ATTITUDE", [["PITCH", deg(pitch)], ["YAW", deg(yaw)], ["ROLL", deg(roll)]]);
+    const cs = cands(), mins = feed.filter((i) => Date.now() - new Date(i.ts).getTime() < 300000).length;
+    box(W * 0.965, cy - R * 0.62, "ACTIVITY", [["LINES 5 MIN", String(mins)], ["ORDERS", String(feed.filter((i) => i.kind === "order").length)], ["TURNED TO", focus ? String(HUBS.indexOf(focus.k) + 1).padStart(2, "0") : "—"]], true);
+    box(W * 0.035, cy + R * 0.42, "LATTICE", [["RULES TESTED", String(cs.length)], ["KEPT", String(cs.filter((c) => c.status !== "killed").length)], ["KILLED", String(cs.filter((c) => c.status === "killed").length)]]);
   }
-  function frame() {
-    if (!document.hidden && document.body.classList.contains("engine-on") && !document.body.classList.contains("reduced-motion")) { angle += 0.0018; draw(); }
+  function step(now) {                                        // pick who to turn to, then ease the ball round to them
+    if (focus && now > focus.until) { focus = null; renderCards(); }
+    if (!focus && queue.length) { const q = queue.shift(); focus = { k: q.k, text: q.text, until: now + 3200 }; renderCards(); }
+    if (focus) { const h = hubs[HUBS.indexOf(focus.k)], ty = Math.atan2(-h.x, h.z), tz = Math.hypot(h.x, h.z), tp = Math.atan2(h.y, tz) * 0.85;
+      yaw += turn(yaw, ty + 0.18) * 0.07; pitch += (tp - pitch) * 0.07; }
+    else { yaw += 0.0028; pitch += (0.3 + Math.sin(now / 9000) * 0.12 - pitch) * 0.02; }
+    const kr = Object.entries((data && data.kill_reasons) || {});
+    if (kr.length && now > nextFlare) { const at = Math.floor(rnd() * 360), [why, n] = kr[flareN++ % kr.length];
+      flare = { at, set: new Set([at].concat(near(lat.slice(0, 360), at, 16))), until: now + 3600, label: `KILLED ×${n} · ${why.split(" (")[0].toUpperCase()}` }; nextFlare = now + 9000 + rnd() * 5000; }
+  }
+  function frame(now) {
+    if (!document.hidden && document.body.classList.contains("engine-on") && view === "net") {
+      if (document.body.classList.contains("reduced-motion")) { if (queue.length) { focus = { k: queue.pop().k, until: now + 1e9 }; queue = []; const h = hubs[HUBS.indexOf(focus.k)]; yaw = Math.atan2(-h.x, h.z) + 0.18; pitch = Math.atan2(h.y, Math.hypot(h.x, h.z)) * 0.85; renderCards(); draw(now); } }
+      else { step(now); draw(now); }
+    }
     requestAnimationFrame(frame);
   }
   window.addEventListener("resize", () => { if (document.body.classList.contains("engine-on")) size(); });
