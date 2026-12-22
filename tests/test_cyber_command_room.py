@@ -13,10 +13,10 @@ def test_cyber_command_room_v13_dock_and_zoom_markup():
     js = client.get("/static/floor.js").text
     css = client.get("/static/styles.css").text
 
-    assert "?v=35" in html
-    assert "/static/styles.css?v=35" in html
-    assert "/static/app.js?v=35" in html
-    assert "/static/floor.js?v=35" in html
+    assert "?v=36" in html
+    assert "/static/styles.css?v=36" in html
+    assert "/static/app.js?v=36" in html
+    assert "/static/floor.js?v=36" in html
     assert 'id="bot-dock"' in html
     for label in ("01 · SCOUT", "02 · NEWS", "03 · SENTIMENT", "04 · CHARTS", "05 · RISK", "06 · DECISION"):
         assert label in html

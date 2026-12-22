@@ -81,7 +81,7 @@ def night_signal(bars: list[dict[str, float]], *, asset: str, allow_short: bool)
             return {
                 "direction": "LONG" if sign > 0 else "SHORT", "entry": price, "risk": risk,
                 "stop": price - sign * risk, "target": price + sign * risk * TARGET_R,
-                "note": f"pullback to the 9-bar average in a {'1-hour' if asset == 'crypto' else '5-minute'} {'up' if sign > 0 else 'down'}trend",
+                "note": f"pullback to the 9-bar average in a {'15-minute' if asset == 'crypto' else '5-minute'} {'up' if sign > 0 else 'down'}trend",
             }
     return None
 

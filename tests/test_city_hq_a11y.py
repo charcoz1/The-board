@@ -13,9 +13,9 @@ def test_pixel_floor_assets_are_cache_busted_v12_and_accessible():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=35" in html
-    assert "/static/app.js?v=35" in html
-    assert "/static/floor.js?v=35" in html
+    assert "/static/styles.css?v=36" in html
+    assert "/static/app.js?v=36" in html
+    assert "/static/floor.js?v=36" in html
     assert "?v=16" not in html
     assert "?v=15" not in html
     assert "?v=14" not in html
@@ -67,7 +67,7 @@ def test_pixel_floor_assets_are_cache_busted_v12_and_accessible():
     assert "3700" in js
     assert "2900" in js
     assert "5300" in js
-    assert "/static/art/command-room-bg.jpg?v=35" in html
+    assert "/static/art/command-room-bg.jpg?v=36" in html
 
     for asset in ("/static/styles.css", "/static/app.js", "/static/floor.js"):
         asset_resp = client.get(asset)
