@@ -312,3 +312,18 @@ def test_hand_written_setups_are_paused_by_default_but_open_trades_are_still_man
     other.crypto_bars, other.stock_bars = (lambda: {}), (lambda symbols, session: {})
     other.step(T0)
     assert "QQQ" not in other.trades                                  # a dip-desk fund is never taken over by the night desk
+
+
+def test_live_charts_follow_the_latest_quote_minute_by_minute():
+    import time as _t
+    desk, client, rows = _desk()
+    base = _t.time() // 60 * 60 - 120
+    desk._minute = (_t.time(), {"BTC/USD": [[base - 60, 100.0, 101.0, 99.0, 100.5], [base, 100.5, 100.8, 100.2, 100.6]]})
+    desk._prices = (_t.time(), [{"symbol": "BTC/USD", "asset": "crypto", "price": 101.2, "ts": base + 20}])
+    chart = next(c for c in desk.chart_data(live=True) if c["symbol"] == "BTC/USD")
+    assert chart["frame"] == 1 and len(chart["candles"]) == 2 and chart["candles"][-1][2:] == [101.2, 100.2, 101.2]    # same minute: candle stretches
+    desk._prices = (_t.time(), [{"symbol": "BTC/USD", "asset": "crypto", "price": 100.1, "ts": base + 75}])
+    chart = next(c for c in desk.chart_data(live=True) if c["symbol"] == "BTC/USD")
+    assert len(chart["candles"]) == 3 and chart["candles"][-1] == [base + 60, 100.6, 100.6, 100.1, 100.1]              # new minute: new candle
+    assert desk._minute[1]["BTC/USD"][-1][4] == 100.6                                                                   # the stored bars are not altered
+    assert next(c for c in desk.chart_data() if c["symbol"] == "BTC/USD")["frame"] == 15

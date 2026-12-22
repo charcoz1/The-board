@@ -114,11 +114,15 @@
     return `<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? "#3ddc84" : "#ff5468"}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
   }
   let night = null;
+  let nightBusy = false;
   async function loadNight() {
+    if (nightBusy || document.hidden) return;          // never stack requests; rest while the tab is in the background
+    nightBusy = true;
     try {
       const r = await fetch("/api/night", { cache: "no-store" });
       if (r.ok) { night = await r.json(); renderTape(); renderCharts(); }
     } catch (e) { /* keep last good */ }
+    nightBusy = false;
   }
   const ago = (ts) => { const s = Math.max(0, Date.now() / 1000 - num(ts)); return s < 90 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`; };
   const px = (v) => (num(v) >= 100 ? num(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : num(v) >= 1 ? num(v).toFixed(3) : num(v).toFixed(5));
@@ -169,7 +173,7 @@
       const candles = cs.map((k, i) => { const x = (i * bw + bw / 2).toFixed(1), up = k[4] >= k[1]; return `<line class="${up ? "u" : "d"}" x1="${x}" x2="${x}" y1="${y(k[2])}" y2="${y(k[3])}"/><rect class="${up ? "u" : "d"}" x="${(i * bw + bw * 0.18).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" y="${y(Math.max(k[1], k[4]))}" height="${Math.max(0.6, Math.abs(y(k[1]) - y(k[4]))).toFixed(1)}"/>`; }).join("");
       const levels = (c.levels || []).map((l) => line(l.price, l.price < last ? "sup" : "res", (l.price < last ? "S " : "R ") + px(l.price))).join("");
       const trade = t ? line(t.entry, "ent", "IN " + px(t.entry)) + line(t.stop, "sl", "SL " + px(t.stop)) + line(t.target, "tp", "TP " + px(t.target)) : "";
-      return `<div class="en-chart${t ? " live" : ""}"><h4>${esc(c.symbol.replace("/USD", ""))} <span>$${px(last)}</span><em>${t ? `${esc(t.direction)} · ${esc(t.kind || "trade")} · ${esc(t.state)}` : "15-min candles"}</em></h4><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${levels}${candles}${trade}${line(last, "now", px(last))}</svg><p>${esc(c.see || "")}</p></div>`;
+      return `<div class="en-chart${t ? " live" : ""}"><h4>${esc(c.symbol.replace("/USD", ""))} <span>$${px(last)}</span><em>${t ? `${esc(t.direction)} · ${esc(t.kind || "trade")} · ${esc(t.state)} · ` : ""}${num(c.frame) === 1 ? `<i class="en-livedot"></i>live · 1-min candles` : "15-min candles"}</em></h4><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${levels}${candles}${trade}${line(last, "now", px(last))}</svg><p>${esc(c.see || "")}</p></div>`;
     }).join("") + `<p class="en-chartnote">Green dashes: support. Red dashes: resistance (from 1-hour swing highs and lows). IN entry, SL stop, TP target; stops are watched by the desk once a minute. ${studyLine(n.study)}</p>`);
   }
   function renderTape() {
@@ -352,7 +356,7 @@
   try { stored = localStorage.getItem("deskEngine"); } catch (e) { /* ignore */ }
   setEngine(stored !== "0");
   load(); loadQuant(); loadNight(); loadDip(); setInterval(loadDip, 60000);
-  setInterval(load, 30000); setInterval(loadQuant, 120000); setInterval(loadNight, 10000);
+  setInterval(load, 30000); setInterval(loadQuant, 120000); setInterval(loadNight, 3000);
   setInterval(render, 2000);
   requestAnimationFrame(frame);
 })();

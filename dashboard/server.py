@@ -309,7 +309,11 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         night = getattr(orchestrator, "night_desk", None) if orchestrator is not None else None
         if night is None:
             return JSONResponse(content={"enabled": False, "prices": []})
-        return JSONResponse(content={**night.snapshot(), "prices": await asyncio.to_thread(night.live_prices), "charts": night.chart_data()})
+        def _live() -> dict[str, Any]:
+            prices = night.live_prices()
+            return {**night.snapshot(), "prices": prices, "charts": night.chart_data(live=True)}
+
+        return JSONResponse(content=await asyncio.to_thread(_live))
 
     @app.get("/api/playbook/mutations")
     async def playbook_mutations() -> JSONResponse:

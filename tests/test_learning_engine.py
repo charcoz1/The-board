@@ -328,7 +328,7 @@ def test_learning_api_csv_and_dashboard_cache_bust(tmp_path):
     assert csv_resp.status_code == 200
     assert "text/csv" in csv_resp.headers.get("content-type", "")
     html = client.get("/").text
-    assert "/static/styles.css?v=38" in html
+    assert "/static/styles.css?v=39" in html
     assert "Open Learning Lab" in html
     assert "Download Journal CSV" in html
     lab = client.get("/api/learning/lab").json()

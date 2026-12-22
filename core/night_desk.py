@@ -234,6 +234,7 @@ class NightDesk:
         self.entries_enabled = bool(getattr(settings, "night_new_entries", True))
         self._stock_last: dict[str, dict[str, float]] = {}
         self._prices: tuple[float, list[dict[str, Any]]] = (0.0, [])
+        self._minute: tuple[float, dict[str, list[list[float]]]] = (0.0, {})
         self.status: dict[str, Any] = {"enabled": True, "crypto": "starting", "stocks": "starting", "closed_today": 0, "last_scan": None}
         self._adopted = False
         self._last_scan_slot = -1
@@ -562,7 +563,7 @@ class NightDesk:
 
     def live_prices(self) -> list[dict[str, Any]]:
         """Prices for the screen: crypto quotes seconds old, stocks from the latest night bar. Cached 8s."""
-        if time.time() - self._prices[0] < 8:
+        if time.time() - self._prices[0] < 3:
             return self._prices[1]
         rows: list[dict[str, Any]] = []
         try:
@@ -592,14 +593,52 @@ class NightDesk:
         self._prices = (time.time(), rows)
         return rows
 
-    def chart_data(self) -> list[dict[str, Any]]:
-        """Candles, levels and the open trade for each crypto chart on the screen."""
+    def minute_candles(self) -> dict[str, list[list[float]]]:
+        """One-minute candles for the last 100 minutes, refreshed every 15 seconds while someone is watching."""
+        if time.time() - self._minute[0] < 15:
+            return self._minute[1]
+        out = self._minute[1]
+        try:
+            from alpaca.data.requests import CryptoBarsRequest
+            from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+
+            if self.crypto_data is None:
+                from alpaca.data.historical import CryptoHistoricalDataClient
+
+                self.crypto_data = CryptoHistoricalDataClient()
+            res = self.crypto_data.get_crypto_bars(CryptoBarsRequest(
+                symbol_or_symbols=list(CRYPTO_SYMBOLS), timeframe=TimeFrame(1, TimeFrameUnit.Minute),
+                start=datetime.now(timezone.utc) - timedelta(minutes=100)))
+            out = {s: [[r.timestamp.timestamp(), float(r.open), float(r.high), float(r.low), float(r.close)] for r in rows] for s, rows in res.data.items()}
+        except Exception as exc:
+            logger.debug("night minute candles failed: %s", exc)
+        self._minute = (time.time(), out)
+        return out
+
+    def chart_data(self, live: bool = False) -> list[dict[str, Any]]:
+        """Candles, levels and the open trade for each crypto chart on the screen.
+
+        With `live`, candles are one-minute bars and the newest one follows the latest quote, so the
+        chart moves every few seconds. Display only: trading decisions still use completed bars.
+        """
         out = []
+        minute = self.minute_candles() if live else {}
+        quotes = {p["symbol"]: p for p in self._prices[1] if p.get("asset") == "crypto"} if live else {}
         for sym in CRYPTO_SYMBOLS:
             bars, info = self._crypto_fast.get(sym) or [], self.charts.get(sym) or {}
             t = self.trades.get(_pos_symbol(sym))
+            candles, frame = [[b["ts"], b["open"], b["high"], b["low"], b["close"]] for b in bars[-72:]], 15
+            if minute.get(sym):
+                candles, frame, q = [list(c) for c in minute[sym][-90:]], 1, quotes.get(sym)
+                if q and q["ts"] >= candles[-1][0]:
+                    slot, price = q["ts"] // 60 * 60, q["price"]
+                    if slot > candles[-1][0]:
+                        candles.append([slot, candles[-1][4], max(candles[-1][4], price), min(candles[-1][4], price), price])
+                    else:
+                        last = candles[-1]
+                        last[2], last[3], last[4] = max(last[2], price), min(last[3], price), price
             out.append({"symbol": sym, "see": info.get("see", "waiting for the first scan"), "levels": info.get("levels", []),
-                        "candles": [[b["ts"], b["open"], b["high"], b["low"], b["close"]] for b in bars[-72:]],
+                        "candles": candles, "frame": frame,
                         "trade": {k: t[k] for k in ("direction", "entry", "stop", "target", "state", "kind") if k in t} if t else None})
         return out
 

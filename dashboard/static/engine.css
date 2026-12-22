@@ -152,3 +152,7 @@ body.engine-on, #engine { --en-mono: ui-monospace, "SF Mono", "JetBrains Mono", 
 @media (max-width: 1100px) { .en-charts { position: static; grid-template-columns: minmax(0, 1fr); } }
 
 .en-dip tr.hot td { color: var(--y); } .en-dip td.up { color: var(--up); } .en-dip p { font: 0.8em/1.45 var(--en-mono); margin: 0 0 0.9em; } .en-dip p.mut { opacity: 0.6; }
+
+.en-livedot { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--up); margin-right: 0.4em; animation: en-live 1.2s ease-in-out infinite; }
+@keyframes en-live { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .en-livedot { animation: none; } }
