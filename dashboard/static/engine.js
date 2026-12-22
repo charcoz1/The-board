@@ -21,6 +21,7 @@
       <div class="en-title"><h1>THE BOARD // ALPHA ENGINE</h1><p id="en-sub"></p></div>
       <div class="en-stats" id="en-stats"></div>
     </header>
+    <div class="en-desks" id="en-desks"></div>
     <div class="en-slots" id="en-slots"></div>
     <div class="en-col">
       <section class="en-panel"><div class="en-head"><b>Live tape &amp; positions</b><span id="en-acct"></span></div><div class="en-body" id="en-tape"></div><div class="en-foot" id="en-tapefoot"></div></section>
@@ -120,7 +121,7 @@
     nightBusy = true;
     try {
       const r = await fetch("/api/night", { cache: "no-store" });
-      if (r.ok) { night = await r.json(); renderTape(); renderCharts(); }
+      if (r.ok) { night = await r.json(); renderTape(); renderCharts(); renderDesks(); }
     } catch (e) { /* keep last good */ }
     nightBusy = false;
   }
@@ -130,7 +131,7 @@
   async function loadDip() {
     try {
       const r = await fetch("/api/dip", { cache: "no-store" });
-      if (r.ok) { dip = await r.json(); renderDip(); }
+      if (r.ok) { dip = await r.json(); renderDip(); renderDesks(); }
     } catch (e) { /* keep last good */ }
   }
   function momentumDeskLine(k) {
@@ -253,7 +254,43 @@
     const gate = `<div class="en-card c4 gate"><h3><i>!</i><span>Hard-coded risk gate</span></h3><p>Max 1% of the account at risk per trade. Kill switch ${st.kill_switch ? "TRIPPED" : "armed"}. Paper money only. The engine cannot change any of this.</p><div class="verdict mut">${data && data.engine_trading ? "Survivors place paper orders only. Real money needs your say-so." : "Survivors are not placing orders here."}</div></div>`;
     html($("en-cards"), card(show[0], "c1", 1) + card(show[1], "c2", 2) + (sel && show[2] === sel && !L.includes(sel) ? card(sel, "c3", sel.id).replace("en-card c3", "en-card c3 inspect") : card(show[2], "c3", 3)) + gate);
   }
+  // ---- desk status strip: what each desk is doing and when it can next trade (display only)
+  function nyNow() { return new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })); }
+  function nextAt(times) {
+    // times: minutes of the New York day; returns [label, minutes until] for the next weekday slot
+    const now = nyNow(), cur = now.getHours() * 60 + now.getMinutes();
+    for (let add = 0; add < 8; add++) {
+      const day = new Date(now.getTime() + add * 86400000), dow = day.getDay();
+      if (dow === 0 || dow === 6) continue;
+      const t = times.find((m) => add > 0 || m > cur);
+      if (t == null) continue;
+      const mins = add * 1440 + t - cur, h = Math.floor(t / 60), label = `${((h + 11) % 12) + 1}:${String(t % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+      return [add === 0 ? label : add === 1 ? "tomorrow " + label : day.toLocaleDateString("en-US", { weekday: "short" }) + " " + label, mins];
+    }
+    return ["", 0];
+  }
+  const inMins = (m) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`);
+  function renderDesks() {
+    const st = S(), d = dip || {}, k = d.momentum_desk || {}, n = night || {}, now = nyNow(), cur = now.getHours() * 60 + now.getMinutes();
+    const weekday = now.getDay() > 0 && now.getDay() < 6, open = weekday && cur >= 570 && cur < 960;
+    const demo = st.mode === "DEMO";
+    const chip = (name, state, cls2, line) => `<div class="en-desk ${cls2}"><small>${name}<i>${state}</i></small><b>${line}</b></div>`;
+    const halfHours = []; for (let m = 600; m <= 930; m += 30) halfHours.push(m);
+    const [mAt, mIn] = nextAt(halfHours), [dAt, dIn] = nextAt([951]), [oAt, oIn] = nextAt([570]);
+    const signals = (d.table || []).filter((r) => r.state === "buy signal").length;
+    const mom = !k.enabled ? chip("MOMENTUM · QQQ", "OFF", "off", demo ? "paper account only" : "loading")
+      : num(k.side) ? chip("MOMENTUM · QQQ", num(k.side) > 0 ? "LONG" : "SHORT", "live", `in a trade from $${num(k.entry).toFixed(2)} · next check ${mAt}`)
+      : chip("MOMENTUM · QQQ", k.allowed ? "READY" : "WAITING", k.allowed ? "ready" : "off", k.allowed ? `flat · next check ${mAt} (in ${inMins(mIn)})` : "3-year test still running");
+    const dp = !d.enabled ? chip("DIP DESK · 45 FUNDS", "OFF", "off", demo ? "paper account only" : "loading")
+      : chip("DIP DESK · 45 FUNDS", (d.open || []).length ? `HOLDING ${(d.open || []).length}` : "READY", (d.open || []).length ? "live" : "ready", `${signals} buy signal${signals === 1 ? "" : "s"} now · trades ${dAt} (in ${inMins(dIn)})`);
+    const nopen = (n.open || []).length;
+    const nt = !n.enabled ? chip("NIGHT DESK · CRYPTO", "OFF", "off", demo ? "paper account only" : "loading")
+      : chip("NIGHT DESK · CRYPTO", nopen ? `HOLDING ${nopen}` : "PAUSED", nopen ? "live" : "off", n.entries_enabled ? "trading 24/7" : `no new trades: no rule passed its test${nopen ? " · stops watched" : ""}`);
+    const bots = chip("DAY BOTS + ENGINE", open ? "OPEN" : "CLOSED", open ? "live" : "off", open ? "stock market open: scanning" : `stock market opens ${oAt} (in ${inMins(oIn)})`);
+    html($("en-desks"), mom + dp + nt + bots);
+  }
   function renderTop() {
+    renderDesks();
     const d = data || {}, st = S(), acct = st.account || {}, L = locked(), study = d.study || {};
     const pass = L.filter(sealedOk).length;
     html($("en-sub"), `<i>●</i> ${st.mode === "DEMO" ? "DEMO" : "PAPER"} · strategy mutator · ${data && data.engine_trading ? "survivors trading on paper" : "survivors not trading"} · ${(study.symbols || []).length || "–"} stocks · ${esc(study.from || "–")} → ${esc(study.to || "–")}`);

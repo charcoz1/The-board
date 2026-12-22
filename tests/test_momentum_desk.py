@@ -117,3 +117,10 @@ def test_desk_is_wired_behind_its_switch_and_shown_on_the_screen():
     src = open("core/orchestrator.py").read()
     assert "if self.settings.momentum_trading and" in src and "study=lambda: self.momentum_study" in src
     assert "momentumDeskLine" in open("dashboard/static/engine.js").read()
+
+
+def test_status_strip_shows_every_desk_and_its_next_trade_time():
+    js = open("dashboard/static/engine.js").read()
+    assert 'id="en-desks"' in js and "function renderDesks" in js
+    for name in ("MOMENTUM · QQQ", "DIP DESK · 45 FUNDS", "NIGHT DESK · CRYPTO", "DAY BOTS + ENGINE"):
+        assert name in js
