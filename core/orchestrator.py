@@ -79,6 +79,7 @@ class TradingOrchestrator:
         self.quant_report: dict = {"status": "not_run", "symbols": []}
         self.night_desk: NightDesk | None = None
         self.dip_desk: DipDesk | None = None
+        self.momentum_study: dict = {"status": "not_run"}
         self._engine_cache: dict | None = None
         self._engine_cache_at = 0.0
         self._engine_last: dict = {}
@@ -143,6 +144,8 @@ class TradingOrchestrator:
         if self.settings.dip_trading and getattr(self.broker, "_client", None) is not None:
             self.dip_desk = DipDesk(self.settings, trading_client=self.broker._client, risk_manager=self.risk_manager, ledger=self.playbook)
             self._dip_task = asyncio.create_task(self.dip_desk.run(self._stop_event))
+        if not self.settings.demo_mode:
+            self._momentum_task = asyncio.create_task(self._run_momentum_study())
         if not self.settings.demo_mode:
             self._history_task = asyncio.create_task(self.run_history_study())
 
@@ -816,6 +819,19 @@ class TradingOrchestrator:
             logger.warning("History study failed: %s", exc)
         finally:
             self._history_running = False
+
+    async def _run_momentum_study(self) -> None:
+        """Research only: test the published intraday momentum method on 3 years of 5-minute bars."""
+        from core import momentum_study
+
+        await asyncio.sleep(480)                      # let the history study use the data API first
+        self.momentum_study = {"status": "running"}
+        try:
+            self.momentum_study = await asyncio.to_thread(
+                momentum_study.run, lambda sym: self.volume_scanner.fetch_history_bars(sym, years=self.settings.history_study_years), momentum_study.SYMBOLS, 1.0)
+            logger.warning("MOMENTUM STUDY done: %s tested, %s kept", self.momentum_study.get("tested"), self.momentum_study.get("kept"))
+        except Exception as exc:
+            self.momentum_study = {"status": f"failed: {str(exc)[:120]}"}
 
     async def _publish_playbook(self) -> None:
         snapshot = self.playbook.snapshot(live_context=self.settings.playbook_live_context)

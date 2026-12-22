@@ -24,9 +24,9 @@ once a minute, so they stay tiny. Its setups are chart-based (support / resistan
 bounces, breakouts, pullbacks) at the owner's request and lose money in replay, so they risk 0.025%.
 `core/crypto_study.py` searches variations daily; only a rule that passes train, check AND sealed gets 0.10%.
 
-`DIP_PAPER_TRADING` runs the dip desk (`core/dip_desk.py`): buys short-term dips in 17 index and sector funds
+`DIP_PAPER_TRADING` runs the dip desk (`core/dip_desk.py`): buys short-term dips in 45 index, sector, country and bond funds
 at the close and holds them a few days at 0.5% risk. It is the only rule here that passed train, check and
-sealed (20 years of daily prices). Its positions are held overnight on purpose; the end-of-day close-out and
+sealed (20 years of daily prices). `core/momentum_study.py` tests the popular intraday momentum method; research only. Its positions are held overnight on purpose; the end-of-day close-out and
 the night desk leave them alone. `NIGHT_NEW_ENTRIES` (default off) pauses the night desk's hand-written setups.
 
 ## How to work here

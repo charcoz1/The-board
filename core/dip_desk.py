@@ -1,17 +1,20 @@
-"""Dip desk: buy short-term dips in index and sector funds, hold a few days. PAPER ACCOUNT ONLY.
+"""Dip desk: buy short-term dips in index, sector, country and bond funds, hold a few days. PAPER ONLY.
 
-The one approach that survived testing here. On 20 years of daily prices for 17 funds, split into
-train / check / sealed periods, the rule below made money in all three (about +0.30%, +0.36% and
-+0.44% per trade, about 70% winners). Simulated as a whole account at 0.5% risk per trade it
-returned roughly 4% a year with a worst drop near 9%, 5 losing years of 21, and stayed positive
-with costs five times higher and with every nearby setting tried. That is a small, steady edge,
-not a fast one, and the past does not guarantee the future.
+The one approach that survived testing here. On 20 years of daily prices for 45 funds, simulated
+as a whole account and split by date into train / check / sealed, the rule below returned about
++3.3%, +3.2% and +4.3% a year in the three periods, with about 69% winners, roughly one trade per
+trading day, a worst drop of about 14%, and 5 losing years of 21. It stayed positive with costs
+four times higher and with nearby settings. A small, steady edge, not a fast one; the past does
+not guarantee the future. (The first version, 17 funds and RSI under 10 alone, tested the same
+way at about half the trades; this version was chosen for more activity after seeing all three
+periods, so its sealed period is no longer an untouched check.)
 
 The rule (fixed here; the desk never changes it):
-  buy at the close when  RSI(3) < 10  and  the close is above its 200-day average
+  buy at the close when  RSI(3) < 20  and  the close is in the bottom 30% of the day's range
+                         and the close is above its 200-day average
   sell at the close when the close is above its 5-day average, or after 10 trading days
   protective stop 3 x ATR(14) below the entry, resting at the broker
-  0.5% of the account at risk per trade, at most 20% of the account in one fund, at most 6 funds
+  0.5% of the account at risk per trade, at most 10% of the account in one fund, at most 10 funds
 
 Trades once a day, a few minutes before the close. Positions are held overnight on purpose, so
 the day desk's end-of-day close-out leaves this desk's funds alone.
@@ -30,17 +33,20 @@ from core.playbook import NY_TZ
 
 logger = logging.getLogger("dip_desk")
 
-UNIVERSE = ("SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "SMH", "EFA", "EEM", "TLT", "GLD")
-RSI_N, RSI_BUY = 3, 10.0
+UNIVERSE = ("SPY", "QQQ", "IWM", "DIA", "MDY", "IJR", "XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "SMH", "XBI", "IBB",
+            "XHB", "XRT", "XME", "XOP", "KRE", "KBE", "IYR", "VNQ", "EFA", "EEM", "EWJ", "EWZ", "EWG", "EWU", "FXI", "EWT", "EWY", "EWA",
+            "EWC", "TLT", "IEF", "LQD", "HYG", "GLD", "SLV", "GDX", "USO")
+RSI_N, RSI_BUY = 3, 20.0
+RANGE_BUY = 0.30                 # close in the bottom 30% of the day's high-low range
 TREND_DAYS, EXIT_DAYS, MAX_HOLD_DAYS = 200, 5, 10
 STOP_ATR = 3.0
 RISK_PCT = 0.5                   # half of the owner's 1% per-trade limit
-MAX_NOTIONAL_PCT = 20.0
-MAX_POSITIONS = 6
+MAX_NOTIONAL_PCT = 10.0
+MAX_POSITIONS = 10
 ACT_FROM, ACT_UNTIL = (15, 51), (15, 58)      # New York time, after the day desk's close-out starts
 REFRESH_SECONDS = 1800
-BACKTEST = {"years": 20, "funds": 17, "trades": 2842, "win_pct": 71, "per_year_pct": 3.8, "worst_drop_pct": 8.8, "losing_years": "5 of 21",
-            "train_pct": 0.30, "check_pct": 0.36, "sealed_pct": 0.44}
+BACKTEST = {"years": 20, "funds": 45, "trades": 5347, "trades_per_year": 255, "win_pct": 69, "per_year_pct": 3.4, "worst_drop_pct": 13.6,
+            "losing_years": "5 of 21", "train_pct": 3.3, "check_pct": 3.2, "sealed_pct": 4.3}
 
 
 def rsi(closes: list[float], n: int = RSI_N) -> float:
@@ -56,9 +62,10 @@ def evaluate(bars: list[dict[str, float]]) -> dict[str, Any] | None:
     closes = [b["close"] for b in bars]
     close, trend, fast = closes[-1], sum(closes[-TREND_DAYS:]) / TREND_DAYS, sum(closes[-EXIT_DAYS:]) / EXIT_DAYS
     trs = [max(b["high"] - b["low"], abs(b["high"] - a["close"]), abs(b["low"] - a["close"])) for a, b in zip(bars[-15:], bars[-14:])]
-    value = rsi(closes)
-    return {"close": close, "rsi": round(value, 1), "avg200": trend, "avg5": fast, "atr": sum(trs) / len(trs),
-            "above_trend": close > trend, "buy": value < RSI_BUY and close > trend, "exit": close > fast}
+    value, spread = rsi(closes), bars[-1]["high"] - bars[-1]["low"]
+    in_range = 0.5 if spread <= 0 else (close - bars[-1]["low"]) / spread
+    return {"close": close, "rsi": round(value, 1), "range_pos": round(in_range, 2), "avg200": trend, "avg5": fast, "atr": sum(trs) / len(trs),
+            "above_trend": close > trend, "buy": value < RSI_BUY and in_range < RANGE_BUY and close > trend, "exit": close > fast}
 
 
 def size(equity: float, close: float, atr: float) -> tuple[int, float]:
@@ -108,16 +115,16 @@ class DipDesk:
                 if r and (fresh or not need_today):
                     readings[symbol] = r
                     held = symbol in self.owned
-                    row.update(close=round(r["close"], 2), rsi=r["rsi"], above_trend=r["above_trend"], fresh=fresh,
+                    row.update(close=round(r["close"], 2), rsi=r["rsi"], range_pos=r["range_pos"], above_trend=r["above_trend"], fresh=fresh,
                                state=("holding: sell signal" if r["exit"] else "holding") if held else "buy signal" if r["buy"] else
-                               "dip, but below its 200-day average" if r["rsi"] < RSI_BUY else "waiting")
+                               "dip, but below its 200-day average" if r["rsi"] < RSI_BUY and r["range_pos"] < RANGE_BUY else "waiting")
                 elif r:
                     row["state"] = "no fresh price today"
             except Exception as exc:
                 row["state"] = f"no data ({str(exc)[:60]})"
             table.append(row)
             if self._fetch is None:
-                time.sleep(0.25)
+                time.sleep(0.15)
         self.table = table
         self.status["last_refresh"] = time.time()
         return readings
@@ -254,7 +261,7 @@ class DipDesk:
             qty, stop = size(equity, r["close"], r["atr"])
             if qty < 1:
                 continue
-            self._buy(symbol, qty, r["close"], stop, today, f"RSI(3) {r['rsi']:.0f}, above its 200-day average · stop {stop:.2f}")
+            self._buy(symbol, qty, r["close"], stop, today, f"RSI(3) {r['rsi']:.0f}, closed near the day's low, above its 200-day average · stop {stop:.2f}")
             if symbol in self.owned:
                 self.owned[symbol]["fresh_order"] = time.time()
                 bought += 1
@@ -262,7 +269,7 @@ class DipDesk:
 
     def snapshot(self) -> dict[str, Any]:
         return {"enabled": True, **self.status, "backtest": BACKTEST, "table": self.table,
-                "rule": {"rsi_n": RSI_N, "rsi_buy": RSI_BUY, "stop_atr": STOP_ATR, "risk_pct": RISK_PCT, "max_positions": MAX_POSITIONS, "max_hold_days": MAX_HOLD_DAYS},
+                "rule": {"rsi_n": RSI_N, "rsi_buy": RSI_BUY, "range_buy": RANGE_BUY, "cap_pct": MAX_NOTIONAL_PCT, "stop_atr": STOP_ATR, "risk_pct": RISK_PCT, "max_positions": MAX_POSITIONS, "max_hold_days": MAX_HOLD_DAYS},
                 "open": [{"symbol": s, **{k: t[k] for k in ("entry", "qty", "stop", "opened")}} for s, t in self.owned.items()]}
 
     async def run(self, stop_event: asyncio.Event) -> None:

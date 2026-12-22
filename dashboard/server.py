@@ -301,7 +301,9 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
     async def dip_state() -> JSONResponse:
         """Read-only: the dip desk's rule, today's readings and open positions."""
         dip = getattr(orchestrator, "dip_desk", None) if orchestrator is not None else None
-        return JSONResponse(content=dip.snapshot() if dip is not None else {"enabled": False})
+        data = dip.snapshot() if dip is not None else {"enabled": False}
+        data["momentum"] = getattr(orchestrator, "momentum_study", None) if orchestrator is not None else None
+        return JSONResponse(content=data)
 
     @app.get("/api/night")
     async def night_state() -> JSONResponse:
