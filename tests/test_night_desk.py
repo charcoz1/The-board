@@ -339,3 +339,19 @@ def test_stops_use_the_live_quote_not_the_brokers_stale_position_price():
     desk._crypto_marks = lambda: {"BTCUSD": trade["stop"] - 0.01}        # quote is through the stop; the position price is not
     desk.step(_at(120))
     assert client.closed == ["BTCUSD"] and desk.trades["BTCUSD"]["exit_reason"] == "stop"
+
+
+def test_correlations_are_display_numbers_from_hourly_closes():
+    from core.night_desk import NightDesk
+
+    desk = NightDesk.__new__(NightDesk)
+    base = [100 + (i % 7) * 1.5 - (i % 3) for i in range(60)]
+    mk = lambda f: [{"ts": i * 3600.0, "open": f(v), "high": f(v) + 1, "low": f(v) - 1, "close": f(v), "volume": 1.0} for i, v in enumerate(base)]
+    desk._crypto_hist = {"BTC/USD": mk(lambda v: v), "ETH/USD": mk(lambda v: v * 2), "SOL/USD": mk(lambda v: 300 - v), "DOGE/USD": mk(lambda v: v)[:5]}
+    out = desk.correlations()
+    assert out["symbols"] == ["BTC/USD", "ETH/USD", "SOL/USD"]                    # too little history: left out
+    m = out["matrix"]
+    assert m[0][0] == 1.0 and m[0][1] == 1.0 and m[0][2] < -0.9 and m[1][0] == m[0][1]
+    assert {r["symbol"] for r in out["ranges"]} == set(out["symbols"]) and all(r["low"] <= r["last"] <= r["high"] for r in out["ranges"])
+    desk._crypto_hist = {}
+    assert desk.correlations() == {"symbols": [], "hours": 72, "matrix": [], "ranges": []}

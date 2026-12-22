@@ -663,6 +663,31 @@ class NightDesk:
                         "trade": {k: t[k] for k in ("direction", "entry", "stop", "target", "state", "kind") if k in t} if t else None})
         return out
 
+    def correlations(self, hours: int = 72) -> dict[str, Any]:
+        """Display only: how closely the coins have moved together (hourly returns) and each one's 24-hour range."""
+        series: dict[str, dict[float, float]] = {}
+        ranges: list[dict[str, Any]] = []
+        for sym in CRYPTO_SYMBOLS:
+            bars = (self._crypto_hist.get(sym) or [])[-(hours + 1):]
+            if len(bars) < 12:
+                continue
+            series[sym] = {b["ts"]: b["close"] / a["close"] - 1.0 for a, b in zip(bars, bars[1:]) if a["close"] > 0}
+            day = bars[-24:]
+            lo, hi, last = min(b["low"] for b in day), max(b["high"] for b in day), day[-1]["close"]
+            ranges.append({"symbol": sym, "low": lo, "high": hi, "last": last, "change_pct": round((last / day[0]["open"] - 1.0) * 100, 2) if day[0]["open"] > 0 else 0.0})
+        names = list(series)
+
+        def corr(a: str, b: str) -> float | None:
+            keys = sorted(set(series[a]) & set(series[b]))
+            if len(keys) < 10:
+                return None
+            x, y = [series[a][k] for k in keys], [series[b][k] for k in keys]
+            mx, my = sum(x) / len(x), sum(y) / len(y)
+            sx, sy = sum((v - mx) ** 2 for v in x) ** 0.5, sum((v - my) ** 2 for v in y) ** 0.5
+            return round(sum((p - mx) * (q - my) for p, q in zip(x, y)) / (sx * sy), 2) if sx > 0 and sy > 0 else None
+
+        return {"symbols": names, "hours": hours, "matrix": [[1.0 if a == b else corr(a, b) for b in names] for a in names], "ranges": ranges}
+
     def snapshot(self) -> dict[str, Any]:
         return {**self.status, "session": stock_session(), "risk_usd_pct": RISK_PCT, "entries_enabled": self.entries_enabled, "study": self.crypto_study, "open": [
             {k: t[k] for k in ("symbol", "asset", "direction", "qty", "entry", "stop", "target", "state")} for t in self.trades.values()]}

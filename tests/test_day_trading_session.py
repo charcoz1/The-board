@@ -194,8 +194,8 @@ def test_crew_layer_is_wired_and_cosmetic_only():
     root = Path(__file__).resolve().parents[1] / "dashboard" / "static"
     html = (root / "index.html").read_text(encoding="utf-8")
     crew = (root / "crew.js").read_text(encoding="utf-8")
-    assert '/static/crew.js?v=44' in html
-    assert html.index("floor.js?v=44") < html.index("crew.js?v=44")
+    assert '/static/crew.js?v=45' in html
+    assert html.index("floor.js?v=45") < html.index("crew.js?v=45")
     for hook in ("CREW COMMS", "DESK SCOREBOARD", "WHO'S CARRYING", "/api/learning/stats", "floorOnPipeline"):
         assert hook in crew
     # Cosmetic layer must never call order / kill-switch / rule-changing endpoints.
@@ -208,7 +208,7 @@ def test_holo_walls_are_wired_and_read_only():
     html = (root / "index.html").read_text(encoding="utf-8")
     holo = (root / "holo.js").read_text(encoding="utf-8")
     floor = (root / "floor.js").read_text(encoding="utf-8")
-    assert html.index("crew.js?v=44") < html.index("holo.js?v=44")
+    assert html.index("crew.js?v=45") < html.index("holo.js?v=45")
     assert "window.holoOnBuild" in floor and "window.holoOnUpdate" in floor
     for title in ("OPPORTUNITY BOARD", "CATALYST WIRE", "CROWD PULSE", "RISK BUDGET", "ELIJAH'S CALL", "MEMORY"):
         assert title in holo

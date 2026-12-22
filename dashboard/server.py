@@ -323,7 +323,8 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             return JSONResponse(content={"enabled": False, "prices": []})
         def _live() -> dict[str, Any]:
             prices = night.live_prices()
-            return {**night.snapshot(), "prices": prices, "charts": night.chart_data(live=True)}
+            return {**night.snapshot(), "prices": prices, "charts": night.chart_data(live=True), "corr": night.correlations(),
+                    "max_daily_loss_pct": settings.max_daily_loss_pct}
 
         return JSONResponse(content=await asyncio.to_thread(_live))
 

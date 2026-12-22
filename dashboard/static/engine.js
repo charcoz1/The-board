@@ -24,8 +24,8 @@
     <div class="en-desks" id="en-desks"></div>
     <div class="en-slots" id="en-slots"></div>
     <div class="en-col">
-      <section class="en-panel"><div class="en-head"><b>Live tape &amp; positions</b><span id="en-acct"></span></div><div class="en-body" id="en-tape"></div><div class="en-foot" id="en-tapefoot"></div></section>
-      <section class="en-panel"><div class="en-head"><b>Mutation log</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="all" class="on">All</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div></section>
+      <section class="en-panel"><div class="en-head"><b id="en-lefttitle">Live tape &amp; positions</b><span id="en-acct"></span></div><div class="en-tabs en-lefttabs" id="en-left"><button type="button" data-l="tape" class="on">01 Tape</button><button type="button" data-l="matrix">02 Matrix</button><button type="button" data-l="heat">03 Heatmap</button><button type="button" data-l="equity">04 Equity</button></div><div class="en-body" id="en-tape"></div><div class="en-body en-lp" id="en-leftpane" hidden></div><div class="en-foot" id="en-tapefoot"></div></section>
+      <section class="en-panel"><div class="en-head"><b>Bot &amp; strategy logs</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="live" class="on">Live</button><button type="button" data-f="all">Rules</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div><div class="en-dd" id="en-dd"></div></section>
     </div>
     <section class="en-panel en-net"><canvas id="en-canvas" aria-hidden="true"></canvas>
       <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="feed">Live feed</button><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button><button type="button" data-v="charts">Night charts</button><button type="button" data-v="dip">Dip desk</button></div><span id="en-nethead"></span></div>
@@ -57,7 +57,7 @@
   if (actions) actions.insertBefore(btn, actions.firstChild);
 
   // ---- data
-  let data = null, filter = "all", selected = null, quant = null, view = "feed";
+  let data = null, left = "tape", filter = "live", selected = null, quant = null, view = "feed";
   try { view = ({ research: "research", net: "net", charts: "charts", dip: "dip" })[localStorage.getItem("deskEngineView")] || "feed"; } catch (e) { /* ignore */ }
   async function loadQuant() {
     try {
@@ -220,7 +220,57 @@
     html($("en-acct"), `${st.mode === "DEMO" ? "demo data" : "paper account"} · ${open ? "stock market open" : `stock market closed${n.enabled ? " · night desk on" : ""}`}`);
     html($("en-tapefoot"), `<span>${pos.length} open · paper fills${n.enabled ? ` · night desk: crypto ${esc(n.crypto || "")} · stocks ${esc(n.stocks || "")}` : ""}</span><span>today <b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></span>`);
   }
+  // ---- left panel tabs: tournament scatter, correlation heatmap, equity (all display only)
+  function renderLeft() {
+    const pane = $("en-leftpane"), st = S(), acct = st.account || {};
+    $("en-tape").hidden = left !== "tape"; pane.hidden = left === "tape";
+    html($("en-lefttitle"), { tape: "Live tape &amp; positions", matrix: "Strategy tournament · back-test", heat: "Correlation &amp; range · crypto", equity: "Paper equity &amp; allocation" }[left]);
+    if (left === "matrix") {
+      const cs = cands(), pass = cs.filter((c) => c.status !== "killed"), W = 400, H = 190, cl = (v) => Math.max(-0.5, Math.min(0.5, num(v)));
+      const X = (v) => 30 + (cl(v) + 0.5) * (W - 40), Y = (v) => H - 18 - (cl(v) + 0.5) * (H - 28);
+      const dots = cs.slice().sort((a, b) => (a.status === "killed" ? -1 : 1) - (b.status === "killed" ? -1 : 1)).map((c) => `<circle cx="${X(c.train.expectancy_r).toFixed(1)}" cy="${Y(c.check.expectancy_r).toFixed(1)}" r="${c.status === "locked" ? 4.5 : c.status === "kept" ? 3.2 : 1.7}" fill="${c.status === "killed" ? "#ff5468" : "#ffd60a"}" opacity="${c.status === "killed" ? 0.55 : 1}"><title>#${c.id} ${esc(c.name)}: train ${sgn(c.train.expectancy_r)}R, check ${sgn(c.check.expectancy_r)}R</title></circle>`).join("");
+      const kills = Object.entries((data && data.kill_reasons) || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      const kmax = Math.max(1, ...kills.map((k) => k[1]));
+      html(pane, cs.length ? `<p class="en-lpnote">Each dot is one tested rule. Right = made money in training, up = made money again in the check period. Only the top-right corner survives.</p>
+        <svg class="en-scatter" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Scatter of every tested rule: training result against check result"><rect x="${X(0)}" y="10" width="${W - 10 - X(0)}" height="${Y(0) - 10}" fill="rgba(255,214,10,0.07)"/><line x1="${X(0)}" y1="10" x2="${X(0)}" y2="${H - 18}" stroke="#ff5468" stroke-width="1"/><line x1="30" y1="${Y(0)}" x2="${W - 10}" y2="${Y(0)}" stroke="#ff5468" stroke-width="1"/>${dots}
+</svg><div class="en-axis"><span class="dn">FAIL ${cs.length - pass.length}</span><span>training profit per trade → · check period ↑</span><span style="color:#ffd60a">PASS ${pass.length}</span></div>
+        <div class="en-bars"><h4>WHY RULES GET KILLED</h4>${kills.map(([k, n]) => `<div><span>${esc(k.split(" (")[0])}</span><i><u style="width:${n / kmax * 100}%;background:#ff5468"></u></i><b>${n}</b></div>`).join("")}</div>`
+        : `<p class="en-lpnote">The rule search has not finished yet. It re-runs after every deploy (about 5 minutes).</p>`);
+    } else if (left === "heat") {
+      const c = (night && night.corr) || {}, names = c.symbols || [], m = c.matrix || [], short = (s) => esc(String(s).replace("/USD", ""));
+      const tone = (v) => v == null ? "#1a180b" : v >= 0.6 ? `rgba(255,214,10,${(0.25 + (v - 0.6) * 1.8).toFixed(2)})` : `rgba(255,84,104,${(0.25 + (0.6 - Math.max(v, -0.2)) * 0.9).toFixed(2)})`;
+      let best = null;
+      m.forEach((row, i) => row.forEach((v, j) => { if (j > i && v != null && (!best || v > best.v)) best = { v, a: names[i], b: names[j] }; }));
+      html(pane, names.length ? `<p class="en-lpnote">How closely the coins moved together over the last ${num(c.hours)} hours (1.00 = identical). Coins that move together are one bet, not several.</p>
+        <div class="en-heat" style="grid-template-columns:3em repeat(${names.length},minmax(0,1fr))"><span></span>${names.map((s) => `<b>${short(s)}</b>`).join("")}${m.map((row, i) => `<b>${short(names[i])}</b>` + row.map((v) => `<i style="background:${tone(v)}">${v == null ? "–" : v.toFixed(2)}</i>`).join("")).join("")}</div>
+        <div class="en-bars"><h4>LAST 24 HOURS: LOW → HIGH, MARK = NOW</h4>${(c.ranges || []).map((r) => { const span = Math.max(1e-9, r.high - r.low), at = Math.max(0, Math.min(100, (r.last - r.low) / span * 100)); return `<div><span>${short(r.symbol)}</span><i class="rng"><u style="width:100%"></u><em style="left:${at}%"></em></i><b class="${cls(r.change_pct)}">${sgn(r.change_pct)}%</b></div>`; }).join("")}</div>
+        ${best ? `<p class="en-lpnote y">${short(best.a)} + ${short(best.b)} move together (${best.v.toFixed(2)}): holding both is close to one position, twice the size.</p>` : ""}`
+        : `<p class="en-lpnote">Waiting for the night desk's hourly crypto prices.</p>`);
+    } else if (left === "equity") {
+      const hist = (st.equity_history || []).map((p) => num(p.equity)).filter((v) => v > 0), eq = num(acct.equity), start = num(st.starting_equity) || eq;
+      const lo = Math.min(...hist, start), hi = Math.max(...hist, start), W = 400, H = 120, Y = (v) => H - 6 - (v - lo) / Math.max(1e-9, hi - lo) * (H - 14);
+      const pts = hist.map((v, i) => `${(i / Math.max(1, hist.length - 1) * W).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+      const pos = acct.open_positions || [], val = (p) => Math.abs(num(p.qty) * num(p.current_price)), cash = Math.max(0, eq - pos.reduce((a, p) => a + val(p), 0));
+      const parts = pos.map((p) => ({ k: `${String(p.side || "long").toUpperCase()} ${p.symbol}`, v: val(p), pl: num(p.unrealized_pl) })).sort((a, b) => b.v - a.v).concat([{ k: "CASH (not in a trade)", v: cash, pl: null }]);
+      html(pane, `<div class="en-eq"><b class="${cls(eq - start)}">${eq - start >= 0 ? "+" : "−"}${usd(Math.abs(eq - start))}</b><small>since the $${Math.round(start).toLocaleString("en-US")} start · today <span class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</span> · account $${eq.toLocaleString("en-US", { maximumFractionDigits: 0 })}</small></div>
+        ${hist.length > 1 ? `<svg class="en-eqsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Account value since the last restart"><line x1="0" y1="${Y(start)}" x2="${W}" y2="${Y(start)}" stroke="#8f8a68" stroke-dasharray="3 4"/><polygon points="0,${H} ${pts} ${W},${H}" fill="rgba(255,214,10,0.10)"/><polyline points="${pts}" fill="none" stroke="#ffd60a" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><p class="en-lpnote">Account value since the last restart. Dashed line = the starting $${Math.round(start).toLocaleString("en-US")}.</p>` : `<p class="en-lpnote">The account-value line appears after a few minutes of readings.</p>`}
+        <div class="en-bars"><h4>WHERE THE MONEY IS</h4>${parts.map((p) => `<div><span>${esc(p.k)}</span><i><u style="width:${eq > 0 ? Math.min(100, p.v / eq * 100) : 0}%"></u></i><b>${eq > 0 ? (p.v / eq * 100).toFixed(p.v / eq < 0.1 ? 1 : 0) : 0}%${p.pl == null ? "" : ` <span class="${cls(p.pl)}">${sgn(p.pl, 0)}$</span>`}</b></div>`).join("")}</div>`);
+    }
+  }
+  function renderDD() {
+    const acct = S().account || {}, gate = num((night && night.max_daily_loss_pct)) || 3, dd = Math.min(0, num(acct.day_pnl_pct)), used = Math.min(100, Math.abs(dd) / gate * 100);
+    html($("en-dd"), `<div><span>TODAY'S LOSS: <b class="${dd < 0 ? "dn" : "up"}">${dd.toFixed(2)}%</b></span><span class="dn">MAX −${gate.toFixed(1)}% HARD STOP · ONLY YOU CAN CHANGE IT</span></div><i><u style="width:${used}%;background:${used > 66 ? "#ff5468" : "#ffd60a"}"></u><em style="left:50%"></em></i><div class="s"><span>0%</span><span>half way</span><span>all trading halts</span></div>`);
+  }
+  const TAG = { order: "TX", decision: "CALL", error: "ERR", research: "TEST", think: "" };
+  function renderLiveLog() {
+    const items = feed.slice(-90).reverse();
+    html($("en-log"), items.map((i) => `<div class="en-row lv ${esc(i.kind)}" style="--c:${WHO[i.actor] || "#aaa"}"><span class="id">${clock(i.ts)}</span><span class="nm"><b>${esc(TAG[i.kind] || "")}</b> ${esc(i.name)}</span><span class="tag"></span><span class="why">${esc(i.text)}</span></div>`).join("")
+      || `<p class="mut" style="padding:0.7em">Waiting for the first line. Every scan, plan, risk check, decision and order shows up here.</p>`);
+    html($("en-logfoot"), `<span>${items.length} newest lines · New York time</span><span>full reasoning: Live feed tab →</span>`);
+  }
   function renderLog() {
+    renderDD();
+    if (filter === "live") return renderLiveLog();
     const order = { locked: 0, kept: 1, killed: 2 };
     let list = cands().slice().sort((a, b) => (order[a.status] - order[b.status]) || (a.id - b.id));
     if (filter === "kept") list = list.filter((c) => c.status !== "killed");
@@ -268,7 +318,7 @@
         const j = await r.json();
         if (num(j.last) < feedLast) { feed = []; feedLast = 0; }           // the desk restarted: start the feed again
         else { feed = feed.concat(j.items || []).slice(-400); feedLast = num(j.last); feedLatest = j.latest || {}; feedActors = j.actors || {}; }
-        renderFeed(false);
+        renderFeed(false); if (filter === "live") renderLog();
       }
     } catch (e) { /* keep last good */ }
     feedBusy = false;
@@ -356,12 +406,14 @@
   }
   function render() {
     if (!document.body.classList.contains("engine-on")) return;
-    renderTop(); renderTape(); renderLog(); renderCards(); renderResearch();
+    renderTop(); renderTape(); renderLeft(); renderLog(); renderCards(); renderResearch();
   }
 
   root.addEventListener("click", (e) => {
     const fb = e.target.closest("#en-feedtabs button");
     if (fb) { feedKind = fb.dataset.k; root.querySelectorAll("#en-feedtabs button").forEach((b) => b.classList.toggle("on", b === fb)); renderFeed(true); return; }
+    const lb = e.target.closest("#en-left button");
+    if (lb) { left = lb.dataset.l; root.querySelectorAll("#en-left button").forEach((b) => b.classList.toggle("on", b === lb)); renderLeft(); return; }
     const vb = e.target.closest("#en-views button");
     if (vb) { view = vb.dataset.v; try { localStorage.setItem("deskEngineView", view); } catch (err) { /* ignore */ } renderResearch(); if (view === "net") size(); return; }
     const tab = e.target.closest("#en-tabs button");
