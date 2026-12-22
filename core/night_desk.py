@@ -388,7 +388,25 @@ class NightDesk:
             logger.debug("night saved-plan lookup failed: %s", exc)
         return None
 
+    def _crypto_marks(self) -> dict[str, float]:
+        """Live bid per crypto position. The broker's own position price is its last trade, which can be
+        many minutes old on a quiet coin, so stops judged on it fire late."""
+        try:
+            from alpaca.data.requests import CryptoLatestQuoteRequest
+
+            if self.crypto_data is None:
+                from alpaca.data.historical import CryptoHistoricalDataClient
+
+                self.crypto_data = CryptoHistoricalDataClient()
+            quotes = self.crypto_data.get_crypto_latest_quote(CryptoLatestQuoteRequest(symbol_or_symbols=list(CRYPTO_SYMBOLS)))
+            return {_pos_symbol(s): float(q.bid_price) for s, q in quotes.items()
+                    if q.bid_price and time.time() - q.timestamp.timestamp() < 120}
+        except Exception as exc:
+            logger.debug("night crypto marks failed: %s", exc)
+            return {}
+
     def _manage(self, positions: dict[str, Any], session: str, now: datetime) -> None:
+        marks = self._crypto_marks() if any(t["asset"] == "crypto" and t["state"] != "pending" for t in self.trades.values()) else {}
         for key, t in list(self.trades.items()):
             pos, age = positions.get(key), now.timestamp() - t["opened"]
             if t["state"] == "pending":
@@ -404,7 +422,7 @@ class NightDesk:
             if pos is None:                                  # closed by us (exit filled) or by the end-of-day flatten
                 self._finish(key, t, t.get("exit_price") or t["entry"], t.get("exit_reason") or "closed outside the night desk")
                 continue
-            price, sign = float(pos.current_price), (1 if t["direction"] == "LONG" else -1)
+            price, sign = marks.get(key) or float(pos.current_price), (1 if t["direction"] == "LONG" else -1)
             if t["state"] == "closing":
                 if now.timestamp() - t["closing_at"] > PENDING_SECONDS:      # exit limit did not fill: re-price it
                     self._cancel_symbol_orders(t["symbol"])

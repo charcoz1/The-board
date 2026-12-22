@@ -13,22 +13,22 @@ def test_pixel_floor_assets_are_cache_busted_v12_and_accessible():
     assert "no-cache" in index.headers.get("cache-control", "")
     assert "must-revalidate" in index.headers.get("cache-control", "")
     html = index.text
-    assert "/static/styles.css?v=39" in html
-    assert "/static/app.js?v=39" in html
-    assert "/static/floor.js?v=39" in html
-    assert "?v=16" not in html
-    assert "?v=15" not in html
-    assert "?v=14" not in html
-    assert "?v=13" not in html
-    assert "?v=12" not in html
-    assert "?v=11" not in html
-    assert "?v=10" not in html
-    assert "?v=9" not in html
-    assert "?v=8" not in html
-    assert "?v=7" not in html
-    assert "?v=6" not in html
-    assert "?v=5" not in html
-    assert "?v=4" not in html
+    assert "/static/styles.css?v=40" in html
+    assert "/static/app.js?v=40" in html
+    assert "/static/floor.js?v=40" in html
+    assert "?v=16\"" not in html
+    assert "?v=15\"" not in html
+    assert "?v=14\"" not in html
+    assert "?v=13\"" not in html
+    assert "?v=12\"" not in html
+    assert "?v=11\"" not in html
+    assert "?v=10\"" not in html
+    assert "?v=9\"" not in html
+    assert "?v=8\"" not in html
+    assert "?v=7\"" not in html
+    assert "?v=6\"" not in html
+    assert "?v=5\"" not in html
+    assert "?v=4\"" not in html
     assert 'aria-live="polite"' in html
     assert "AI TRADING DESK" in html
     assert "BALANCE · TOTAL MONEY" in html
@@ -67,7 +67,7 @@ def test_pixel_floor_assets_are_cache_busted_v12_and_accessible():
     assert "3700" in js
     assert "2900" in js
     assert "5300" in js
-    assert "/static/art/command-room-bg.jpg?v=39" in html
+    assert "/static/art/command-room-bg.jpg?v=40" in html
 
     for asset in ("/static/styles.css", "/static/app.js", "/static/floor.js"):
         asset_resp = client.get(asset)

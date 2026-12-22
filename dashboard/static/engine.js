@@ -166,13 +166,15 @@
       const cs = c.candles || [], t = c.trade, W = 300, H = 120, last = live[c.symbol] || (cs.length ? cs[cs.length - 1][4] : 0);
       if (!cs.length) return `<div class="en-chart"><h4>${esc(c.symbol.replace("/USD", ""))}</h4><p class="mut">Waiting for prices.</p></div>`;
       let lo = Math.min(...cs.map((k) => k[3]), last), hi = Math.max(...cs.map((k) => k[2]), last);
-      if (t) { lo = Math.min(lo, t.stop, t.target); hi = Math.max(hi, t.stop, t.target); }
-      const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
+      const span = (hi - lo) || last * 0.002 || 1;
+      if (t) for (const v of [t.entry, t.stop, t.target]) if (v > lo - span && v < hi + span) { lo = Math.min(lo, v); hi = Math.max(hi, v); }   // a far-away line is pinned to the edge instead of squashing the candles
+      const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
       const y = (v) => ((hi - v) / (hi - lo) * H).toFixed(1), bw = (W - 44) / cs.length;
       const line = (v, k, label) => (v > lo && v < hi ? `<line class="${k}" x1="0" x2="${W - 44}" y1="${y(v)}" y2="${y(v)}"/><text class="${k}" x="${W - 42}" y="${(+y(v) + 3).toFixed(1)}">${label}</text>` : "");
+      const pinned = (v, k, label) => (v >= hi ? `<text class="${k}" x="2" y="6">${label} \u25B2</text>` : v <= lo ? `<text class="${k}" x="2" y="${H - 2}">${label} \u25BC</text>` : line(v, k, label));
       const candles = cs.map((k, i) => { const x = (i * bw + bw / 2).toFixed(1), up = k[4] >= k[1]; return `<line class="${up ? "u" : "d"}" x1="${x}" x2="${x}" y1="${y(k[2])}" y2="${y(k[3])}"/><rect class="${up ? "u" : "d"}" x="${(i * bw + bw * 0.18).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" y="${y(Math.max(k[1], k[4]))}" height="${Math.max(0.6, Math.abs(y(k[1]) - y(k[4]))).toFixed(1)}"/>`; }).join("");
       const levels = (c.levels || []).map((l) => line(l.price, l.price < last ? "sup" : "res", (l.price < last ? "S " : "R ") + px(l.price))).join("");
-      const trade = t ? line(t.entry, "ent", "IN " + px(t.entry)) + line(t.stop, "sl", "SL " + px(t.stop)) + line(t.target, "tp", "TP " + px(t.target)) : "";
+      const trade = t ? pinned(t.entry, "ent", "IN " + px(t.entry)) + pinned(t.stop, "sl", "SL " + px(t.stop)) + pinned(t.target, "tp", "TP " + px(t.target)) : "";
       return `<div class="en-chart${t ? " live" : ""}"><h4>${esc(c.symbol.replace("/USD", ""))} <span>$${px(last)}</span><em>${t ? `${esc(t.direction)} · ${esc(t.kind || "trade")} · ${esc(t.state)} · ` : ""}${num(c.frame) === 1 ? `<i class="en-livedot"></i>live · 1-min candles` : "15-min candles"}</em></h4><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${levels}${candles}${trade}${line(last, "now", px(last))}</svg><p>${esc(c.see || "")}</p></div>`;
     }).join("") + `<p class="en-chartnote">Green dashes: support. Red dashes: resistance (from 1-hour swing highs and lows). IN entry, SL stop, TP target; stops are watched by the desk once a minute. ${studyLine(n.study)}</p>`);
   }

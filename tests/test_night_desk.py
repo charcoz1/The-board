@@ -97,6 +97,7 @@ def _desk(kill=False, bars=None):
     live = bars if bars is not None else _trend_bars()
     desk.crypto_bars = lambda: {"BTC/USD": [dict(b, ts=T0.timestamp() - (len(live) - i) * 300) for i, b in enumerate(live)]}
     desk.stock_bars = lambda symbols, session: {}
+    desk._crypto_marks = lambda: {}
     return desk, client, rows
 
 
@@ -327,3 +328,14 @@ def test_live_charts_follow_the_latest_quote_minute_by_minute():
     assert len(chart["candles"]) == 3 and chart["candles"][-1] == [base + 60, 100.6, 100.6, 100.1, 100.1]              # new minute: new candle
     assert desk._minute[1]["BTC/USD"][-1][4] == 100.6                                                                   # the stored bars are not altered
     assert next(c for c in desk.chart_data() if c["symbol"] == "BTC/USD")["frame"] == 15
+
+
+def test_stops_use_the_live_quote_not_the_brokers_stale_position_price():
+    desk, client, rows = _desk()
+    desk.step(T0)
+    trade = desk.trades["BTCUSD"]
+    client.positions["BTCUSD"] = _pos(trade["entry"])
+    desk.step(_at(60))
+    desk._crypto_marks = lambda: {"BTCUSD": trade["stop"] - 0.01}        # quote is through the stop; the position price is not
+    desk.step(_at(120))
+    assert client.closed == ["BTCUSD"] and desk.trades["BTCUSD"]["exit_reason"] == "stop"
