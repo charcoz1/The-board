@@ -24,6 +24,11 @@ once a minute, so they stay tiny. Its setups are chart-based (support / resistan
 bounces, breakouts, pullbacks) at the owner's request and lose money in replay, so they risk 0.025%.
 `core/crypto_study.py` searches variations daily; only a rule that passes train, check AND sealed gets 0.10%.
 
+`DIP_PAPER_TRADING` runs the dip desk (`core/dip_desk.py`): buys short-term dips in 17 index and sector funds
+at the close and holds them a few days at 0.5% risk. It is the only rule here that passed train, check and
+sealed (20 years of daily prices). Its positions are held overnight on purpose; the end-of-day close-out and
+the night desk leave them alone. `NIGHT_NEW_ENTRIES` (default off) pauses the night desk's hand-written setups.
+
 ## How to work here
 
 - Explain results in plain words; the owner is not a programmer.
@@ -51,6 +56,7 @@ bounces, breakouts, pullbacks) at the owner's request and lose money in replay, 
 | Strategy playbook + practice ledger | `core/playbook.py` |
 | 3-year history replay | `core/history_study.py` |
 | Strategy mutator (train / check / sealed) | `core/mutator.py` |
+| Dip desk (daily dip-buying in funds) | `core/dip_desk.py` |
 | Night desk (crypto, extended-hours stocks) | `core/night_desk.py`, rule search in `core/crypto_study.py` |
 | Trend, risk parity, alphas, Kelly, VIX, positioning | `core/quant.py` |
 | API | `dashboard/server.py` |

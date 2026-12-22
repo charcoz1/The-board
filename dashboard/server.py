@@ -297,6 +297,12 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             data["sizing"] = survivor_sizing(orchestrator.playbook.mutations())
         return JSONResponse(content=data)
 
+    @app.get("/api/dip")
+    async def dip_state() -> JSONResponse:
+        """Read-only: the dip desk's rule, today's readings and open positions."""
+        dip = getattr(orchestrator, "dip_desk", None) if orchestrator is not None else None
+        return JSONResponse(content=dip.snapshot() if dip is not None else {"enabled": False})
+
     @app.get("/api/night")
     async def night_state() -> JSONResponse:
         """Read-only: night desk status plus live crypto and night-session stock prices."""

@@ -33,6 +33,7 @@ from core.history_study import run_study
 from core.mutator import live_survivor, run as run_mutator
 from core import quant
 from core.night_desk import NightDesk
+from core.dip_desk import DipDesk
 from core.playbook import PLAYBOOK as _PLAYBOOK, signal_risk
 from core.playbook import PlaybookTracker, build_context, match_playbook, minutes_since_open, session_open_utc
 from core.risk_manager import RiskManager
@@ -77,6 +78,7 @@ class TradingOrchestrator:
         )
         self.quant_report: dict = {"status": "not_run", "symbols": []}
         self.night_desk: NightDesk | None = None
+        self.dip_desk: DipDesk | None = None
         self._engine_cache: dict | None = None
         self._engine_cache_at = 0.0
         self._engine_last: dict = {}
@@ -138,6 +140,9 @@ class TradingOrchestrator:
                 stock_data_client=getattr(self.volume_scanner, "_data_client", None),
             )
             self._night_task = asyncio.create_task(self.night_desk.run(self._stop_event))
+        if self.settings.dip_trading and getattr(self.broker, "_client", None) is not None:
+            self.dip_desk = DipDesk(self.settings, trading_client=self.broker._client, risk_manager=self.risk_manager, ledger=self.playbook)
+            self._dip_task = asyncio.create_task(self.dip_desk.run(self._stop_event))
         if not self.settings.demo_mode:
             self._history_task = asyncio.create_task(self.run_history_study())
 
@@ -824,7 +829,7 @@ class TradingOrchestrator:
         self._eod_flatten_date = today
         if not account.open_positions and not first_call_today:
             return
-        result = await asyncio.to_thread(self.broker.flatten_all, bool(self.settings.night_trading))
+        result = await asyncio.to_thread(self.broker.flatten_all, bool(self.settings.night_trading), set(self.dip_desk.owned) if self.dip_desk else set())
         for agent in ("volume_scanner", "news_catalyst", "tactician", "skeptic"):
             await self.bus.update_agent(
                 agent,

@@ -93,7 +93,7 @@ def _desk(kill=False, bars=None):
     rows = []
     ledger = SimpleNamespace(record_engine_order=lambda **kw: rows.append(kw))
     client = FakeClient()
-    desk = NightDesk(_settings(), trading_client=client, risk_manager=SimpleNamespace(kill_switch_active=kill), ledger=ledger)
+    desk = NightDesk(_settings(night_new_entries=True), trading_client=client, risk_manager=SimpleNamespace(kill_switch_active=kill), ledger=ledger)
     live = bars if bars is not None else _trend_bars()
     desk.crypto_bars = lambda: {"BTC/USD": [dict(b, ts=T0.timestamp() - (len(live) - i) * 300) for i, b in enumerate(live)]}
     desk.stock_bars = lambda symbols, session: {}
@@ -298,3 +298,17 @@ def test_end_of_day_close_out_leaves_crypto_alone():
     broker = AlpacaPaperBroker.__new__(AlpacaPaperBroker)
     broker._client = client
     assert broker.flatten_all(keep_crypto=True) == {"positions": 1, "errors": 0} and closed == ["NVDA"] and cancelled == ["s1"]
+
+
+def test_hand_written_setups_are_paused_by_default_but_open_trades_are_still_managed():
+    assert _settings().night_new_entries is False
+    desk, client, rows = _desk()
+    desk.entries_enabled = False
+    desk.step(T0)
+    assert client.orders == [] and "paused" in desk.charts["BTC/USD"]["see"]
+    c = FakeClient()
+    c.positions["QQQ"] = SimpleNamespace(symbol="QQQ", qty="10", avg_entry_price="600", current_price="600", asset_class="us_equity")
+    other = NightDesk(_settings(), trading_client=c, risk_manager=SimpleNamespace(kill_switch_active=False), ledger=SimpleNamespace(record_engine_order=lambda **kw: None))
+    other.crypto_bars, other.stock_bars = (lambda: {}), (lambda symbols, session: {})
+    other.step(T0)
+    assert "QQQ" not in other.trades                                  # a dip-desk fund is never taken over by the night desk

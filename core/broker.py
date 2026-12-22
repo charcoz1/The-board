@@ -238,7 +238,7 @@ class AlpacaPaperBroker:
             logger.warning("Could not read exit fills from the broker (using last seen price): %s", exc)
         return out
 
-    def flatten_all(self, keep_crypto: bool = False) -> dict[str, int]:
+    def flatten_all(self, keep_crypto: bool = False, keep_symbols: Any = ()) -> dict[str, int]:
         """End-of-day flatten: cancel every working order, then market-close every position.
 
         Day trades never ride overnight; an overnight gap can blow straight through a stop
@@ -246,14 +246,15 @@ class AlpacaPaperBroker:
         """
         if not self._client:
             return {"positions": 0, "errors": 0}
-        if keep_crypto:
-            # Crypto trades 24/7 and belongs to the night desk: close the stock book only.
+        keep = {str(s).upper() for s in keep_symbols or ()}
+        if keep_crypto or keep:
+            # Crypto belongs to the night desk and `keep_symbols` to the dip desk (held overnight on purpose).
             closed = errors = 0
             try:
                 from alpaca.trading.enums import QueryOrderStatus
                 from alpaca.trading.requests import GetOrdersRequest
 
-                is_crypto = lambda x: "crypto" in str(getattr(x, "asset_class", "")).lower() or "/" in str(getattr(x, "symbol", ""))  # noqa: E731
+                is_crypto = lambda x: (keep_crypto and ("crypto" in str(getattr(x, "asset_class", "")).lower() or "/" in str(getattr(x, "symbol", "")))) or str(getattr(x, "symbol", "")).upper() in keep  # noqa: E731
                 for order in self._client.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN)) or []:
                     if not is_crypto(order):
                         self._client.cancel_order_by_id(order.id)

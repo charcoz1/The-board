@@ -27,9 +27,10 @@
       <section class="en-panel"><div class="en-head"><b>Mutation log</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="all" class="on">All</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div></section>
     </div>
     <section class="en-panel en-net"><canvas id="en-canvas" aria-hidden="true"></canvas>
-      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button><button type="button" data-v="charts">Night charts</button></div><span id="en-nethead"></span></div>
+      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button><button type="button" data-v="charts">Night charts</button><button type="button" data-v="dip">Dip desk</button></div><span id="en-nethead"></span></div>
       <div class="en-research" id="en-research" hidden></div>
       <div class="en-charts" id="en-charts" hidden></div>
+      <div class="en-research en-dip" id="en-dip" hidden></div>
       <div id="en-cards"></div>
       <div class="en-legend"><span><i style="background:#ffd60a"></i>locked</span><span><i style="background:#3ddc84"></i>kept</span><span><i style="background:#5a5636"></i>killed</span><span>each dot is one tested rule variation</span></div>
     </section>
@@ -55,7 +56,7 @@
 
   // ---- data
   let data = null, filter = "all", selected = null, quant = null, view = "charts";
-  try { view = ({ research: "research", net: "net" })[localStorage.getItem("deskEngineView")] || "charts"; } catch (e) { /* ignore */ }
+  try { view = ({ research: "research", net: "net", charts: "charts" })[localStorage.getItem("deskEngineView")] || "dip"; } catch (e) { /* ignore */ }
   async function loadQuant() {
     try {
       const r = await fetch("/api/quant", { cache: "no-store" });
@@ -67,7 +68,7 @@
     root.querySelectorAll("#en-views button").forEach((b) => b.classList.toggle("on", b.dataset.v === view));
     node.hidden = view !== "research";
     root.querySelector(".en-net").classList.toggle("research", view !== "net");
-    renderCharts();
+    renderCharts(); renderDip();
     if (view !== "research") return;
     if (!(q.symbols || []).length) { html(node, `<p class="mut" style="padding:1em">Research report is loading (daily prices, VIX and futures positioning). It refreshes every 30 minutes.</p>`); return; }
     const pctCell = (v) => (v == null ? `<td class="mut">–</td>` : `<td class="${cls(v)}">${sgn(v, 1)}%</td>`);
@@ -121,6 +122,28 @@
   }
   const ago = (ts) => { const s = Math.max(0, Date.now() / 1000 - num(ts)); return s < 90 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`; };
   const px = (v) => (num(v) >= 100 ? num(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : num(v) >= 1 ? num(v).toFixed(3) : num(v).toFixed(5));
+  let dip = null;
+  async function loadDip() {
+    try {
+      const r = await fetch("/api/dip", { cache: "no-store" });
+      if (r.ok) { dip = await r.json(); renderDip(); }
+    } catch (e) { /* keep last good */ }
+  }
+  function renderDip() {
+    const node = $("en-dip");
+    node.hidden = view !== "dip";
+    if (view !== "dip") return;
+    const d = dip || {}, bt = d.backtest || {}, rule = d.rule || {}, open = d.open || [], closes = Object.fromEntries((d.table || []).map((r) => [r.symbol, r.close]));
+    if (!d.enabled) { html(node, `<p class="mut" style="padding:1em">${dip ? "The dip desk is off here (it only runs on the paper account)." : "Loading the dip desk."}</p>`); return; }
+    const rows = (d.table || []).map((r) => `<tr class="${/buy|holding/.test(r.state) ? "hot" : ""}"><td><b>${esc(r.symbol)}</b></td><td>${r.close == null ? "" : "$" + num(r.close).toFixed(2)}</td><td class="${num(r.rsi) < num(rule.rsi_buy) ? "up" : ""}">${r.rsi == null ? "" : num(r.rsi).toFixed(0)}</td><td>${r.above_trend == null ? "" : r.above_trend ? "above" : "below"}</td><td>${esc(r.state)}</td></tr>`).join("");
+    const held = open.map((p) => { const now = num(closes[p.symbol]) || num(p.entry), pl = (now - num(p.entry)) * num(p.qty); return `<tr><td><b>${esc(p.symbol)}</b></td><td>${num(p.qty)}</td><td>$${num(p.entry).toFixed(2)}</td><td>$${num(p.stop).toFixed(2)}</td><td>${esc(p.opened)}</td><td class="${cls(pl)}">${sgn(pl, 0)}$</td></tr>`; }).join("");
+    html(node, `<div><h3>TODAY'S READINGS · ${(d.table || []).length} FUNDS</h3>
+      <table class="en-table"><thead><tr><th>Fund</th><th>Price</th><th>RSI(3)</th><th>200-day avg</th><th>Status</th></tr></thead><tbody>${rows || `<tr><td colspan="5">Loading prices.</td></tr>`}</tbody></table>
+      <p class="mut">${esc(d.note || "")}${d.last_action ? " · last: " + esc(d.last_action) : ""}</p></div>
+      <div><h3>THE RULE</h3><p>Buy at the close when a fund's RSI(${num(rule.rsi_n)}) is under ${num(rule.rsi_buy)} and it is above its 200-day average. Sell at the close once it is back above its 5-day average, or after ${num(rule.max_hold_days)} trading days. Stop ${num(rule.stop_atr)} x ATR below the entry, resting at the broker. ${num(rule.risk_pct)}% of the account at risk per trade, at most ${num(rule.max_positions)} funds.</p>
+      <h3>WHY THIS ONE</h3><p>Replayed on ${num(bt.years)} years of daily prices for ${num(bt.funds)} funds: ${num(bt.trades).toLocaleString("en-US")} trades, ${num(bt.win_pct)}% winners, about ${num(bt.per_year_pct)}% a year, worst drop ${num(bt.worst_drop_pct)}%, losing years ${esc(bt.losing_years)}. Average per trade in training ${sgn(bt.train_pct, 2)}%, check ${sgn(bt.check_pct, 2)}%, sealed ${sgn(bt.sealed_pct, 2)}%. Small and steady, not fast. Past results do not guarantee future ones.</p>
+      <h3>HOLDING · ${open.length}</h3>${held ? `<table class="en-table"><thead><tr><th>Fund</th><th>Shares</th><th>Entry</th><th>Stop</th><th>Since</th><th>P&L</th></tr></thead><tbody>${held}</tbody></table>` : `<p class="mut">Nothing held. It trades once a day at 3:51 PM New York time.</p>`}</div>`);
+  }
   function studyLine(st) {
     st = st || {};
     if (st.status === "running" || st.status === "not_run") return "Rule search: replaying 180 days of crypto prices (about 2 minutes).";
@@ -328,7 +351,7 @@
   let stored = null;
   try { stored = localStorage.getItem("deskEngine"); } catch (e) { /* ignore */ }
   setEngine(stored !== "0");
-  load(); loadQuant(); loadNight();
+  load(); loadQuant(); loadNight(); loadDip(); setInterval(loadDip, 60000);
   setInterval(load, 30000); setInterval(loadQuant, 120000); setInterval(loadNight, 10000);
   setInterval(render, 2000);
   requestAnimationFrame(frame);

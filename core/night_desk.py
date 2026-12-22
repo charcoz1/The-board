@@ -29,6 +29,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from core.dip_desk import UNIVERSE as DIP_UNIVERSE
 from core.playbook import NY_TZ
 
 logger = logging.getLogger("trading_desk.night")
@@ -230,6 +231,7 @@ class NightDesk:
         self._crypto_fast: dict[str, list[dict[str, float]]] = {}
         self.charts: dict[str, dict[str, Any]] = {}     # what the desk sees per symbol, for the screen
         self.crypto_study: dict[str, Any] = {"status": "not_run", "locked": []}
+        self.entries_enabled = bool(getattr(settings, "night_new_entries", True))
         self._stock_last: dict[str, dict[str, float]] = {}
         self._prices: tuple[float, list[dict[str, Any]]] = (0.0, [])
         self.status: dict[str, Any] = {"enabled": True, "crypto": "starting", "stocks": "starting", "closed_today": 0, "last_scan": None}
@@ -355,8 +357,8 @@ class NightDesk:
         """After a restart, take over night positions left in the account so their stops are watched again."""
         for key, p in positions.items():
             is_crypto = "crypto" in str(getattr(p, "asset_class", "")).lower()
-            if not is_crypto and session == "regular":
-                continue                                    # day-desk positions keep their broker-side bracket
+            if not is_crypto and (session == "regular" or key in DIP_UNIVERSE):
+                continue                                    # day-desk positions keep their bracket; dip-desk funds are not ours
             qty, entry = float(p.qty), float(p.avg_entry_price)
             sign, pct = (1 if qty >= 0 else -1), (MIN_STOP_PCT["crypto"] if is_crypto else 0.01)
             symbol = next((s for s in CRYPTO_SYMBOLS if _pos_symbol(s) == key), key)
@@ -472,9 +474,12 @@ class NightDesk:
                 price = bars[-1]["close"]
                 near = sorted(levels, key=lambda lv: abs(lv["price"] - price))[:6]
                 self.charts[symbol] = {"see": see, "asset": asset, "levels": [{"price": lv["price"], "touches": lv["touches"]} for lv in near]}
-                if asset == "crypto":
-                    plan = self._rule_plan(symbol, bars) or plan     # a searched rule beats the hand-written setup
-                if not plan:
+                rule_plan = self._rule_plan(symbol, bars) if asset == "crypto" else None
+                if plan and not rule_plan and not self.entries_enabled:
+                    self.charts[symbol]["see"] = f"{see}: not traded (hand-written setups are paused; they lose money in replay)"
+                    continue
+                plan = rule_plan or plan                             # a searched rule beats the hand-written setup
+                if not plan or (asset == "stock" and symbol in DIP_UNIVERSE):
                     continue
                 if time.time() - self.cooldown.get(key, 0.0) < COOLDOWN_SECONDS:
                     self.charts[symbol]["see"] = see + " (cooling down after the last trade)"
@@ -599,7 +604,7 @@ class NightDesk:
         return out
 
     def snapshot(self) -> dict[str, Any]:
-        return {**self.status, "session": stock_session(), "risk_usd_pct": RISK_PCT, "study": self.crypto_study, "open": [
+        return {**self.status, "session": stock_session(), "risk_usd_pct": RISK_PCT, "entries_enabled": self.entries_enabled, "study": self.crypto_study, "open": [
             {k: t[k] for k in ("symbol", "asset", "direction", "qty", "entry", "stop", "target", "state")} for t in self.trades.values()]}
 
     async def run(self, stop_event: asyncio.Event) -> None:

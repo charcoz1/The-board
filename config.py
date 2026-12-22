@@ -111,6 +111,14 @@ class Settings(BaseSettings):
 
     history_study_years: int = Field(default=3, ge=1, le=6, description="Years of 5-minute bars the history study replays")
     history_study_symbols: int = Field(default=12, ge=1, le=40, description="How many watchlist symbols the history study covers")
+    dip_paper_trading: bool = Field(
+        default=True,
+        description="Owner switch: dip desk buys short-term dips in index and sector funds on PAPER and holds them a few days.",
+    )
+    night_new_entries: bool = Field(
+        default=False,
+        description="Night desk opens trades from its hand-written chart setups. Off: they lose money in replay. Rules that pass the search still trade.",
+    )
     night_paper_trading: bool = Field(
         default=True,
         description="Owner switch: night desk trades crypto 24/7 and stocks outside regular hours on PAPER. Never active with real money.",
@@ -128,6 +136,11 @@ class Settings(BaseSettings):
             "Ignored automatically the moment ALPACA_PAPER is false."
         ),
     )
+
+    @property
+    def dip_trading(self) -> bool:
+        """The dip desk exists only on the Alpaca paper account (never demo, never real money)."""
+        return bool(self.dip_paper_trading and self.alpaca_paper and not self.demo_mode)
 
     @property
     def night_trading(self) -> bool:
