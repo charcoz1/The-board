@@ -183,3 +183,47 @@ def test_closed_market_prices_are_labelled_and_the_screen_reads_the_night_feed()
     assert '"source_badge": "LAST CLOSE"' in src and '@app.get("/api/night")' in src
     js = open("dashboard/static/engine.js").read()
     assert "last close · not trading now" in js and 'fetch("/api/night"' in js
+
+
+def _range_bars(n=120, lo=100.0, hi=110.0):
+    """Price swings between a floor and a ceiling, ending with a test of the floor and a strong turn up."""
+    bars, price, step = [], 105.0, -0.5
+    for i in range(n):
+        if price + step < lo or price + step > hi:
+            step = -step
+        o, price = price, price + step
+        bars.append({"ts": 1_800_000_000 + i * 900, "open": o, "high": max(o, price) + 0.05, "low": min(o, price) - 0.05, "close": price, "volume": 5000.0})
+    return bars
+
+
+def test_levels_are_found_at_the_floor_and_ceiling_without_looking_ahead():
+    from core.night_desk import find_levels
+    bars = _range_bars()
+    prices = [lv["price"] for lv in find_levels(bars)]
+    assert any(abs(p - 100.0) < 0.6 for p in prices) and any(abs(p - 110.0) < 0.6 for p in prices)
+    spike = bars + [dict(bars[-1], high=200.0)]
+    assert max(lv["price"] for lv in find_levels(spike)) < 120                      # the newest bars cannot make a level
+
+
+def test_chart_setup_puts_the_stop_beyond_the_level_and_the_target_ahead():
+    from core.night_desk import chart_signal
+    bars = _range_bars()
+    hit = None
+    for i in range(70, len(bars)):
+        plan, see, levels = chart_signal(bars[: i + 1][-100:], bars[: i + 1], asset="stock", allow_short=False)
+        if plan and plan["kind"] == "bounce":
+            hit = plan
+            break
+    assert hit and hit["direction"] == "LONG" and hit["stop"] < 100.0 < hit["entry"] < hit["target"] <= 110.6
+    assert (hit["target"] - hit["entry"]) / hit["risk"] >= 1.5
+    plan, see, _ = chart_signal(bars[:20], bars[:20], asset="crypto", allow_short=False)
+    assert plan is None and "waiting" in see
+
+
+def test_the_screen_gets_candles_levels_and_the_open_trade():
+    desk, client, rows = _desk()
+    desk.step(T0)
+    desk._crypto_fast = {"BTC/USD": _trend_bars()}
+    chart = next(c for c in desk.chart_data() if c["symbol"] == "BTC/USD")
+    assert len(chart["candles"]) == 72 and chart["trade"]["stop"] < chart["trade"]["entry"] < chart["trade"]["target"]
+    assert chart["see"] and 'data-v="charts"' in open("dashboard/static/engine.js").read()

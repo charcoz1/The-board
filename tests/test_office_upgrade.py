@@ -28,7 +28,7 @@ def test_character_roster_and_v10_markup():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     html = client.get("/").text
-    assert "?v=34" in html
+    assert "?v=35" in html
     for name in ("CRAY", "ALEX", "AJ", "AIDEN", "TIM", "ELIJAH"):
         assert name in html
     assert "SOUND MUTED" in html

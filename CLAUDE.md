@@ -20,7 +20,8 @@ Owner-enabled test switches (paper account only, impossible with real money):
 `PAPER_FREE_TRADING` (lifts trade-count limits), `ENGINE_PAPER_TRADING` (engine survivors place paper orders)
 and `NIGHT_PAPER_TRADING` (the night desk: crypto 24/7 and stocks outside regular hours; the owner lifted the
 closed-market gate for paper only). Night trades have no broker-side stop: `core/night_desk.py` watches them
-once a minute, so they always use the 0.10% probe size.
+once a minute, so they always use the 0.10% probe size. Its setups are chart-based (support / resistance
+bounces, breakouts, pullbacks) at the owner's request and lose money in replay; do not raise their size.
 
 ## How to work here
 

@@ -27,8 +27,9 @@
       <section class="en-panel"><div class="en-head"><b>Mutation log</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="all" class="on">All</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div></section>
     </div>
     <section class="en-panel en-net"><canvas id="en-canvas" aria-hidden="true"></canvas>
-      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button></div><span id="en-nethead"></span></div>
+      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button><button type="button" data-v="charts">Night charts</button></div><span id="en-nethead"></span></div>
       <div class="en-research" id="en-research" hidden></div>
+      <div class="en-charts" id="en-charts" hidden></div>
       <div id="en-cards"></div>
       <div class="en-legend"><span><i style="background:#ffd60a"></i>locked</span><span><i style="background:#3ddc84"></i>kept</span><span><i style="background:#5a5636"></i>killed</span><span>each dot is one tested rule variation</span></div>
     </section>
@@ -53,8 +54,8 @@
   if (actions) actions.insertBefore(btn, actions.firstChild);
 
   // ---- data
-  let data = null, filter = "all", selected = null, quant = null, view = "net";
-  try { view = localStorage.getItem("deskEngineView") === "research" ? "research" : "net"; } catch (e) { /* ignore */ }
+  let data = null, filter = "all", selected = null, quant = null, view = "charts";
+  try { view = ({ research: "research", net: "net" })[localStorage.getItem("deskEngineView")] || "charts"; } catch (e) { /* ignore */ }
   async function loadQuant() {
     try {
       const r = await fetch("/api/quant", { cache: "no-store" });
@@ -65,7 +66,8 @@
     const node = $("en-research"), q = quant || {};
     root.querySelectorAll("#en-views button").forEach((b) => b.classList.toggle("on", b.dataset.v === view));
     node.hidden = view !== "research";
-    root.querySelector(".en-net").classList.toggle("research", view === "research");
+    root.querySelector(".en-net").classList.toggle("research", view !== "net");
+    renderCharts();
     if (view !== "research") return;
     if (!(q.symbols || []).length) { html(node, `<p class="mut" style="padding:1em">Research report is loading (daily prices, VIX and futures positioning). It refreshes every 30 minutes.</p>`); return; }
     const pctCell = (v) => (v == null ? `<td class="mut">–</td>` : `<td class="${cls(v)}">${sgn(v, 1)}%</td>`);
@@ -114,11 +116,31 @@
   async function loadNight() {
     try {
       const r = await fetch("/api/night", { cache: "no-store" });
-      if (r.ok) { night = await r.json(); renderTape(); }
+      if (r.ok) { night = await r.json(); renderTape(); renderCharts(); }
     } catch (e) { /* keep last good */ }
   }
   const ago = (ts) => { const s = Math.max(0, Date.now() / 1000 - num(ts)); return s < 90 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`; };
   const px = (v) => (num(v) >= 100 ? num(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : num(v) >= 1 ? num(v).toFixed(3) : num(v).toFixed(5));
+  function renderCharts() {
+    const node = $("en-charts");
+    node.hidden = view !== "charts";
+    if (view !== "charts") return;
+    const n = night || {}, charts = n.charts || [], live = Object.fromEntries((n.prices || []).map((p) => [p.symbol, p.price]));
+    if (!n.enabled) { html(node, `<p class="mut" style="padding:1em">${night ? "The night desk is off here (it only runs on the paper account)." : "Loading the night desk."}</p>`); return; }
+    html(node, charts.map((c) => {
+      const cs = c.candles || [], t = c.trade, W = 300, H = 120, last = live[c.symbol] || (cs.length ? cs[cs.length - 1][4] : 0);
+      if (!cs.length) return `<div class="en-chart"><h4>${esc(c.symbol.replace("/USD", ""))}</h4><p class="mut">Waiting for prices.</p></div>`;
+      let lo = Math.min(...cs.map((k) => k[3]), last), hi = Math.max(...cs.map((k) => k[2]), last);
+      if (t) { lo = Math.min(lo, t.stop, t.target); hi = Math.max(hi, t.stop, t.target); }
+      const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
+      const y = (v) => ((hi - v) / (hi - lo) * H).toFixed(1), bw = (W - 44) / cs.length;
+      const line = (v, k, label) => (v > lo && v < hi ? `<line class="${k}" x1="0" x2="${W - 44}" y1="${y(v)}" y2="${y(v)}"/><text class="${k}" x="${W - 42}" y="${(+y(v) + 3).toFixed(1)}">${label}</text>` : "");
+      const candles = cs.map((k, i) => { const x = (i * bw + bw / 2).toFixed(1), up = k[4] >= k[1]; return `<line class="${up ? "u" : "d"}" x1="${x}" x2="${x}" y1="${y(k[2])}" y2="${y(k[3])}"/><rect class="${up ? "u" : "d"}" x="${(i * bw + bw * 0.18).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" y="${y(Math.max(k[1], k[4]))}" height="${Math.max(0.6, Math.abs(y(k[1]) - y(k[4]))).toFixed(1)}"/>`; }).join("");
+      const levels = (c.levels || []).map((l) => line(l.price, l.price < last ? "sup" : "res", (l.price < last ? "S " : "R ") + px(l.price))).join("");
+      const trade = t ? line(t.entry, "ent", "IN " + px(t.entry)) + line(t.stop, "sl", "SL " + px(t.stop)) + line(t.target, "tp", "TP " + px(t.target)) : "";
+      return `<div class="en-chart${t ? " live" : ""}"><h4>${esc(c.symbol.replace("/USD", ""))} <span>$${px(last)}</span><em>${t ? `${esc(t.direction)} · ${esc(t.kind || "trade")} · ${esc(t.state)}` : "15-min candles"}</em></h4><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${levels}${candles}${trade}${line(last, "now", px(last))}</svg><p>${esc(c.see || "")}</p></div>`;
+    }).join("") + `<p class="en-chartnote">Green dashes: support. Red dashes: resistance (from 1-hour swing highs and lows). When a trade is on: IN entry, SL stop, TP target. Stops are watched by the desk once a minute. In a 60-day replay this setup lost about 0.3R per trade after fees.</p>`);
+  }
   function renderTape() {
     const st = S(), ms = st.market_screen || {}, acct = st.account || {}, pos = acct.open_positions || [];
     const session = String(ms.market_session || acct.market_session || "").toUpperCase();

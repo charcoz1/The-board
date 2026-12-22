@@ -133,3 +133,20 @@ body.engine-on, #engine { --en-mono: ui-monospace, "SF Mono", "JetBrains Mono", 
 .en-kv dd small { display: block; font-size: 0.8em; color: var(--dim); }
 .en-kv b { color: #fff; } .en-kv b.up { color: var(--up); } .en-kv b.dn { color: var(--dn); }
 @media (max-width: 1100px) { .en-research { position: static; grid-template-columns: minmax(0, 1fr); } .en-table { display: block; overflow-x: auto; } }
+
+.en-charts { position: absolute; inset: 2.4em 0 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 0.6em; padding: 0.7em; overflow-y: auto; scrollbar-width: thin; }
+.en-charts[hidden] { display: none; }
+.en-chart { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line, #2a2a20); padding: 0.5em 0.6em; background: rgba(14,14,11,0.7); }
+.en-chart.live { border-color: var(--y); }
+.en-chart h4 { margin: 0 0 0.3em; font: 900 0.9em/1.2 var(--en-mono); display: flex; gap: 0.6em; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.en-chart h4 span { color: var(--y); } .en-chart h4 em { margin-left: auto; font: 400 0.72em var(--en-mono); opacity: 0.6; font-style: normal; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; }
+.en-chart svg { flex: 1 1 auto; min-height: 6em; width: 100%; }
+.en-chart svg line, .en-chart svg rect { vector-effect: non-scaling-stroke; stroke-width: 1; }
+.en-chart svg .u { stroke: var(--up); fill: var(--up); } .en-chart svg .d { stroke: var(--dn); fill: var(--dn); }
+.en-chart svg line.sup { stroke: var(--up); stroke-dasharray: 3 3; opacity: 0.55; } .en-chart svg line.res { stroke: var(--dn); stroke-dasharray: 3 3; opacity: 0.55; }
+.en-chart svg line.now { stroke: #fff; opacity: 0.35; } .en-chart svg line.ent { stroke: var(--y); } .en-chart svg line.sl { stroke: var(--dn); stroke-width: 1.5; } .en-chart svg line.tp { stroke: var(--up); stroke-width: 1.5; }
+.en-chart svg text { font: 5.2px var(--en-mono); stroke: none; fill: #aaa; } .en-chart svg text.sup, .en-chart svg text.tp { fill: var(--up); } .en-chart svg text.res, .en-chart svg text.sl { fill: var(--dn); } .en-chart svg text.ent { fill: var(--y); } .en-chart svg text.now { fill: #fff; }
+.en-chart p { margin: 0.35em 0 0; font: 0.72em/1.3 var(--en-mono); opacity: 0.75; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.en-chartnote { grid-column: 1 / -1; margin: 0; font: 0.7em/1.3 var(--en-mono); opacity: 0.55; }
+.en-net.research .en-charts { display: grid; } .en-net.research .en-charts[hidden] { display: none; }
+@media (max-width: 1100px) { .en-charts { position: static; grid-template-columns: minmax(0, 1fr); } }

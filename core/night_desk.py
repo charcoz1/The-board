@@ -9,12 +9,14 @@ desk keeps every stop and target itself: it checks prices once a minute and clos
 If the desk is down, nothing is watching those stops. That is why every night trade uses the
 small probe size, and why this can never run with real money.
 
-One rule-based setup for both markets: a pullback to the 9-bar average inside a trend.
-Crypto uses 1-hour bars and a stop at least 3% away, because crypto fees (about 0.5% in and out)
-swallow tight stops: replayed on 180 days of real prices this setup still LOST about 0.15R per
-trade after fees, and every faster or tighter version lost more. Stocks use 5-minute bars and
-have not been tested on night data at all. This desk collects evidence at probe size; it is
-not expected to make money.
+Chart-structure setups (`chart_signal`): bounces off support / resistance, breakouts through a
+level, and trend pullbacks. Levels come from 1-hour swing highs and lows for crypto (entries are
+timed on 15-minute bars) and from the 5-minute bars for stocks. The stop sits beyond the level,
+the target is the next level. The owner asked for this so the desk trades often and can be
+watched. Replayed on 60 days of real crypto prices it LOST about 0.3R per trade after fees
+(about 0.5% in and out), roughly 7 trades a day; tighter stops lost more. Stocks have not been
+tested on night data at all. This desk collects evidence at probe size; it is not expected to
+make money.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ MAX_NOTIONAL_PCT = 5.0        # never more than 5% of the account in one night p
 MAX_POSITIONS = 5
 TARGET_R = 2.0
 MAX_HOLD_HOURS = {"crypto": 24.0, "stock": 8.0}
-BAR_MINUTES = {"crypto": 60, "stock": 5}
+BAR_MINUTES = {"crypto": 15, "stock": 5}
 COOLDOWN_SECONDS = 1800
 PENDING_SECONDS = 180         # an unfilled extended-hours order is cancelled after this
 STALE_BAR_MINUTES = 20
@@ -82,6 +84,98 @@ def night_signal(bars: list[dict[str, float]], *, asset: str, allow_short: bool)
                 "note": f"pullback to the 9-bar average in a {'1-hour' if asset == 'crypto' else '5-minute'} {'up' if sign > 0 else 'down'}trend",
             }
     return None
+
+
+def find_levels(bars: list[dict[str, float]], *, wing: int = 3, merge_pct: float = 0.006) -> list[dict[str, float]]:
+    """Support / resistance from confirmed swing highs and lows, merged when within `merge_pct`.
+
+    A swing needs `wing` lower highs (or higher lows) on BOTH sides, so the newest `wing` bars can
+    never create a level: no look-ahead.
+    """
+    pivots: list[float] = []
+    for i in range(wing, len(bars) - wing):
+        window = bars[i - wing: i + wing + 1]
+        if bars[i]["high"] >= max(b["high"] for b in window):
+            pivots.append(bars[i]["high"])
+        if bars[i]["low"] <= min(b["low"] for b in window):
+            pivots.append(bars[i]["low"])
+    levels: list[dict[str, float]] = []
+    for p in sorted(pivots):
+        if levels and p <= levels[-1]["price"] * (1 + merge_pct):
+            last = levels[-1]
+            last["price"] = (last["price"] * last["touches"] + p) / (last["touches"] + 1)
+            last["touches"] += 1
+        else:
+            levels.append({"price": p, "touches": 1})
+    return levels
+
+
+def _rsi(closes: list[float], n: int = 14) -> float:
+    gains = [max(0.0, b - a) for a, b in zip(closes[-n - 1:], closes[-n:])]
+    losses = [max(0.0, a - b) for a, b in zip(closes[-n - 1:], closes[-n:])]
+    return 100.0 if sum(losses) == 0 else 100.0 - 100.0 / (1.0 + sum(gains) / sum(losses))
+
+
+def chart_signal(fast: list[dict[str, float]], slow: list[dict[str, float]], *, asset: str, allow_short: bool) -> tuple[dict[str, Any] | None, str, list[dict[str, float]]]:
+    """Chart-structure setups. Returns (plan or None, what the desk sees, the levels).
+
+    `slow` bars define support and resistance; `fast` bars time the entry.
+      bounce    price tests a level and turns back with a strong bar (momentum was washed out)
+      breakout  price closes through a level it had been held by
+      pullback  a dip to the 9-bar average inside a trend
+    The stop goes beyond the level (never tighter than the fee-aware minimum); the target is the
+    next level that pays at least 1.5 times the risk, else 2 times the risk.
+    """
+    if len(fast) < 60 or len(slow) < 30:
+        return None, "waiting for enough price history", []
+    levels = find_levels(slow)
+    closes = [b["close"] for b in fast]
+    last, prev, price = fast[-1], fast[-2], closes[-1]
+    trs = [max(b["high"] - b["low"], abs(b["high"] - a["close"]), abs(b["low"] - a["close"])) for a, b in zip(fast[-15:], fast[-14:])]
+    atr = sum(trs) / len(trs)
+    if atr <= 0 or price <= 0:
+        return None, "no price movement to measure", levels
+    if asset == "stock":
+        avg_vol = sum(b["volume"] for b in fast[-21:-1]) / 20.0
+        if last["volume"] < max(avg_vol, 1000.0):
+            return None, "too little volume to trust a move", levels
+    min_risk, rsi_now, rsi_low, rsi_high = price * MIN_STOP_PCT[asset], _rsi(closes), min(_rsi(closes[:k]) for k in range(len(closes) - 3, len(closes) + 1)), max(_rsi(closes[:k]) for k in range(len(closes) - 3, len(closes) + 1))
+    below = [lv["price"] for lv in levels if lv["price"] < price]
+    above = [lv["price"] for lv in levels if lv["price"] > price]
+
+    def plan(sign: int, kind: str, anchor: float, note: str) -> dict[str, Any] | None:
+        risk = max(abs(price - (anchor - sign * 0.25 * atr)), min_risk)
+        ahead = sorted(above if sign > 0 else below, key=lambda lv: abs(lv - price))
+        target = next((lv for lv in ahead if abs(lv - price) >= 1.5 * risk), price + sign * 2.0 * risk)
+        if abs(target - price) > 4.0 * risk:
+            target = price + sign * 4.0 * risk
+        return {"direction": "LONG" if sign > 0 else "SHORT", "kind": kind, "entry": price, "risk": risk,
+                "stop": price - sign * risk, "target": target, "note": note}
+
+    for sign in ((1, -1) if allow_short else (1,)):
+        side = below if sign > 0 else above          # the levels price is standing on
+        strong = (price - last["open"]) * sign > 0 and (price - prev["close"]) * sign > 0 and abs(price - last["open"]) >= 0.25 * atr
+        if side:
+            level = max(side) if sign > 0 else min(side)
+            tested = min(b["low"] for b in fast[-3:]) <= level * 1.004 if sign > 0 else max(b["high"] for b in fast[-3:]) >= level * 0.996
+            washed = rsi_low < 42 if sign > 0 else rsi_high > 58
+            if tested and strong and washed:
+                extreme = min(b["low"] for b in fast[-3:]) if sign > 0 else max(b["high"] for b in fast[-3:])
+                word = "support" if sign > 0 else "resistance"
+                return plan(sign, "bounce", min(level, extreme) if sign > 0 else max(level, extreme),
+                            f"bounce off {word} {level:.6g}: tested it and turned with a strong bar"), f"{word} bounce at {level:.6g}", levels
+            # breakout: the level just below (long) was above the previous three closes
+            held = all((b["close"] - level) * sign <= 0 for b in fast[-4:-1])
+            if held and (price - level * (1 + sign * 0.001)) * sign > 0 and strong and (price - level) * sign < 1.5 * atr:
+                word = "resistance" if sign > 0 else "support"
+                return plan(sign, "breakout", level, f"breakout through {word} {level:.6g} after being held by it"), f"breakout through {level:.6g}", levels
+    pull = night_signal(fast, asset=asset, allow_short=allow_short)
+    if pull:
+        sign = 1 if pull["direction"] == "LONG" else -1
+        return plan(sign, "pullback", price - sign * 1.5 * atr, pull["note"]), "trend pullback", levels
+    sup, res = (max(below) if below else None), (min(above) if above else None)
+    where = "between " + " and ".join(x for x in (f"support {sup:.6g}" if sup else "", f"resistance {res:.6g}" if res else "") if x) if (sup or res) else "with no clear levels nearby"
+    return None, f"waiting: price is {where}, RSI {rsi_now:.0f}, no bounce, breakout or pullback yet", levels
 
 
 def size_position(equity: float, price: float, risk: float, *, asset: str) -> float:
@@ -130,6 +224,8 @@ class NightDesk:
         self.cooldown: dict[str, float] = {}
         self._seen_bar: dict[str, float] = {}           # last bar already judged, per symbol
         self._crypto_hist: dict[str, list[dict[str, float]]] = {}
+        self._crypto_fast: dict[str, list[dict[str, float]]] = {}
+        self.charts: dict[str, dict[str, Any]] = {}     # what the desk sees per symbol, for the screen
         self._stock_last: dict[str, dict[str, float]] = {}
         self._prices: tuple[float, list[dict[str, Any]]] = (0.0, [])
         self.status: dict[str, Any] = {"enabled": True, "crypto": "starting", "stocks": "starting", "closed_today": 0, "last_scan": None}
@@ -157,7 +253,11 @@ class NightDesk:
             symbol_or_symbols=list(CRYPTO_SYMBOLS), timeframe=TimeFrame(1, TimeFrameUnit.Hour),
             start=datetime.now(timezone.utc) - timedelta(days=6)))
         self._crypto_hist = {s: self._bars(rows, 3600) for s, rows in res.data.items()}
-        return self._crypto_hist
+        fast = self.crypto_data.get_crypto_bars(CryptoBarsRequest(
+            symbol_or_symbols=list(CRYPTO_SYMBOLS), timeframe=TimeFrame(15, TimeFrameUnit.Minute),
+            start=datetime.now(timezone.utc) - timedelta(hours=40)))
+        self._crypto_fast = {s: self._bars(rows, 900) for s, rows in fast.data.items()}
+        return self._crypto_fast
 
     def stock_bars(self, symbols: list[str], session: str) -> dict[str, list[dict[str, float]]]:
         from alpaca.data.enums import DataFeed
@@ -266,7 +366,7 @@ class NightDesk:
                 if pos is not None:
                     fill, sign = float(pos.avg_entry_price), (1 if t["direction"] == "LONG" else -1)
                     risk = abs(t["entry"] - t["stop"])
-                    t.update(state="open", entry=fill, qty=abs(float(pos.qty)), stop=fill - sign * risk, target=fill + sign * risk * TARGET_R)
+                    t.update(state="open", entry=fill, qty=abs(float(pos.qty)), stop=fill - sign * risk, target=fill + sign * risk * t.get("rr", TARGET_R))
                 elif age > PENDING_SECONDS:
                     self._cancel_symbol_orders(t["symbol"])
                     self._record(t, "unfilled", "entry order did not fill; cancelled")
@@ -333,19 +433,28 @@ class NightDesk:
                 key = _pos_symbol(symbol)
                 if len(self.trades) >= MAX_POSITIONS:
                     return
-                if key in self.trades or key in positions or time.time() - self.cooldown.get(key, 0.0) < COOLDOWN_SECONDS:
-                    continue
                 if not bars or now.timestamp() - bars[-1]["ts"] > (STALE_BAR_MINUTES + 2 * BAR_MINUTES[asset]) * 60:
+                    continue
+                if key in self.trades or key in positions:
+                    self.charts.setdefault(symbol, {})["see"] = "in a trade: watching the stop and target"
                     continue
                 if self._seen_bar.get(key) == bars[-1]["ts"]:
                     continue                                # this bar was already judged
                 self._seen_bar[key] = bars[-1]["ts"]
-                plan = night_signal(bars, asset=asset, allow_short=asset == "stock")
+                slow = (self._crypto_hist.get(symbol) or bars) if asset == "crypto" else bars
+                plan, see, levels = chart_signal(bars[-100:], slow[-120:], asset=asset, allow_short=asset == "stock")
+                price = bars[-1]["close"]
+                near = sorted(levels, key=lambda lv: abs(lv["price"] - price))[:6]
+                self.charts[symbol] = {"see": see, "asset": asset, "levels": [{"price": lv["price"], "touches": lv["touches"]} for lv in near]}
                 if not plan:
+                    continue
+                if time.time() - self.cooldown.get(key, 0.0) < COOLDOWN_SECONDS:
+                    self.charts[symbol]["see"] = see + " (cooling down after the last trade)"
                     continue
                 qty = size_position(equity, plan["entry"], plan["risk"], asset=asset)
                 trade = {"symbol": symbol, "asset": asset, "direction": plan["direction"], "qty": qty, "entry": plan["entry"],
-                         "stop": plan["stop"], "target": plan["target"], "state": "pending", "opened": now.timestamp(), "order_id": None}
+                         "stop": plan["stop"], "target": plan["target"], "rr": abs(plan["target"] - plan["entry"]) / plan["risk"],
+                         "kind": plan["kind"], "state": "pending", "opened": now.timestamp(), "order_id": None}
                 if qty <= 0:
                     self._record(trade, "blocked", "size is zero")
                     continue
@@ -390,6 +499,17 @@ class NightDesk:
                 rows.append({"symbol": sym, "asset": "stock", "price": row["price"], "ts": row["ts"], "session": row["session"]})
         self._prices = (time.time(), rows)
         return rows
+
+    def chart_data(self) -> list[dict[str, Any]]:
+        """Candles, levels and the open trade for each crypto chart on the screen."""
+        out = []
+        for sym in CRYPTO_SYMBOLS:
+            bars, info = self._crypto_fast.get(sym) or [], self.charts.get(sym) or {}
+            t = self.trades.get(_pos_symbol(sym))
+            out.append({"symbol": sym, "see": info.get("see", "waiting for the first scan"), "levels": info.get("levels", []),
+                        "candles": [[b["ts"], b["open"], b["high"], b["low"], b["close"]] for b in bars[-72:]],
+                        "trade": {k: t[k] for k in ("direction", "entry", "stop", "target", "state", "kind") if k in t} if t else None})
+        return out
 
     def snapshot(self) -> dict[str, Any]:
         return {**self.status, "session": stock_session(), "open": [
