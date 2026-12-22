@@ -111,6 +111,10 @@ class Settings(BaseSettings):
 
     history_study_years: int = Field(default=3, ge=1, le=6, description="Years of 5-minute bars the history study replays")
     history_study_symbols: int = Field(default=12, ge=1, le=40, description="How many watchlist symbols the history study covers")
+    night_paper_trading: bool = Field(
+        default=True,
+        description="Owner switch: night desk trades crypto 24/7 and stocks outside regular hours on PAPER. Never active with real money.",
+    )
     engine_paper_trading: bool = Field(
         default=True,
         description="Owner switch: the alpha engine's locked survivors place PAPER orders. Never active with real money.",
@@ -124,6 +128,11 @@ class Settings(BaseSettings):
             "Ignored automatically the moment ALPACA_PAPER is false."
         ),
     )
+
+    @property
+    def night_trading(self) -> bool:
+        """The night desk exists only on the Alpaca paper account (never demo, never real money)."""
+        return bool(self.night_paper_trading and self.alpaca_paper and not self.demo_mode)
 
     @property
     def engine_trading(self) -> bool:

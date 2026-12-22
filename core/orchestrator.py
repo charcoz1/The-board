@@ -32,6 +32,7 @@ from core.learning_engine import LearningEngine
 from core.history_study import run_study
 from core.mutator import live_survivor, run as run_mutator
 from core import quant
+from core.night_desk import NightDesk
 from core.playbook import PLAYBOOK as _PLAYBOOK, signal_risk
 from core.playbook import PlaybookTracker, build_context, match_playbook, minutes_since_open, session_open_utc
 from core.risk_manager import RiskManager
@@ -75,6 +76,7 @@ class TradingOrchestrator:
             demo=settings.demo_mode,
         )
         self.quant_report: dict = {"status": "not_run", "symbols": []}
+        self.night_desk: NightDesk | None = None
         self._engine_cache: dict | None = None
         self._engine_cache_at = 0.0
         self._engine_last: dict = {}
@@ -130,6 +132,12 @@ class TradingOrchestrator:
             await self.bus.push_learning_summary(self.learning.summary())
 
         self._quant_task = asyncio.create_task(self._quant_loop())
+        if self.settings.night_trading and getattr(self.broker, "_client", None) is not None:
+            self.night_desk = NightDesk(
+                self.settings, trading_client=self.broker._client, risk_manager=self.risk_manager, ledger=self.playbook,
+                stock_data_client=getattr(self.volume_scanner, "_data_client", None),
+            )
+            self._night_task = asyncio.create_task(self.night_desk.run(self._stop_event))
         if not self.settings.demo_mode:
             self._history_task = asyncio.create_task(self.run_history_study())
 

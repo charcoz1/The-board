@@ -123,7 +123,8 @@
     }).join("");
     html($("en-tape"), rows || `<p class="mut" style="padding:0.7em">Waiting for prices.</p>`);
     html($("en-acct"), `${st.mode === "DEMO" ? "demo data" : "paper account"} · ${esc(String(ms.market_session || acct.market_session || "").toLowerCase() || "session unknown")}`);
-    html($("en-tapefoot"), `<span>${pos.length} open · paper fills</span><span>today <b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></span>`);
+    const night = (data && data.night) || {};
+    html($("en-tapefoot"), `<span>${pos.length} open · paper fills${night.enabled ? ` · night desk: crypto ${esc(night.crypto || "")} · stocks ${esc(night.stocks || "")}` : ""}</span><span>today <b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></span>`);
   }
   function renderLog() {
     const order = { locked: 0, kept: 1, killed: 2 };
@@ -137,7 +138,7 @@
     if (data && data.study && data.study.status === "running") empty = `History study running: ${(data.study.symbols || []).length} of ${num(data.study.symbols_total)} stocks replayed. The mutator runs right after.`;
     const orders = filter === "killed" ? [] : ((data && data.orders) || []).slice(0, 12).map((o) => `<div class="en-row tx ${esc(o.status)}">
       <span class="id">${esc(String(o.ts).slice(11, 16))}</span><span class="nm">TX · ${esc(o.side.toUpperCase())} ${esc(o.symbol)} ×${num(o.qty)} @ $${num(o.entry).toFixed(2)}</span><span class="tag">${esc(o.status.toUpperCase())}</span>
-      <span class="why">survivor #${num(o.candidate_id)} ${esc(o.name)} · stop $${num(o.stop).toFixed(2)} · target $${num(o.target).toFixed(2)}${o.status !== "placed" && o.note ? ` · ${esc(o.note)}` : ""}</span></div>`).join("");
+      <span class="why">${num(o.candidate_id) ? `survivor #${num(o.candidate_id)} ` : ""}${esc(o.name)} · stop $${num(o.stop).toFixed(2)} · target $${num(o.target).toFixed(2)}${o.note && (o.status !== "placed" || !num(o.candidate_id)) ? ` · ${esc(o.note)}` : ""}</span></div>`).join("");
     html($("en-log"), (orders + rows) || `<p class="mut" style="padding:0.7em">${empty}</p>`);
     const top = Object.entries((data && data.kill_reasons) || {}).sort((a, b) => b[1] - a[1])[0];
     html($("en-logfoot"), `<span>${list.length} shown · paper orders <b class="${data && data.engine_trading ? "up" : "mut"}">${data && data.engine_trading ? "ON" : "OFF"}</b></span><span>${top ? `top kill reason: <b>${esc(top[0].split(" (")[0])}</b> ×${top[1]}` : ""}</span>`);

@@ -17,7 +17,10 @@ from `main` (https://the-board-production-22952572.up.railway.app).
 7. Never ask the owner to paste API keys into chat. Keys live only in Railway.
 
 Owner-enabled test switches (paper account only, impossible with real money):
-`PAPER_FREE_TRADING` (lifts trade-count limits) and `ENGINE_PAPER_TRADING` (engine survivors place paper orders).
+`PAPER_FREE_TRADING` (lifts trade-count limits), `ENGINE_PAPER_TRADING` (engine survivors place paper orders)
+and `NIGHT_PAPER_TRADING` (the night desk: crypto 24/7 and stocks outside regular hours; the owner lifted the
+closed-market gate for paper only). Night trades have no broker-side stop: `core/night_desk.py` watches them
+once a minute, so they always use the 0.10% probe size.
 
 ## How to work here
 
@@ -46,6 +49,7 @@ Owner-enabled test switches (paper account only, impossible with real money):
 | Strategy playbook + practice ledger | `core/playbook.py` |
 | 3-year history replay | `core/history_study.py` |
 | Strategy mutator (train / check / sealed) | `core/mutator.py` |
+| Night desk (crypto, extended-hours stocks) | `core/night_desk.py` |
 | Trend, risk parity, alphas, Kelly, VIX, positioning | `core/quant.py` |
 | API | `dashboard/server.py` |
 | Screens | `dashboard/static/engine.*` (default), `arena.*` (guild hall), `floor.js` etc. (classic) |

@@ -1,0 +1,162 @@
+"""Night desk: paper only, probe size, desk-managed stops."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from config import Settings
+from core.night_desk import MAX_NOTIONAL_PCT, NightDesk, night_signal, size_position, stock_session
+
+
+def _settings(**kw):
+    return Settings(**{**dict(alpaca_api_key="x", alpaca_secret_key="x"), **kw})
+
+
+def _trend_bars(n=80, up=True, pullback=True):
+    """A steady 5-minute trend, a three-bar dip to the 9-bar average, then a turn back."""
+    s, bars, price = (1 if up else -1), [], 100.0
+    for i in range(n):
+        step = 0.12 * s
+        if pullback and n - 4 <= i < n - 1:
+            step = -0.16 * s
+        if pullback and i == n - 1:
+            step = 0.30 * s
+        o, price = price, price + step
+        bars.append({"ts": 1_800_000_000 + i * 300, "open": o, "high": max(o, price) + 0.25, "low": min(o, price) - 0.25, "close": price, "volume": 5000.0})
+    return bars
+
+
+def test_switch_exists_only_on_the_paper_account():
+    assert _settings(alpaca_paper=True).night_trading is True
+    assert _settings(alpaca_paper=False).night_trading is False
+    assert _settings(alpaca_paper=True, demo_mode=True).night_trading is False
+    assert _settings(alpaca_paper=True, night_paper_trading=False).night_trading is False
+
+
+def test_signal_needs_a_trend_a_pullback_and_a_turn():
+    plan = night_signal(_trend_bars(), asset="crypto", allow_short=False)
+    assert plan and plan["direction"] == "LONG" and plan["stop"] < plan["entry"] < plan["target"]
+    assert abs((plan["target"] - plan["entry"]) / (plan["entry"] - plan["stop"]) - 2.0) < 1e-9
+    assert plan["risk"] >= plan["entry"] * 0.03                                    # stop never tighter than 3% on crypto (fees)
+    assert night_signal(_trend_bars(pullback=False), asset="crypto", allow_short=False) is None
+    assert night_signal(_trend_bars(up=False), asset="crypto", allow_short=False) is None      # crypto is long only
+    assert night_signal(_trend_bars(up=False), asset="stock", allow_short=True)["direction"] == "SHORT"
+    dead = [dict(b, volume=50.0) for b in _trend_bars()]
+    assert night_signal(dead, asset="stock", allow_short=True) is None             # no participation, no stock trade
+    assert night_signal(_trend_bars()[:30], asset="crypto", allow_short=False) is None
+
+
+def test_size_is_probe_risk_capped_by_notional():
+    assert size_position(100_000, 100.0, 1.0, asset="stock") == 50.0              # 5% notional cap beats $100 / $1
+    assert size_position(100_000, 100.0, 4.0, asset="stock") == 25.0              # $100 risk / $4
+    q = size_position(100_000, 45_000.0, 1350.0, asset="crypto")
+    assert 0 < q * 45_000.0 <= 100_000 * MAX_NOTIONAL_PCT / 100 and q * 1350.0 <= 100.0 + 1e-6
+    assert size_position(100_000, 100.0, 0.0, asset="stock") == 0.0 and size_position(100, 45_000.0, 1350.0, asset="crypto") == 0.0      # under the $10 minimum
+
+
+def test_stock_sessions_follow_the_new_york_clock():
+    at = lambda d, h, m=0: stock_session(datetime(2026, 12, d, h, m, tzinfo=timezone.utc))  # noqa: E731  (EST = UTC-5)
+    assert at(21, 10) == "pre" and at(21, 15) == "regular" and at(21, 22) == "after"
+    assert at(22, 2) == "overnight" and at(22, 8, 59) == "overnight" and at(22, 9) == "pre"
+    assert at(26, 2) == "closed" and at(26, 15) == "closed" and at(27, 20) == "closed"      # Fri 9pm ET, Saturday, Sunday afternoon
+    assert at(28, 2) == "overnight"                                                           # Sunday 9pm ET
+
+
+class FakeClient:
+    def __init__(self):
+        self.positions, self.orders, self.closed, self.cancelled = {}, [], [], []
+
+    def get_all_positions(self):
+        return list(self.positions.values())
+
+    def get_account(self):
+        return SimpleNamespace(equity="100000")
+
+    def submit_order(self, order_data):
+        self.orders.append(order_data)
+        return SimpleNamespace(id=f"o{len(self.orders)}")
+
+    def close_position(self, symbol):
+        self.closed.append(symbol)
+        self.positions.pop(symbol, None)
+
+    def get_orders(self, req):
+        return [SimpleNamespace(id="open1")]
+
+    def cancel_order_by_id(self, oid):
+        self.cancelled.append(oid)
+
+
+def _desk(kill=False, bars=None):
+    rows = []
+    ledger = SimpleNamespace(record_engine_order=lambda **kw: rows.append(kw))
+    client = FakeClient()
+    desk = NightDesk(_settings(), trading_client=client, risk_manager=SimpleNamespace(kill_switch_active=kill), ledger=ledger)
+    live = bars if bars is not None else _trend_bars()
+    desk.crypto_bars = lambda: {"BTC/USD": [dict(b, ts=T0.timestamp() - (len(live) - i) * 300) for i, b in enumerate(live)]}
+    desk.stock_bars = lambda symbols, session: {}
+    return desk, client, rows
+
+
+T0 = datetime(2026, 12, 26, 15, 0, 30, tzinfo=timezone.utc)      # a Saturday: only crypto is open
+
+
+def _at(seconds):
+    return datetime.fromtimestamp(T0.timestamp() + seconds, tz=timezone.utc)
+
+
+def _pos(price, entry=None, qty="0.05"):
+    return SimpleNamespace(symbol="BTCUSD", qty=qty, avg_entry_price=str(entry or price), current_price=str(price), asset_class="AssetClass.CRYPTO")
+
+
+def test_crypto_trade_is_opened_then_closed_at_its_target_by_the_desk():
+    desk, client, rows = _desk()
+    desk.step(T0)
+    assert len(client.orders) == 1 and client.orders[0].symbol == "BTC/USD" and rows[-1]["status"] == "placed"
+    trade = desk.trades["BTCUSD"]
+    assert trade["state"] == "pending" and desk.status["stocks"].startswith("stock market closed")
+    client.positions["BTCUSD"] = _pos(trade["entry"])
+    desk.step(_at(60))
+    assert desk.trades["BTCUSD"]["state"] == "open" and client.closed == []
+    client.positions["BTCUSD"] = _pos(trade["target"] + 0.01, entry=trade["entry"])
+    desk.step(_at(120))
+    assert client.closed == ["BTCUSD"] and desk.trades["BTCUSD"]["state"] == "closing"
+    desk.step(_at(180))
+    assert "BTCUSD" not in desk.trades and rows[-1]["status"] == "closed" and "target" in rows[-1]["note"]
+    desk.step(_at(360))                                              # same bar and cooling down: no re-entry
+    assert len(client.orders) == 1
+
+
+def test_stop_is_enforced_by_the_desk_and_kill_switch_blocks_entries():
+    desk, client, rows = _desk()
+    desk.step(T0)
+    trade = desk.trades["BTCUSD"]
+    client.positions["BTCUSD"] = _pos(trade["entry"])
+    desk.step(_at(60))
+    client.positions["BTCUSD"] = _pos(trade["stop"] - 0.01, entry=trade["entry"])
+    desk.step(_at(120))
+    assert client.closed == ["BTCUSD"] and desk.trades["BTCUSD"]["exit_reason"] == "stop"
+
+    killed, kclient, _ = _desk(kill=True)
+    killed.step(T0)
+    assert kclient.orders == [] and killed.status["crypto"] == "kill switch on"
+
+
+def test_unfilled_entry_is_cancelled_and_leftover_positions_are_adopted():
+    desk, client, rows = _desk()
+    desk.step(T0)
+    desk.step(_at(240))                                              # never filled
+    assert "BTCUSD" not in desk.trades and client.cancelled == ["open1"] and rows[-1]["status"] == "unfilled"
+
+    again, c2, rows2 = _desk(bars=[])
+    c2.positions["BTCUSD"] = _pos(45_000.0)
+    again.step(T0)
+    t = again.trades["BTCUSD"]
+    assert t["state"] == "open" and t["stop"] < 45_000.0 < t["target"] and rows2[-1]["status"] == "adopted"
+
+
+def test_night_desk_is_wired_behind_its_switch():
+    src = open("core/orchestrator.py").read()
+    assert "if self.settings.night_trading and" in src
+    assert "night_paper_trading" in open("config.py").read()

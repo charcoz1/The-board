@@ -1,0 +1,371 @@
+"""Night desk: paper trading outside regular stock hours.
+
+Owner-enabled (the owner lifted the closed-market gate for the PAPER account only):
+* Crypto, 24/7, long only (spot crypto cannot be shorted at the broker).
+* Stocks in pre-market, after-hours and the overnight session, when the price feed is live.
+
+The broker does not accept stop-loss (bracket) orders in these sessions or for crypto, so this
+desk keeps every stop and target itself: it checks prices once a minute and closes the trade.
+If the desk is down, nothing is watching those stops. That is why every night trade uses the
+small probe size, and why this can never run with real money.
+
+One rule-based setup for both markets: a pullback to the 9-bar average inside a trend.
+Crypto uses 1-hour bars and a stop at least 3% away, because crypto fees (about 0.5% in and out)
+swallow tight stops: replayed on 180 days of real prices this setup still LOST about 0.15R per
+trade after fees, and every faster or tighter version lost more. Stocks use 5-minute bars and
+have not been tested on night data at all. This desk collects evidence at probe size; it is
+not expected to make money.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from core.playbook import NY_TZ
+
+logger = logging.getLogger("trading_desk.night")
+
+CRYPTO_SYMBOLS = ("BTC/USD", "ETH/USD", "SOL/USD", "AVAX/USD", "LINK/USD", "DOGE/USD")
+RISK_PCT = 0.10               # probe size: 0.10% of the account at risk per night trade
+MAX_NOTIONAL_PCT = 5.0        # never more than 5% of the account in one night position
+MAX_POSITIONS = 5
+TARGET_R = 2.0
+MAX_HOLD_HOURS = {"crypto": 24.0, "stock": 8.0}
+BAR_MINUTES = {"crypto": 60, "stock": 5}
+COOLDOWN_SECONDS = 1800
+PENDING_SECONDS = 180         # an unfilled extended-hours order is cancelled after this
+STALE_BAR_MINUTES = 20
+MIN_STOP_PCT = {"crypto": 0.03, "stock": 0.003}
+STOCK_SCAN_SYMBOLS = 12
+
+
+# ---------------------------------------------------------------- pure logic
+def _ema(values: list[float], n: int) -> list[float]:
+    k, out = 2.0 / (n + 1), [values[0]]
+    for v in values[1:]:
+        out.append(out[-1] + k * (v - out[-1]))
+    return out
+
+
+def night_signal(bars: list[dict[str, float]], *, asset: str, allow_short: bool) -> dict[str, Any] | None:
+    """Trend-pullback setup on completed bars (1-hour for crypto, 5-minute for stocks)."""
+    if len(bars) < 60:
+        return None
+    closes = [b["close"] for b in bars]
+    e9, e20, e50 = _ema(closes, 9), _ema(closes, 20), _ema(closes, 50)
+    trs = [max(b["high"] - b["low"], abs(b["high"] - a["close"]), abs(b["low"] - a["close"])) for a, b in zip(bars[-15:], bars[-14:])]
+    atr = sum(trs) / len(trs)
+    last, prev, price = bars[-1], bars[-2], closes[-1]
+    if atr <= 0 or price <= 0:
+        return None
+    if asset == "stock":
+        avg_vol = sum(b["volume"] for b in bars[-21:-1]) / 20.0
+        if last["volume"] < max(avg_vol, 1000.0):        # dead tape: no participation, no trade
+            return None
+    risk = max(1.5 * atr, price * MIN_STOP_PCT[asset])
+    recent, recent_e9 = bars[-3:], e9[-3:]
+    for sign in ((1, -1) if allow_short else (1,)):
+        trend = (e20[-1] - e50[-1]) * sign > 0 and (e20[-1] - e20[-6]) * sign > 0
+        touched = any((b["low"] <= e * 1.0005) if sign > 0 else (b["high"] >= e * 0.9995) for b, e in zip(recent, recent_e9))
+        held = all((b["close"] - e50[-1]) * sign > 0 for b in recent)
+        turned = (price - e9[-1]) * sign > 0 and (price - last["open"]) * sign > 0 and (price - prev["close"]) * sign > 0
+        extended = (price - e20[-1]) * sign / atr > 2.5
+        if trend and touched and held and turned and not extended:
+            return {
+                "direction": "LONG" if sign > 0 else "SHORT", "entry": price, "risk": risk,
+                "stop": price - sign * risk, "target": price + sign * risk * TARGET_R,
+                "note": f"pullback to the 9-bar average in a {'1-hour' if asset == 'crypto' else '5-minute'} {'up' if sign > 0 else 'down'}trend",
+            }
+    return None
+
+
+def size_position(equity: float, price: float, risk: float, *, asset: str) -> float:
+    """Units to trade: probe risk, capped by notional. Whole shares for stocks."""
+    if equity <= 0 or price <= 0 or risk <= 0:
+        return 0.0
+    qty = min(equity * RISK_PCT / 100.0 / risk, equity * MAX_NOTIONAL_PCT / 100.0 / price)
+    if asset == "stock":
+        return float(math.floor(qty))
+    qty = math.floor(qty * 1e6) / 1e6
+    return qty if qty * price >= 10.0 else 0.0
+
+
+def stock_session(now: datetime | None = None) -> str:
+    """pre | regular | after | overnight | closed, by New York clock (holidays are left to the broker)."""
+    ny = (now or datetime.now(timezone.utc)).astimezone(NY_TZ)
+    wd, m = ny.weekday(), ny.hour * 60 + ny.minute
+    if wd == 5 or (wd == 6 and m < 20 * 60) or (wd == 4 and m >= 20 * 60):
+        return "closed"
+    if wd == 6:
+        return "overnight"
+    if m < 4 * 60 or m >= 20 * 60:
+        return "overnight"
+    if m < 9 * 60 + 30:
+        return "pre"
+    if m < 16 * 60:
+        return "regular"
+    return "after"
+
+
+def _pos_symbol(symbol: str) -> str:
+    return symbol.replace("/", "").upper()
+
+
+# ---------------------------------------------------------------- the desk
+class NightDesk:
+    def __init__(self, settings: Any, *, trading_client: Any, risk_manager: Any, ledger: Any,
+                 stock_data_client: Any = None, crypto_data_client: Any = None) -> None:
+        self.settings = settings
+        self.client = trading_client
+        self.risk_manager = risk_manager
+        self.ledger = ledger
+        self.stock_data = stock_data_client
+        self.crypto_data = crypto_data_client
+        self.trades: dict[str, dict[str, Any]] = {}     # keyed by position symbol (BTCUSD, NVDA)
+        self.cooldown: dict[str, float] = {}
+        self._seen_bar: dict[str, float] = {}           # last bar already judged, per symbol
+        self.status: dict[str, Any] = {"enabled": True, "crypto": "starting", "stocks": "starting", "closed_today": 0, "last_scan": None}
+        self._adopted = False
+        self._last_scan_slot = -1
+
+    # -- data -----------------------------------------------------------
+    def _bars(self, rows: Any, bar_seconds: int = 300) -> list[dict[str, float]]:
+        out = [{"ts": r.timestamp.timestamp(), "open": float(r.open), "high": float(r.high), "low": float(r.low),
+                "close": float(r.close), "volume": float(r.volume)} for r in rows or []]
+        now = time.time()
+        while out and out[-1]["ts"] + bar_seconds > now:  # drop the bar that is still forming
+            out.pop()
+        return out
+
+    def crypto_bars(self) -> dict[str, list[dict[str, float]]]:
+        from alpaca.data.requests import CryptoBarsRequest
+        from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+
+        if self.crypto_data is None:
+            from alpaca.data.historical import CryptoHistoricalDataClient
+
+            self.crypto_data = CryptoHistoricalDataClient()
+        res = self.crypto_data.get_crypto_bars(CryptoBarsRequest(
+            symbol_or_symbols=list(CRYPTO_SYMBOLS), timeframe=TimeFrame(1, TimeFrameUnit.Hour),
+            start=datetime.now(timezone.utc) - timedelta(days=6)))
+        return {s: self._bars(rows, 3600) for s, rows in res.data.items()}
+
+    def stock_bars(self, symbols: list[str], session: str) -> dict[str, list[dict[str, float]]]:
+        from alpaca.data.enums import DataFeed
+        from alpaca.data.requests import StockBarsRequest
+        from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+
+        if self.stock_data is None:
+            return {}
+        feeds = ("OVERNIGHT", "BOATS", "IEX") if session == "overnight" else ("IEX",)
+        for name in feeds:
+            feed = getattr(DataFeed, name, None)
+            if feed is None:
+                continue
+            try:
+                res = self.stock_data.get_stock_bars(StockBarsRequest(
+                    symbol_or_symbols=symbols, timeframe=TimeFrame(5, TimeFrameUnit.Minute),
+                    start=datetime.now(timezone.utc) - timedelta(hours=10), feed=feed))
+            except Exception as exc:
+                logger.debug("night stock bars via %s failed: %s", name, exc)
+                continue
+            out = {s: self._bars(rows) for s, rows in res.data.items()}
+            fresh = {s: b for s, b in out.items() if b and time.time() - b[-1]["ts"] < (STALE_BAR_MINUTES + 5) * 60}
+            if fresh:
+                return fresh
+        return {}
+
+    # -- broker ---------------------------------------------------------
+    def _record(self, trade: dict[str, Any], status: str, note: str = "") -> None:
+        try:
+            self.ledger.record_engine_order(
+                candidate_id=0, name=f"Night {trade['asset']}", symbol=trade["symbol"], side="buy" if trade["direction"] == "LONG" else "sell",
+                qty=max(1, int(round(trade["qty"]))) if trade["asset"] == "stock" else int(trade["qty"]), entry=trade["entry"], stop=trade["stop"],
+                target=trade["target"], status=status, note=(f"qty {trade['qty']:g} · " if trade["asset"] == "crypto" else "") + note)
+        except Exception as exc:
+            logger.warning("night ledger write failed: %s", exc)
+
+    def _submit_entry(self, trade: dict[str, Any], extended: bool) -> Any:
+        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.requests import LimitOrderRequest, MarketOrderRequest
+
+        side = OrderSide.BUY if trade["direction"] == "LONG" else OrderSide.SELL
+        if trade["asset"] == "crypto":
+            return self.client.submit_order(order_data=MarketOrderRequest(
+                symbol=trade["symbol"], qty=trade["qty"], side=side, time_in_force=TimeInForce.GTC))
+        sign = 1 if trade["direction"] == "LONG" else -1
+        return self.client.submit_order(order_data=LimitOrderRequest(
+            symbol=trade["symbol"], qty=int(trade["qty"]), side=side, time_in_force=TimeInForce.DAY,
+            limit_price=round(trade["entry"] * (1 + sign * 0.001), 2), extended_hours=extended))
+
+    def _submit_exit(self, key: str, trade: dict[str, Any], price: float, session: str) -> None:
+        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.requests import LimitOrderRequest
+
+        if trade["asset"] == "crypto" or session == "regular":
+            self.client.close_position(key)
+            return
+        sign = 1 if trade["direction"] == "LONG" else -1
+        self.client.submit_order(order_data=LimitOrderRequest(
+            symbol=trade["symbol"], qty=int(trade["qty"]), side=OrderSide.SELL if sign > 0 else OrderSide.BUY,
+            time_in_force=TimeInForce.DAY, limit_price=round(price * (1 - sign * 0.003), 2), extended_hours=True))
+
+    def _cancel_symbol_orders(self, symbol: str) -> None:
+        from alpaca.trading.enums import QueryOrderStatus
+        from alpaca.trading.requests import GetOrdersRequest
+
+        for order in self.client.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[symbol])) or []:
+            try:
+                self.client.cancel_order_by_id(order.id)
+            except Exception as exc:
+                logger.debug("night cancel failed: %s", exc)
+
+    # -- one pass -------------------------------------------------------
+    def step(self, now: datetime | None = None) -> None:
+        """Manage open night trades, then look for new ones. Synchronous; run in a thread."""
+        now = now or datetime.now(timezone.utc)
+        session = stock_session(now)
+        positions = {str(p.symbol).upper(): p for p in self.client.get_all_positions() or []}
+        if not self._adopted:
+            self._adopt(positions, session, now)
+            self._adopted = True
+        self._manage(positions, session, now)
+        slot = int(now.timestamp() // 300)
+        if slot != self._last_scan_slot and now.timestamp() % 300 >= 20:     # once per 5-minute bar, after it closes
+            self._last_scan_slot = slot
+            self._scan(positions, session, now)
+
+    def _adopt(self, positions: dict[str, Any], session: str, now: datetime) -> None:
+        """After a restart, take over night positions left in the account so their stops are watched again."""
+        for key, p in positions.items():
+            is_crypto = "crypto" in str(getattr(p, "asset_class", "")).lower()
+            if not is_crypto and session == "regular":
+                continue                                    # day-desk positions keep their broker-side bracket
+            qty, entry = float(p.qty), float(p.avg_entry_price)
+            sign, pct = (1 if qty >= 0 else -1), (0.015 if is_crypto else 0.01)
+            symbol = next((s for s in CRYPTO_SYMBOLS if _pos_symbol(s) == key), key)
+            self.trades[key] = {"symbol": symbol, "asset": "crypto" if is_crypto else "stock", "direction": "LONG" if sign > 0 else "SHORT",
+                                "qty": abs(qty), "entry": entry, "stop": entry * (1 - sign * pct), "target": entry * (1 + sign * pct * TARGET_R),
+                                "state": "open", "opened": now.timestamp(), "order_id": None}
+            self._record(self.trades[key], "adopted", "found after a restart; default stop and target applied")
+
+    def _manage(self, positions: dict[str, Any], session: str, now: datetime) -> None:
+        for key, t in list(self.trades.items()):
+            pos, age = positions.get(key), now.timestamp() - t["opened"]
+            if t["state"] == "pending":
+                if pos is not None:
+                    fill, sign = float(pos.avg_entry_price), (1 if t["direction"] == "LONG" else -1)
+                    risk = abs(t["entry"] - t["stop"])
+                    t.update(state="open", entry=fill, qty=abs(float(pos.qty)), stop=fill - sign * risk, target=fill + sign * risk * TARGET_R)
+                elif age > PENDING_SECONDS:
+                    self._cancel_symbol_orders(t["symbol"])
+                    self._record(t, "unfilled", "entry order did not fill; cancelled")
+                    del self.trades[key]
+                continue
+            if pos is None:                                  # closed by us (exit filled) or by the end-of-day flatten
+                self._finish(key, t, t.get("exit_price") or t["entry"], t.get("exit_reason") or "closed outside the night desk")
+                continue
+            price, sign = float(pos.current_price), (1 if t["direction"] == "LONG" else -1)
+            if t["state"] == "closing":
+                if now.timestamp() - t["closing_at"] > PENDING_SECONDS:      # exit limit did not fill: re-price it
+                    self._cancel_symbol_orders(t["symbol"])
+                    t["state"] = "open"
+                else:
+                    continue
+            reason = None
+            if (price - t["stop"]) * sign <= 0:
+                reason = "stop"
+            elif (price - t["target"]) * sign >= 0:
+                reason = "target"
+            elif age > MAX_HOLD_HOURS[t["asset"]] * 3600:
+                reason = "time"
+            if reason:
+                try:
+                    self._submit_exit(key, t, price, session)
+                    t.update(state="closing", closing_at=now.timestamp(), exit_price=price, exit_reason=reason)
+                except Exception as exc:
+                    logger.warning("night exit failed for %s: %s", key, exc)
+                    self._record(t, "exit_failed", str(exc)[:200])
+
+    def _finish(self, key: str, t: dict[str, Any], exit_price: float, reason: str) -> None:
+        sign = 1 if t["direction"] == "LONG" else -1
+        pnl = (exit_price - t["entry"]) * sign * t["qty"]
+        risk = abs(t["entry"] - t["stop"]) or 1e-9
+        self._record(t, "closed", f"{reason} at {exit_price:.4g} · {pnl:+.2f}$ · {(exit_price - t['entry']) * sign / risk:+.2f}R")
+        self.status["closed_today"] = int(self.status.get("closed_today", 0)) + 1
+        self.cooldown[key] = time.time()
+        del self.trades[key]
+
+    def _scan(self, positions: dict[str, Any], session: str, now: datetime) -> None:
+        self.status["last_scan"] = now.isoformat()
+        if self.risk_manager.kill_switch_active:
+            self.status.update(crypto="kill switch on", stocks="kill switch on")
+            return
+        universes: list[tuple[str, dict[str, list[dict[str, float]]]]] = []
+        try:
+            universes.append(("crypto", self.crypto_bars()))
+            self.status["crypto"] = "trading 24/7"
+        except Exception as exc:
+            self.status["crypto"] = f"no price data ({str(exc)[:80]})"
+        if session in ("pre", "after", "overnight"):
+            try:
+                symbols = list(self.settings.watchlist_symbols)[:STOCK_SCAN_SYMBOLS]
+                bars = self.stock_bars(symbols, session)
+                universes.append(("stock", bars))
+                self.status["stocks"] = f"{session} session · live prices for {len(bars)} of {len(symbols)} stocks" if bars else f"{session} session · no live prices on this data plan"
+            except Exception as exc:
+                self.status["stocks"] = f"{session} session · no price data ({str(exc)[:80]})"
+        else:
+            self.status["stocks"] = "regular hours: the day desk is trading" if session == "regular" else "stock market closed (weekend)"
+        equity = float(self.client.get_account().equity)
+        for asset, universe in universes:
+            for symbol, bars in universe.items():
+                key = _pos_symbol(symbol)
+                if len(self.trades) >= MAX_POSITIONS:
+                    return
+                if key in self.trades or key in positions or time.time() - self.cooldown.get(key, 0.0) < COOLDOWN_SECONDS:
+                    continue
+                if not bars or now.timestamp() - bars[-1]["ts"] > (STALE_BAR_MINUTES + 2 * BAR_MINUTES[asset]) * 60:
+                    continue
+                if self._seen_bar.get(key) == bars[-1]["ts"]:
+                    continue                                # this bar was already judged
+                self._seen_bar[key] = bars[-1]["ts"]
+                plan = night_signal(bars, asset=asset, allow_short=asset == "stock")
+                if not plan:
+                    continue
+                qty = size_position(equity, plan["entry"], plan["risk"], asset=asset)
+                trade = {"symbol": symbol, "asset": asset, "direction": plan["direction"], "qty": qty, "entry": plan["entry"],
+                         "stop": plan["stop"], "target": plan["target"], "state": "pending", "opened": now.timestamp(), "order_id": None}
+                if qty <= 0:
+                    self._record(trade, "blocked", "size is zero")
+                    continue
+                try:
+                    order = self._submit_entry(trade, extended=True)
+                    trade["order_id"] = str(getattr(order, "id", ""))
+                    self.trades[key] = trade
+                    self._record(trade, "placed", plan["note"])
+                    logger.info("NIGHT paper order: %s %s x%s", plan["direction"], symbol, qty)
+                except Exception as exc:
+                    self.cooldown[key] = time.time()
+                    self._record(trade, "rejected", str(exc)[:220])
+
+    def snapshot(self) -> dict[str, Any]:
+        return {**self.status, "session": stock_session(), "open": [
+            {k: t[k] for k in ("symbol", "asset", "direction", "qty", "entry", "stop", "target", "state")} for t in self.trades.values()]}
+
+    async def run(self, stop_event: asyncio.Event) -> None:
+        logger.warning("NIGHT DESK ON (paper account only): crypto 24/7 and stocks outside regular hours, probe size, desk-managed stops")
+        while not stop_event.is_set():
+            try:
+                await asyncio.to_thread(self.step)
+            except Exception as exc:
+                logger.warning("night desk pass failed: %s", exc)
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=60)
+            except asyncio.TimeoutError:
+                pass
