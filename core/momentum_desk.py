@@ -21,6 +21,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from core.activity import ACTIVITY
 from core.history_study import _sessions
 from core.momentum_study import LOOKBACK_DAYS
 from core.playbook import NY_TZ
@@ -194,12 +195,14 @@ class MomentumDesk:
             self._exit(price, "back inside the noise area")
         if self.side:
             self.status["note"] = f"holding {'long' if self.side > 0 else 'short'}"
+            ACTIVITY.log("momentum", f"{ny.strftime('%H:%M')} check: QQQ ${price:,.2f} is still {'above' if self.side > 0 else 'below'} the noise area (${lower:,.2f} to ${upper:,.2f}): staying {'long' if self.side > 0 else 'short'}", symbol=SYMBOL)
             return
         if pos is not None and self._position() is not None:
             self.status["note"] = "another desk holds QQQ: standing aside"
             return
         if not study_allows(self._study()):
             self.status["note"] = "not trading: the 3-year test does not currently keep this method on QQQ"
+            ACTIVITY.log("momentum", f"{ny.strftime('%H:%M')} check: QQQ ${price:,.2f} · not trading, the 3-year test is not finished or no longer passes", symbol=SYMBOL)
             return
         if self.risk_manager.kill_switch_active:
             self.status["note"] = "kill switch on"
@@ -209,6 +212,7 @@ class MomentumDesk:
         elif price < lower:
             self._enter(-1, price, f"below the noise area ({lower:.2f}) at {ny.strftime('%H:%M')}")
         self.status["note"] = f"holding {'long' if self.side > 0 else 'short'}" if self.side else "inside the noise area: flat"
+        ACTIVITY.log("momentum", f"{ny.strftime('%H:%M')} check: QQQ ${price:,.2f} · noise area ${lower:,.2f} to ${upper:,.2f} · {self.status['note']}", symbol=SYMBOL)
 
     def snapshot(self) -> dict[str, Any]:
         return {"enabled": True, "symbol": SYMBOL, "side": self.side, "entry": self.entry, "allowed": study_allows(self._study()), **self.status}

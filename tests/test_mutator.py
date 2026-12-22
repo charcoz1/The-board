@@ -79,7 +79,7 @@ def test_mutations_are_stored_and_the_engine_screen_is_read_only(tmp_path):
     tracker.save_mutations({"status": "done", "tested": 500})
     assert tracker.mutations()["tested"] == 500
     js = open("dashboard/static/engine.js").read()
-    assert js.count("fetch(") == 4 and "/api/dip" in js and "/api/playbook/mutations" in js and "/api/quant" in js and "/api/night" in js
+    assert js.count("fetch(") == 5 and "/api/dip" in js and "/api/activity" in js and "/api/playbook/mutations" in js and "/api/quant" in js and "/api/night" in js
     for banned in ("POST", "kill-switch", "/api/kill", "/approve", "WebSocket", "/history/run"):
         assert banned not in js
     html = open("dashboard/static/index.html").read()

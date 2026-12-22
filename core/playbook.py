@@ -678,6 +678,12 @@ class PlaybookTracker:
             )
 
     def record_engine_order(self, **row: Any) -> None:
+        try:
+            from core.activity import ACTIVITY
+
+            ACTIVITY.order(row)
+        except Exception:
+            pass
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO engine_orders(ts, candidate_id, name, symbol, side, qty, entry, stop, target, status, note) "

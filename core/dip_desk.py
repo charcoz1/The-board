@@ -29,6 +29,7 @@ import time
 from datetime import date, datetime, timezone
 from typing import Any, Callable
 
+from core.activity import ACTIVITY
 from core.playbook import NY_TZ
 
 logger = logging.getLogger("dip_desk")
@@ -127,6 +128,17 @@ class DipDesk:
                 time.sleep(0.15)
         self.table = table
         self.status["last_refresh"] = time.time()
+        buys = [r["symbol"] for r in table if r["state"] == "buy signal"]
+        near = sorted((r for r in table if r.get("rsi") is not None and r.get("above_trend") and r["state"] == "waiting"), key=lambda r: r["rsi"])[:3]
+        closest = ", ".join("%s RSI %.0f" % (r["symbol"], r["rsi"]) for r in near)
+        line = "Checked %d funds: %d buy signal%s" % (len(table), len(buys), "" if len(buys) == 1 else "s")
+        if buys:
+            line += " (" + ", ".join(buys) + ")"
+        elif closest:
+            line += " · closest: " + closest
+        if self.owned:
+            line += " · holding " + ", ".join(self.owned)
+        ACTIVITY.log("dip", line)
         return readings
 
     # -- broker ---------------------------------------------------------
@@ -265,6 +277,7 @@ class DipDesk:
             if symbol in self.owned:
                 self.owned[symbol]["fresh_order"] = time.time()
                 bought += 1
+        ACTIVITY.log("dip", f"3:51 PM trade window: bought {bought}, sold {sold}; {len(readings)} of {len(UNIVERSE)} funds had fresh prices", kind="decision")
         self.status.update(note="traded for today", last_action=f"{today.isoformat()}: bought {bought}, sold {sold}, {len(readings)} of {len(UNIVERSE)} funds had fresh prices")
 
     def snapshot(self) -> dict[str, Any]:

@@ -28,7 +28,8 @@
       <section class="en-panel"><div class="en-head"><b>Mutation log</b><div class="en-tabs" id="en-tabs"><button type="button" data-f="all" class="on">All</button><button type="button" data-f="kept">Kept</button><button type="button" data-f="killed">Killed</button></div></div><div class="en-body" id="en-log"></div><div class="en-foot" id="en-logfoot"></div></section>
     </div>
     <section class="en-panel en-net"><canvas id="en-canvas" aria-hidden="true"></canvas>
-      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button><button type="button" data-v="charts">Night charts</button><button type="button" data-v="dip">Dip desk</button></div><span id="en-nethead"></span></div>
+      <div class="en-head" style="position:relative;background:rgba(14,14,11,0.85)"><div class="en-tabs" id="en-views"><button type="button" data-v="feed">Live feed</button><button type="button" data-v="net" class="on">Mutation network</button><button type="button" data-v="research">Research desk</button><button type="button" data-v="charts">Night charts</button><button type="button" data-v="dip">Dip desk</button></div><span id="en-nethead"></span></div>
+      <div class="en-feed" id="en-feed" hidden><div class="en-feedmain"><div class="en-feedhead"><div class="en-tabs" id="en-feedtabs"><button type="button" data-k="all" class="on">Everything</button><button type="button" data-k="bots">The six bots</button><button type="button" data-k="desks">Desks</button><button type="button" data-k="orders">Orders only</button></div><span id="en-feedcount"></span></div><div class="en-feedlist" id="en-feedlist" aria-live="polite"></div></div><div class="en-now" id="en-now"></div></div>
       <div class="en-research" id="en-research" hidden></div>
       <div class="en-charts" id="en-charts" hidden></div>
       <div class="en-research en-dip" id="en-dip" hidden></div>
@@ -56,8 +57,8 @@
   if (actions) actions.insertBefore(btn, actions.firstChild);
 
   // ---- data
-  let data = null, filter = "all", selected = null, quant = null, view = "charts";
-  try { view = ({ research: "research", net: "net", charts: "charts" })[localStorage.getItem("deskEngineView")] || "dip"; } catch (e) { /* ignore */ }
+  let data = null, filter = "all", selected = null, quant = null, view = "feed";
+  try { view = ({ research: "research", net: "net", charts: "charts", dip: "dip" })[localStorage.getItem("deskEngineView")] || "feed"; } catch (e) { /* ignore */ }
   async function loadQuant() {
     try {
       const r = await fetch("/api/quant", { cache: "no-store" });
@@ -69,7 +70,7 @@
     root.querySelectorAll("#en-views button").forEach((b) => b.classList.toggle("on", b.dataset.v === view));
     node.hidden = view !== "research";
     root.querySelector(".en-net").classList.toggle("research", view !== "net");
-    renderCharts(); renderDip();
+    renderCharts(); renderDip(); renderFeed(true);
     if (view !== "research") return;
     if (!(q.symbols || []).length) { html(node, `<p class="mut" style="padding:1em">Research report is loading (daily prices, VIX and futures positioning). It refreshes every 30 minutes.</p>`); return; }
     const pctCell = (v) => (v == null ? `<td class="mut">–</td>` : `<td class="${cls(v)}">${sgn(v, 1)}%</td>`);
@@ -254,6 +255,46 @@
     const gate = `<div class="en-card c4 gate"><h3><i>!</i><span>Hard-coded risk gate</span></h3><p>Max 1% of the account at risk per trade. Kill switch ${st.kill_switch ? "TRIPPED" : "armed"}. Paper money only. The engine cannot change any of this.</p><div class="verdict mut">${data && data.engine_trading ? "Survivors place paper orders only. Real money needs your say-so." : "Survivors are not placing orders here."}</div></div>`;
     html($("en-cards"), card(show[0], "c1", 1) + card(show[1], "c2", 2) + (sel && show[2] === sel && !L.includes(sel) ? card(sel, "c3", sel.id).replace("en-card c3", "en-card c3 inspect") : card(show[2], "c3", 3)) + gate);
   }
+  // ---- live feed: every line the bots and desks write, newest first (display only)
+  const WHO = { aiden: "#e8b923", cray: "#ff6b76", alex: "#b98cf0", aj: "#6aa8ff", tim: "#3ddc84", elijah: "#ff9d4d", momentum: "#ffd60a", dip: "#7fe3d0", night: "#9aa7ff", engine: "#ffd60a", research: "#b9b38a", system: "#8a8566" };
+  const BOTS = ["aiden", "cray", "alex", "aj", "tim", "elijah"], DESKS = ["momentum", "dip", "night", "engine", "research"];
+  let feed = [], feedLast = 0, feedLatest = {}, feedActors = {}, feedKind = "all", feedBusy = false, feedDrawn = -1;
+  async function loadFeed() {
+    if (feedBusy || document.hidden) return;
+    feedBusy = true;
+    try {
+      const r = await fetch("/api/activity?after=" + feedLast, { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        if (num(j.last) < feedLast) { feed = []; feedLast = 0; }           // the desk restarted: start the feed again
+        else { feed = feed.concat(j.items || []).slice(-400); feedLast = num(j.last); feedLatest = j.latest || {}; feedActors = j.actors || {}; }
+        renderFeed(false);
+      }
+    } catch (e) { /* keep last good */ }
+    feedBusy = false;
+  }
+  const clock = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("en-US", { hour12: false, timeZone: "America/New_York" }); };
+  const since = (iso) => { const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000); return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)}h ago`; };
+  function renderFeed(force) {
+    const node = $("en-feed");
+    node.hidden = view !== "feed";
+    if (view !== "feed") return;
+    const st = S(), agents = st.agents || {}, busyState = { aiden: agents.volume_scanner, cray: agents.news_catalyst, aj: agents.tactician, elijah: agents.skeptic };
+    html($("en-now"), `<h3>RIGHT NOW</h3>` + BOTS.concat(["momentum", "dip", "night"]).map((k) => {
+      const a = feedActors[k] || {}, last = feedLatest[k], stt = String((busyState[k] || {}).state || "").toUpperCase();
+      const fresh = last && Date.now() - new Date(last.ts).getTime() < 120000, on = (stt && stt !== "IDLE") || fresh;
+      return `<div class="en-who${on ? " on" : ""}" style="--c:${WHO[k]}"><div><b>${esc(a.name || k)}</b><small>${esc(a.role || "")}</small><i>${stt && stt !== "IDLE" ? esc(stt) : fresh ? "ACTIVE" : "QUIET"}</i></div><p>${last ? esc(last.text) : "Nothing yet since the last restart."}</p><time>${last ? since(last.ts) : ""}</time></div>`;
+    }).join(""));
+    if (!force && feedDrawn === feedLast + ":" + feedKind) return;         // nothing new: leave the list (and your scroll) alone
+    feedDrawn = feedLast + ":" + feedKind;
+    const want = (i) => feedKind === "all" || (feedKind === "bots" && BOTS.includes(i.actor)) || (feedKind === "desks" && DESKS.includes(i.actor)) || (feedKind === "orders" && i.kind === "order");
+    const list = feed.filter(want).slice(-160).reverse();
+    const box = $("en-feedlist"), keep = box.scrollTop;
+    html(box, list.map((i) => `<div class="en-fi ${esc(i.kind)}" style="--c:${WHO[i.actor] || "#aaa"}"><time>${clock(i.ts)}</time><b>${esc(i.name)}<small>${esc(i.role)}</small></b><p>${esc(i.text)}</p></div>`).join("")
+      || `<p class="mut" style="padding:1em">${feed.length ? "Nothing of this kind yet." : "Waiting for the first line. Bots write here every time they scan, read, plan, check risk, decide or place an order."}</p>`);
+    box.scrollTop = keep;
+    html($("en-feedcount"), `${list.length} line${list.length === 1 ? "" : "s"} · newest first · New York time`);
+  }
   // ---- desk status strip: what each desk is doing and when it can next trade (display only)
   function nyNow() { return new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })); }
   function nextAt(times) {
@@ -319,6 +360,8 @@
   }
 
   root.addEventListener("click", (e) => {
+    const fb = e.target.closest("#en-feedtabs button");
+    if (fb) { feedKind = fb.dataset.k; root.querySelectorAll("#en-feedtabs button").forEach((b) => b.classList.toggle("on", b === fb)); renderFeed(true); return; }
     const vb = e.target.closest("#en-views button");
     if (vb) { view = vb.dataset.v; try { localStorage.setItem("deskEngineView", view); } catch (err) { /* ignore */ } renderResearch(); if (view === "net") size(); return; }
     const tab = e.target.closest("#en-tabs button");
@@ -407,7 +450,7 @@
   let stored = null;
   try { stored = localStorage.getItem("deskEngine"); } catch (e) { /* ignore */ }
   setEngine(stored !== "0");
-  load(); loadQuant(); loadNight(); loadDip(); setInterval(loadDip, 60000);
+  load(); loadQuant(); loadNight(); loadDip(); loadFeed(); setInterval(loadDip, 60000); setInterval(loadFeed, 3000);
   setInterval(load, 30000); setInterval(loadQuant, 120000); setInterval(loadNight, 3000);
   setInterval(render, 2000);
   requestAnimationFrame(frame);

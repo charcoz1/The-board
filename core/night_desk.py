@@ -29,6 +29,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from core.activity import ACTIVITY
 from core.dip_desk import UNIVERSE as DIP_UNIVERSE
 from core.playbook import NY_TZ
 
@@ -493,6 +494,7 @@ class NightDesk:
                 price = bars[-1]["close"]
                 near = sorted(levels, key=lambda lv: abs(lv["price"] - price))[:6]
                 self.charts[symbol] = {"see": see, "asset": asset, "levels": [{"price": lv["price"], "touches": lv["touches"]} for lv in near]}
+                ACTIVITY.log("night", f"{symbol.replace('/USD', '')} ${price:,.6g}: {see}" + ("" if not plan or self.entries_enabled else " · seen but not traded (paused)"), symbol=symbol, key=f"night:{symbol}")
                 rule_plan = self._rule_plan(symbol, bars) if asset == "crypto" else None
                 if plan and not rule_plan and not self.entries_enabled:
                     self.charts[symbol]["see"] = f"{see}: not traded (hand-written setups are paused; they lose money in replay)"
@@ -564,6 +566,7 @@ class NightDesk:
             res = self.crypto_data.get_crypto_bars(CryptoBarsRequest(symbol_or_symbols=list(CRYPTO_SYMBOLS), timeframe=tf, start=start))
             frames[minutes] = {s: self._bars(rows, minutes * 60) for s, rows in res.data.items()}
         self.crypto_study = crypto_study.run(frames, pause=lambda: time.sleep(0.02))
+        ACTIVITY.log("research", f"Crypto rule search finished: {self.crypto_study.get('tested')} variations on {self.crypto_study.get('days')} days of prices, {self.crypto_study.get('kept')} made money in both training and check", kind="research")
         logger.warning("CRYPTO SEARCH done: %s tested, %s kept, %s locked", self.crypto_study.get("tested"), self.crypto_study.get("kept"), len(self.crypto_study.get("locked") or []))
         return self.crypto_study
 

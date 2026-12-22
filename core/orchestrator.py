@@ -837,6 +837,9 @@ class TradingOrchestrator:
             self.momentum_study = await asyncio.to_thread(
                 momentum_study.run, lambda sym: self.volume_scanner.fetch_history_bars(sym, years=self.settings.history_study_years), momentum_study.SYMBOLS, 1.0)
             logger.warning("MOMENTUM STUDY done: %s tested, %s kept", self.momentum_study.get("tested"), self.momentum_study.get("kept"))
+            from core.activity import ACTIVITY
+
+            ACTIVITY.log("research", f"Intraday momentum test finished on 3 years of 5-minute prices: {self.momentum_study.get('kept')} of {self.momentum_study.get('tested')} variations passed", kind="research")
         except Exception as exc:
             self.momentum_study = {"status": f"failed: {str(exc)[:120]}"}
 

@@ -297,6 +297,14 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
             data["sizing"] = survivor_sizing(orchestrator.playbook.mutations())
         return JSONResponse(content=data)
 
+    @app.get("/api/activity")
+    async def activity_feed(after: int = 0) -> JSONResponse:
+        """Read-only: plain-language lines for everything the bots and desks have done since `after`."""
+        from core.activity import ACTIVITY
+
+        ACTIVITY.observe(event_bus, getattr(cognition, "last_cycle", None))
+        return JSONResponse(content=ACTIVITY.since(after))
+
     @app.get("/api/dip")
     async def dip_state() -> JSONResponse:
         """Read-only: the dip desk's rule, today's readings and open positions."""
