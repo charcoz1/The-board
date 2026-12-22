@@ -160,3 +160,26 @@ def test_night_desk_is_wired_behind_its_switch():
     src = open("core/orchestrator.py").read()
     assert "if self.settings.night_trading and" in src
     assert "night_paper_trading" in open("config.py").read()
+
+
+def test_live_prices_come_from_fresh_quotes_and_failures_are_quiet():
+    desk, client, rows = _desk()
+    import time as _t
+    stamp = SimpleNamespace(timestamp=lambda: _t.time() - 3)
+    desk._crypto_hist = {"BTC/USD": [{"close": 100.0 + i} for i in range(30)]}
+    desk.crypto_data = SimpleNamespace(get_crypto_latest_quote=lambda req: {"BTC/USD": SimpleNamespace(bid_price=131.0, ask_price=133.0, timestamp=stamp)})
+    desk._stock_last = {"NVDA": {"price": 141.5, "ts": _t.time() - 120, "session": "overnight"}, "OLD": {"price": 1.0, "ts": _t.time() - 7200, "session": "overnight"}}
+    out = {r["symbol"]: r for r in desk.live_prices()}
+    assert out["BTC/USD"]["price"] == 132.0 and out["BTC/USD"]["change_pct"] == round((132.0 / 106.0 - 1) * 100, 2)
+    assert out["NVDA"]["session"] == "overnight" and "OLD" not in out          # stale night prices are not shown
+    broken, _, _ = _desk()
+    broken._crypto_hist = {"BTC/USD": []}
+    broken.crypto_data = SimpleNamespace(get_crypto_latest_quote=lambda req: (_ for _ in ()).throw(RuntimeError("down")))
+    assert broken.live_prices() == []
+
+
+def test_closed_market_prices_are_labelled_and_the_screen_reads_the_night_feed():
+    src = open("dashboard/server.py").read()
+    assert '"source_badge": "LAST CLOSE"' in src and '@app.get("/api/night")' in src
+    js = open("dashboard/static/engine.js").read()
+    assert "last close · not trading now" in js and 'fetch("/api/night"' in js

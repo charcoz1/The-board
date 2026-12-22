@@ -129,6 +129,9 @@ class NightDesk:
         self.trades: dict[str, dict[str, Any]] = {}     # keyed by position symbol (BTCUSD, NVDA)
         self.cooldown: dict[str, float] = {}
         self._seen_bar: dict[str, float] = {}           # last bar already judged, per symbol
+        self._crypto_hist: dict[str, list[dict[str, float]]] = {}
+        self._stock_last: dict[str, dict[str, float]] = {}
+        self._prices: tuple[float, list[dict[str, Any]]] = (0.0, [])
         self.status: dict[str, Any] = {"enabled": True, "crypto": "starting", "stocks": "starting", "closed_today": 0, "last_scan": None}
         self._adopted = False
         self._last_scan_slot = -1
@@ -153,7 +156,8 @@ class NightDesk:
         res = self.crypto_data.get_crypto_bars(CryptoBarsRequest(
             symbol_or_symbols=list(CRYPTO_SYMBOLS), timeframe=TimeFrame(1, TimeFrameUnit.Hour),
             start=datetime.now(timezone.utc) - timedelta(days=6)))
-        return {s: self._bars(rows, 3600) for s, rows in res.data.items()}
+        self._crypto_hist = {s: self._bars(rows, 3600) for s, rows in res.data.items()}
+        return self._crypto_hist
 
     def stock_bars(self, symbols: list[str], session: str) -> dict[str, list[dict[str, float]]]:
         from alpaca.data.enums import DataFeed
@@ -177,6 +181,7 @@ class NightDesk:
             out = {s: self._bars(rows) for s, rows in res.data.items()}
             fresh = {s: b for s, b in out.items() if b and time.time() - b[-1]["ts"] < (STALE_BAR_MINUTES + 5) * 60}
             if fresh:
+                self._stock_last = {s: {"price": b[-1]["close"], "ts": b[-1]["ts"] + 300, "session": session} for s, b in fresh.items()}
                 return fresh
         return {}
 
@@ -353,6 +358,38 @@ class NightDesk:
                 except Exception as exc:
                     self.cooldown[key] = time.time()
                     self._record(trade, "rejected", str(exc)[:220])
+
+    def live_prices(self) -> list[dict[str, Any]]:
+        """Prices for the screen: crypto quotes seconds old, stocks from the latest night bar. Cached 8s."""
+        if time.time() - self._prices[0] < 8:
+            return self._prices[1]
+        rows: list[dict[str, Any]] = []
+        try:
+            from alpaca.data.requests import CryptoLatestQuoteRequest
+
+            if self.crypto_data is None:
+                from alpaca.data.historical import CryptoHistoricalDataClient
+
+                self.crypto_data = CryptoHistoricalDataClient()
+            if not self._crypto_hist:
+                self.crypto_bars()
+            quotes = self.crypto_data.get_crypto_latest_quote(CryptoLatestQuoteRequest(symbol_or_symbols=list(CRYPTO_SYMBOLS)))
+            for sym in CRYPTO_SYMBOLS:
+                q = quotes.get(sym)
+                if q is None or not q.bid_price or not q.ask_price:
+                    continue
+                price, hist = (float(q.bid_price) + float(q.ask_price)) / 2.0, self._crypto_hist.get(sym) or []
+                day_ago = hist[-24]["close"] if len(hist) >= 24 else 0.0
+                rows.append({"symbol": sym, "asset": "crypto", "price": price, "ts": q.timestamp.timestamp(),
+                             "change_pct": round((price / day_ago - 1) * 100.0, 2) if day_ago else None,
+                             "spark": [round(b["close"], 6) for b in hist[-48:]] + [price]})
+        except Exception as exc:
+            logger.debug("night crypto quotes failed: %s", exc)
+        for sym, row in self._stock_last.items():
+            if time.time() - row["ts"] < 30 * 60:
+                rows.append({"symbol": sym, "asset": "stock", "price": row["price"], "ts": row["ts"], "session": row["session"]})
+        self._prices = (time.time(), rows)
+        return rows
 
     def snapshot(self) -> dict[str, Any]:
         return {**self.status, "session": stock_session(), "open": [

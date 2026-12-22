@@ -110,21 +110,41 @@
     const pts = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(1)},${(18 - (x - lo) / span * 16).toFixed(1)}`).join(" ");
     return `<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? "#3ddc84" : "#ff5468"}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
   }
+  let night = null;
+  async function loadNight() {
+    try {
+      const r = await fetch("/api/night", { cache: "no-store" });
+      if (r.ok) { night = await r.json(); renderTape(); }
+    } catch (e) { /* keep last good */ }
+  }
+  const ago = (ts) => { const s = Math.max(0, Date.now() / 1000 - num(ts)); return s < 90 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`; };
+  const px = (v) => (num(v) >= 100 ? num(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : num(v) >= 1 ? num(v).toFixed(3) : num(v).toFixed(5));
   function renderTape() {
     const st = S(), ms = st.market_screen || {}, acct = st.account || {}, pos = acct.open_positions || [];
+    const session = String(ms.market_session || acct.market_session || "").toUpperCase();
+    const open = session === "REGULAR" || st.mode === "DEMO";
     const held = Object.fromEntries(pos.map((p) => [String(p.symbol).toUpperCase(), p]));
+    const n = night || {}, nightPx = Object.fromEntries((n.prices || []).map((p) => [p.symbol, p]));
+    const heldLine = (p) => `${esc(String(p.side || "long")).toUpperCase()} ${num(p.qty)} @ $${px(p.avg_entry_price || p.entry_price)}`;
+    const pnl = (p) => (p ? ` · <span class="${cls(p.unrealized_pl)}">${sgn(p.unrealized_pl, 0)}$</span>` : "");
+    const cryptoRows = (n.prices || []).filter((c) => c.asset === "crypto").map((c) => {
+      const p = held[c.symbol.replace("/", "")], up = num(c.change_pct) >= 0;
+      return `<div class="en-tick${p ? " held" : ""}"><div><b>${esc(c.symbol.replace("/USD", ""))}</b><small>${p ? heldLine(p) : `crypto · live ${ago(c.ts)}`}</small></div>${spark((c.spark || []).map((v) => ({ close: v })), up) || "<span></span>"}<div class="px">$${px(c.price)}<small class="${cls(c.change_pct)}">${c.change_pct == null ? "" : sgn(c.change_pct) + "% 24h"}${pnl(p)}</small></div></div>`;
+    }).join("");
     const ticks = (ms.tickers || []).slice();
     ticks.sort((a, b) => (held[b.symbol] ? 1 : 0) - (held[a.symbol] ? 1 : 0));
-    for (const p of pos) if (!ticks.find((t) => t.symbol === p.symbol)) ticks.unshift({ symbol: p.symbol, price: p.current_price, change_pct: 0 });
-    const rows = ticks.slice(0, 14).map((t) => {
-      const p = held[t.symbol], up = num(t.change_pct) >= 0;
-      const sub = p ? `${esc(String(p.side || "long")).toUpperCase()} ${num(p.qty)} @ $${num(p.avg_entry_price || p.entry_price).toFixed(2)}` : `vol ${num(t.rvol).toFixed(1)}x normal`;
-      return `<div class="en-tick${p ? " held" : ""}"><div><b>${esc(t.symbol)}</b><small>${sub}</small></div>${spark((ms.bars || {})[t.symbol], up) || "<span></span>"}<div class="px">$${num(t.price).toFixed(2)}<small class="${cls(t.change_pct)}">${sgn(t.change_pct)}%${p ? ` · <span class="${cls(p.unrealized_pl)}">${sgn(p.unrealized_pl, 0)}$</span>` : ""}</small></div></div>`;
+    for (const p of pos) if (!p.symbol.endsWith("USD") && !ticks.find((t) => t.symbol === p.symbol)) ticks.unshift({ symbol: p.symbol, price: p.current_price, change_pct: 0 });
+    const stockRows = ticks.slice(0, 14).map((t) => {
+      const p = held[t.symbol], up = num(t.change_pct) >= 0, np = open ? null : nightPx[t.symbol];
+      const price = np ? np.price : t.price, base = num(t.prev_close) || 0;
+      const chg = np && base ? (np.price / base - 1) * 100 : t.change_pct;
+      const sub = p ? heldLine(p) : open ? `vol ${num(t.rvol).toFixed(1)}x normal` : np ? `${esc(np.session)} session · ${ago(np.ts)}` : "last close · not trading now";
+      return `<div class="en-tick${p ? " held" : ""}${!open && !np ? " asleep" : ""}"><div><b>${esc(t.symbol)}</b><small>${sub}</small></div>${spark((ms.bars || {})[t.symbol], up) || "<span></span>"}<div class="px">$${num(price).toFixed(2)}<small class="${cls(chg)}">${sgn(chg)}%${pnl(p)}</small></div></div>`;
     }).join("");
+    const rows = open ? stockRows + cryptoRows : cryptoRows + stockRows;
     html($("en-tape"), rows || `<p class="mut" style="padding:0.7em">Waiting for prices.</p>`);
-    html($("en-acct"), `${st.mode === "DEMO" ? "demo data" : "paper account"} · ${esc(String(ms.market_session || acct.market_session || "").toLowerCase() || "session unknown")}`);
-    const night = (data && data.night) || {};
-    html($("en-tapefoot"), `<span>${pos.length} open · paper fills${night.enabled ? ` · night desk: crypto ${esc(night.crypto || "")} · stocks ${esc(night.stocks || "")}` : ""}</span><span>today <b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></span>`);
+    html($("en-acct"), `${st.mode === "DEMO" ? "demo data" : "paper account"} · ${open ? "stock market open" : `stock market closed${n.enabled ? " · night desk on" : ""}`}`);
+    html($("en-tapefoot"), `<span>${pos.length} open · paper fills${n.enabled ? ` · night desk: crypto ${esc(n.crypto || "")} · stocks ${esc(n.stocks || "")}` : ""}</span><span>today <b class="${cls(acct.day_pnl)}">${num(acct.day_pnl) >= 0 ? "+" : ""}${usd(acct.day_pnl)}</b></span>`);
   }
   function renderLog() {
     const order = { locked: 0, kept: 1, killed: 2 };
@@ -278,8 +298,8 @@
   let stored = null;
   try { stored = localStorage.getItem("deskEngine"); } catch (e) { /* ignore */ }
   setEngine(stored !== "0");
-  load(); loadQuant();
-  setInterval(load, 30000); setInterval(loadQuant, 120000);
+  load(); loadQuant(); loadNight();
+  setInterval(load, 30000); setInterval(loadQuant, 120000); setInterval(loadNight, 10000);
   setInterval(render, 2000);
   requestAnimationFrame(frame);
 })();

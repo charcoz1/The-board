@@ -22,7 +22,7 @@ def test_pixel_art_assets_are_served():
     app = create_app(event_bus=EventBus(mode="DEMO"))
     client = TestClient(app)
     html = client.get("/").text
-    assert "/static/art/command-room-bg.jpg?v=33" in html
+    assert "/static/art/command-room-bg.jpg?v=34" in html
     for name in ART_FILES:
         resp = client.get(f"/static/art/{name}")
         assert resp.status_code == 200, name

@@ -57,6 +57,12 @@ def _decorate_snapshot(service: MarketScreenService, event_bus: EventBus) -> dic
     bus_state = event_bus.get_full_state()
     snapshot["desks"] = build_desk_telemetry(snapshot, bus_state)
     snapshot["market_session"] = event_bus.account.market_session
+    if snapshot["market_session"] == "CLOSED" and bus_state.get("mode") != "DEMO":
+        # Outside regular hours these stock prices are the last close, not live quotes: say so.
+        snapshot["tickers"] = [
+            {**t, "source_badge": "LAST CLOSE", "price_timestamp": "at the close"} if t.get("live") else t
+            for t in snapshot.get("tickers") or []
+        ]
     snapshot["market_open"] = event_bus.account.market_open
     return snapshot
 
@@ -290,6 +296,14 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
         if orchestrator is not None:
             data["sizing"] = survivor_sizing(orchestrator.playbook.mutations())
         return JSONResponse(content=data)
+
+    @app.get("/api/night")
+    async def night_state() -> JSONResponse:
+        """Read-only: night desk status plus live crypto and night-session stock prices."""
+        night = getattr(orchestrator, "night_desk", None) if orchestrator is not None else None
+        if night is None:
+            return JSONResponse(content={"enabled": False, "prices": []})
+        return JSONResponse(content={**night.snapshot(), "prices": await asyncio.to_thread(night.live_prices)})
 
     @app.get("/api/playbook/mutations")
     async def playbook_mutations() -> JSONResponse:
