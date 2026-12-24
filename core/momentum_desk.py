@@ -243,7 +243,7 @@ class MomentumDesk:
         ACTIVITY.log("momentum", f"{ny.strftime('%H:%M')} check: QQQ ${price:,.2f} · noise area ${lower:,.2f} to ${upper:,.2f} · {self.status['note']}", symbol=SYMBOL)
 
     def snapshot(self) -> dict[str, Any]:
-        return {"enabled": True, "symbol": SYMBOL, "side": self.side, "entry": self.entry, "allowed": study_allows(self._study()), **self.status}
+        return {"enabled": True, "symbol": SYMBOL, "side": self.side, "entry": self.entry if self.side else 0.0, "allowed": study_allows(self._study()), **self.status}
 
     async def run(self, stop_event: asyncio.Event) -> None:
         logger.warning("MOMENTUM DESK ON (paper account only): %s, every 30 minutes, flat by 15:45", SYMBOL)

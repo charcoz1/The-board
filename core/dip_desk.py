@@ -280,16 +280,53 @@ class DipDesk:
         ACTIVITY.log("dip", f"3:51 PM trade window: bought {bought}, sold {sold}; {len(readings)} of {len(UNIVERSE)} funds had fresh prices", kind="decision")
         self.status.update(note="traded for today", last_action=f"{today.isoformat()}: bought {bought}, sold {sold}, {len(readings)} of {len(UNIVERSE)} funds had fresh prices")
 
+    def check_stops(self, max_age: float = 60.0) -> dict[str, float | None]:
+        """Read-only: ask the broker which held funds really have a stop order resting. Changes nothing.
+        Result per fund: the resting stop price, or None when no stop order is there. Kept for the dashboard."""
+        seen = self.__dict__.setdefault("_stops_seen", {"at": 0.0, "by": {}, "ok": False})
+        if not self.owned:
+            seen.update(at=time.time(), by={}, ok=True)
+            return seen["by"]
+        if time.time() - seen["at"] < max_age:
+            return seen["by"]
+        seen["at"] = time.time()
+        try:
+            from alpaca.trading.enums import QueryOrderStatus
+            from alpaca.trading.requests import GetOrdersRequest
+
+            orders = self.client.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=list(self.owned))) or []
+        except Exception as exc:
+            seen["ok"] = False                                      # unknown is shown as unknown, never as "fine"
+            logger.warning("dip desk stop check failed: %s", exc)
+            return seen["by"]
+        by: dict[str, float | None] = {s: None for s in self.owned}
+        for o in orders:
+            symbol, price = str(getattr(o, "symbol", "")).upper(), getattr(o, "stop_price", None)
+            if symbol in by and price is not None and str(getattr(o, "side", "")).lower().endswith("sell"):
+                by[symbol] = float(price)
+        for symbol, price in by.items():
+            if price is None and seen["ok"] and seen["by"].get(symbol, 0.0) is not None:
+                ACTIVITY.log("dip", f"WARNING: no stop order is resting at the broker for {symbol}", kind="error", symbol=symbol)
+        seen.update(by=by, ok=True)
+        return by
+
+    def _stop_state(self, symbol: str) -> bool | None:
+        seen = self.__dict__.get("_stops_seen")
+        if not seen or not seen["ok"] or symbol not in seen["by"]:
+            return None
+        return seen["by"][symbol] is not None
+
     def snapshot(self) -> dict[str, Any]:
         return {"enabled": True, **self.status, "backtest": BACKTEST, "table": self.table,
                 "rule": {"rsi_n": RSI_N, "rsi_buy": RSI_BUY, "range_buy": RANGE_BUY, "cap_pct": MAX_NOTIONAL_PCT, "stop_atr": STOP_ATR, "risk_pct": RISK_PCT, "max_positions": MAX_POSITIONS, "max_hold_days": MAX_HOLD_DAYS},
-                "open": [{"symbol": s, **{k: t[k] for k in ("entry", "qty", "stop", "opened")}} for s, t in self.owned.items()]}
+                "open": [{"symbol": s, **{k: t[k] for k in ("entry", "qty", "stop", "opened")}, "stop_at_broker": self._stop_state(s)} for s, t in self.owned.items()]}
 
     async def run(self, stop_event: asyncio.Event) -> None:
         logger.warning("DIP DESK ON (paper account only): %d funds, once a day before the close", len(UNIVERSE))
         while not stop_event.is_set():
             try:
                 await asyncio.to_thread(self.step)
+                await asyncio.to_thread(self.check_stops)
             except Exception as exc:
                 logger.warning("dip desk pass failed: %s", exc)
             try:

@@ -185,3 +185,22 @@ def test_momentum_study_scores_three_periods_and_places_no_orders():
     assert best["kept"] and best["train"]["pct_per_day"] > 0            # days that trend all day: momentum pays
     assert ms.run(lambda s: bars[:500], symbols=("QQQ",))["symbols"][0]["status"] == "not enough history"
     assert "submit_order" not in open("core/momentum_study.py").read()
+
+
+def test_check_stops_reads_the_broker_and_changes_nothing():
+    """The dashboard shows whether each held fund really has a stop resting at the broker."""
+    desk, client, _ = _desk({})
+    desk.owned = {"XBI": {"entry": 155.46, "qty": 47.0, "stop": 144.93, "opened": "2026-12-22", "needs_stop": False},
+                  "IBB": {"entry": 219.28, "qty": 41.0, "stop": 207.14, "opened": "2026-12-22", "needs_stop": False}}
+    assert [p["stop_at_broker"] for p in desk.snapshot()["open"]] == [None, None]            # not checked yet: shown as unknown
+    client.get_orders = lambda req: [SimpleNamespace(symbol="XBI", side="OrderSide.SELL", stop_price="144.93"),
+                                     SimpleNamespace(symbol="IBB", side="OrderSide.SELL", stop_price=None)]   # a plain sell is not a stop
+    assert desk.check_stops() == {"XBI": 144.93, "IBB": None}
+    assert {p["symbol"]: p["stop_at_broker"] for p in desk.snapshot()["open"]} == {"XBI": True, "IBB": False}
+    assert client.orders == [] and client.cancelled == [] and client.closed == []           # read-only
+
+    def boom(req):
+        raise RuntimeError("broker down")
+    client.get_orders = boom
+    desk.check_stops(max_age=0)
+    assert [p["stop_at_broker"] for p in desk.snapshot()["open"]] == [None, None]            # a failed check is unknown, never "fine"
