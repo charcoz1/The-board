@@ -84,7 +84,7 @@ class TacticianAgent:
     ) -> _TacticianProposal:
         try:
             if self.settings.llm_configured:
-                llm = build_chat_llm(self.settings)
+                llm = build_chat_llm(self.settings, role="tactician")
                 chain = self._prompt | llm.with_structured_output(_TacticianProposal)
                 context = learning_context or "Human-governed rules only. Do not self-modify thresholds."
                 return await chain.ainvoke(

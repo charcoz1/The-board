@@ -126,7 +126,7 @@ class SkepticAgent:
     ) -> _SkepticLLMOutput:
         try:
             if self.settings.llm_configured:
-                llm = build_chat_llm(self.settings, temperature=0.05)
+                llm = build_chat_llm(self.settings, temperature=0.05, role="skeptic")
                 chain = self._prompt | llm.with_structured_output(_SkepticLLMOutput)
                 context = learning_context or "Human-governed rules only. Do not self-modify thresholds."
                 return await chain.ainvoke(

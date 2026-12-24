@@ -62,7 +62,7 @@ class NewsCatalystAgent:
 
         try:
             if self.settings.llm_configured:
-                llm = build_chat_llm(self.settings)
+                llm = build_chat_llm(self.settings, role="news_catalyst")
                 chain = self._prompt | llm.with_structured_output(CatalystReport)
                 report: CatalystReport = await chain.ainvoke(
                     {

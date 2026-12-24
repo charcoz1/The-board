@@ -412,9 +412,15 @@ def test_per_seat_models_shadow_compare_and_switch(tmp_path):
     router = ModelRouter(settings, str(tmp_path / "trade_journal.db"))
     seats = router.list_seats()
     assert {s["seat"] for s in seats} == {"cray", "alex", "aj", "aiden", "tim", "elijah"}
-    assert all(s["live_model"] == "gpt-4o-mini" for s in seats)
-    router.set_seat("aj", live_model="gpt-4o-mini", shadow_model="gpt-4o")
-    router.record_call(seat="aj", model="gpt-4o-mini", role="live", schema_ok=True, latency_ms=120, correct=True)
+    live_by_seat = {s["seat"]: s["live_model"] for s in seats}
+    assert live_by_seat["cray"] == "gpt-6-luna"
+    assert live_by_seat["alex"] == "gpt-6-luna"
+    assert live_by_seat["aj"] == "gpt-6-luna"
+    assert live_by_seat["aiden"] == "claude-opus-5-5"
+    assert live_by_seat["tim"] == "claude-opus-5-5"
+    assert live_by_seat["elijah"] == "claude-opus-5-5"
+    router.set_seat("aj", live_model="gpt-6-luna", shadow_model="gpt-4o")
+    router.record_call(seat="aj", model="gpt-6-luna", role="live", schema_ok=True, latency_ms=120, correct=True)
     router.record_call(seat="aj", model="gpt-4o", role="shadow", schema_ok=True, latency_ms=240, correct=False)
     payload = router.dashboard_payload()
     aj = next(s for s in payload["seats"] if s["seat"] == "aj")
@@ -428,7 +434,7 @@ def test_per_seat_models_shadow_compare_and_switch(tmp_path):
     client = TestClient(app)
     listed = client.get("/api/learning/models")
     assert listed.status_code == 200
-    saved = client.post("/api/learning/models/tim", json={"live_model": "gpt-4o-mini", "shadow_model": "claude-sonnet-4-5"})
+    saved = client.post("/api/learning/models/tim", json={"live_model": "claude-opus-5-5", "shadow_model": "claude-sonnet-4-5"})
     assert saved.status_code == 200
     assert saved.json()["shadow_model"] == "claude-sonnet-4-5"
     # Missing Anthropic key must not crash model listing or shadow availability checks.

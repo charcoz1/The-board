@@ -10,7 +10,15 @@ from config import Settings
 from core.agent_schemas import SEATS
 from core.sqlite_store import SqliteStore
 
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = "gpt-6-luna"
+SEAT_DEFAULT_PROVIDER = {
+    "cray": "openai",
+    "alex": "openai",
+    "aj": "openai",
+    "aiden": "anthropic",
+    "tim": "anthropic",
+    "elijah": "anthropic",
+}
 
 
 def utc_ms() -> float:
@@ -47,26 +55,31 @@ class ModelRouter:
         )
 
     def default_model(self) -> str:
-        return str(self.settings.llm_model or DEFAULT_MODEL)
+        return str(self.settings.openai_model or self.settings.llm_model or DEFAULT_MODEL)
+
+    def default_model_for_seat(self, seat: str) -> str:
+        provider = SEAT_DEFAULT_PROVIDER.get(seat, "openai")
+        if provider == "anthropic":
+            return str(self.settings.anthropic_model or "claude-opus-5-5")
+        return self.default_model()
 
     def ensure_defaults(self) -> None:
         from datetime import datetime, timezone
 
         now = datetime.now(timezone.utc).isoformat()
-        model = self.default_model()
         for seat in SEATS:
             row = self.store.fetchone("SELECT seat FROM seat_models WHERE seat = ?", (seat,))
             if row:
                 continue
             self.store.execute(
                 "INSERT INTO seat_models (seat, live_model, shadow_model, updated_at) VALUES (?, ?, NULL, ?)",
-                (seat, model, now),
+                (seat, self.default_model_for_seat(seat), now),
             )
 
     def get_seat(self, seat: str) -> dict[str, Any]:
         self.ensure_defaults()
         row = self.store.fetchone("SELECT * FROM seat_models WHERE seat = ?", (seat,))
-        return dict(row or {"seat": seat, "live_model": self.default_model(), "shadow_model": None})
+        return dict(row or {"seat": seat, "live_model": self.default_model_for_seat(seat), "shadow_model": None})
 
     def list_seats(self) -> list[dict[str, Any]]:
         self.ensure_defaults()
@@ -114,10 +127,14 @@ class ModelRouter:
             return False
         name = str(model).lower()
         if name.startswith("claude"):
-            return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
+            return bool(
+                (getattr(self.settings, "anthropic_api_key", "") or "").strip()
+                or os.environ.get("ANTHROPIC_API_KEY", "").strip()
+            )
         # OpenAI-compatible path uses LLM_API_KEY or an OpenAI key. Missing keys never crash.
         return bool(
             (self.settings.llm_api_key or "").strip()
+            or (getattr(self.settings, "openai_api_key", "") or "").strip()
             or os.environ.get("OPENAI_API_KEY", "").strip()
             or os.environ.get("LLM_API_KEY", "").strip()
         )
@@ -174,8 +191,15 @@ class ModelRouter:
     def dashboard_payload(self) -> dict[str, Any]:
         return {
             "default_model": self.default_model(),
-            "llm_configured": bool(self.settings.llm_configured or os.environ.get("OPENAI_API_KEY", "").strip()),
-            "anthropic_configured": bool(os.environ.get("ANTHROPIC_API_KEY", "").strip()),
+            "llm_configured": bool(
+                self.settings.llm_configured
+                or os.environ.get("OPENAI_API_KEY", "").strip()
+                or os.environ.get("ANTHROPIC_API_KEY", "").strip()
+            ),
+            "anthropic_configured": bool(
+                (getattr(self.settings, "anthropic_api_key", "") or "").strip()
+                or os.environ.get("ANTHROPIC_API_KEY", "").strip()
+            ),
             "seats": self.list_seats(),
             "auto_promote": False,
         }

@@ -1,6 +1,6 @@
 # Autonomous 24/7 4-Agent US Stock Trading Desk
 
-A production-structured, 24/7 autonomous US equities paper-trading system built with **Python 3.11+**, **Pydantic v2**, **LangChain** (OpenAI or any OpenAI-compatible provider like **xAI Grok**), **Alpaca Paper Trading (`alpaca-py`)**, **Telegram alerts**, and a real-time **Pixel-Art Trading Floor Dashboard** (FastAPI + WebSockets + HTML5 Canvas).
+A production-structured, 24/7 autonomous US equities paper-trading system built with **Python 3.11+**, **Pydantic v2**, **LangChain** (highest-volume **GPT-6 Luna** and **Claude Opus 5.5**, with a legacy OpenAI-compatible fallback), **Alpaca Paper Trading (`alpaca-py`)**, **Telegram alerts**, and a real-time **Pixel-Art Trading Floor Dashboard** (FastAPI + WebSockets + HTML5 Canvas).
 
 ---
 
@@ -62,9 +62,11 @@ cp .env.example .env
 ```
 Fill in:
 - `ALPACA_API_KEY` & `ALPACA_SECRET_KEY` (keep `ALPACA_PAPER=true`)
-- `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`
-  - For OpenAI: `LLM_BASE_URL=https://api.openai.com/v1`, `LLM_MODEL=gpt-4o-mini` (or `gpt-4o`)
-  - For xAI Grok: `LLM_BASE_URL=https://api.x.ai/v1`, `LLM_MODEL=grok-3`
+- `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` for the dual-model desk
+  - Scanner + News: `OPENAI_MODEL=gpt-6-luna` (highest-volume ChatGPT model)
+  - Tactician + Skeptic: `ANTHROPIC_MODEL=claude-opus-5-5` (highest-volume Claude model)
+  - If only one of those keys is set, every agent uses that provider
+  - Legacy fallback: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`
 - *(Optional)* `TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` for instant mobile alerts:
   1. Message `@BotFather` on Telegram → `/newbot` → copy token.
   2. Message your bot, then visit `https://api.telegram.org/bot<TOKEN>/getUpdates` to get your `chat_id`.

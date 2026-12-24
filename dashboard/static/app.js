@@ -759,7 +759,7 @@ function renderLearningTab() {
         <td>${live.accuracy_pct || 0}% / ${live.schema_pass_rate || 0}% / ${live.avg_latency_ms || 0}ms / ${live.calls || 0}</td>
         <td>${s.shadow_model ? `${shadow.accuracy_pct || 0}% / ${shadow.schema_pass_rate || 0}% / ${shadow.avg_latency_ms || 0}ms / ${shadow.calls || 0}` : "—"}</td>
         <td>
-          <input data-live-seat="${s.seat}" value="${s.live_model || "gpt-4o-mini"}" />
+          <input data-live-seat="${s.seat}" value="${s.live_model || "gpt-6-luna"}" />
           <input data-shadow-seat="${s.seat}" value="${s.shadow_model || ""}" placeholder="shadow model" />
           <button type="button" class="action-btn" data-save-seat="${s.seat}">Save</button>
           <button type="button" class="action-btn sim-btn" data-promote-shadow="${s.seat}" ${s.shadow_model ? "" : "disabled"}>Switch live to shadow</button>
@@ -779,7 +779,7 @@ function renderLearningTab() {
       <div class="lab-stack">
         <div class="lab-panel">
           <h3>Per-seat models</h3>
-          <p>Default LLM_MODEL: ${models.default_model || "gpt-4o-mini"} · live vs shadow accuracy % / schema pass / latency / calls</p>
+          <p>Default LLM_MODEL: ${models.default_model || "gpt-6-luna"} · live vs shadow accuracy % / schema pass / latency / calls</p>
           <table class="learn-table"><thead><tr><th>Seat</th><th>Live</th><th>Shadow</th><th>Live stats</th><th>Shadow stats</th><th>Controls</th></tr></thead><tbody>${seatRows}</tbody></table>
         </div>
         <div class="lab-panel">

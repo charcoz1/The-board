@@ -28,7 +28,11 @@ def resolved_openai_key(settings: Settings) -> str:
     )
 
 
-def anthropic_key() -> str:
+def anthropic_key(settings: Settings | None = None) -> str:
+    if settings is not None:
+        configured = (getattr(settings, "anthropic_api_key", "") or "").strip()
+        if configured:
+            return configured
     return os.environ.get("ANTHROPIC_API_KEY", "").strip()
 
 
@@ -52,7 +56,13 @@ def call_chat_model(
     provider = provider_for_model(model)
     try:
         if provider == "anthropic":
-            text = _call_anthropic(model=model, prompt=prompt, image_data_url=image_data_url, timeout=timeout or settings.llm_timeout_seconds)
+            text = _call_anthropic(
+                model=model,
+                prompt=prompt,
+                image_data_url=image_data_url,
+                timeout=timeout or settings.llm_timeout_seconds,
+                settings=settings,
+            )
         else:
             key = resolved_openai_key(settings)
             if not key:
@@ -126,8 +136,15 @@ def _call_openai_compatible(
     return str((((data.get("choices") or [{}])[0].get("message") or {}).get("content")) or "")
 
 
-def _call_anthropic(*, model: str, prompt: str, image_data_url: str | None, timeout: float) -> str:
-    key = anthropic_key()
+def _call_anthropic(
+    *,
+    model: str,
+    prompt: str,
+    image_data_url: str | None,
+    timeout: float,
+    settings: Settings | None = None,
+) -> str:
+    key = anthropic_key(settings)
     if not key:
         raise RuntimeError("ANTHROPIC_API_KEY is not configured")
     content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]

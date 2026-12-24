@@ -117,7 +117,7 @@ def create_app(event_bus: EventBus, orchestrator: TradingOrchestrator | None = N
                 snapshot,
                 ticker=str((snapshot.get("size") or {}).get("symbol") or market_screen.active_symbol or "NVDA"),
                 market_snapshot=_decorate_snapshot(market_screen, event_bus),
-                allow_llm=False if not (settings.llm_configured or settings.openai_api_key) else None,
+                allow_llm=False if not settings.llm_configured else None,
             )
             snapshot = cognition.attach_to_snapshot(snapshot, cycle)
         except Exception as exc:
